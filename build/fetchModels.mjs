@@ -52,6 +52,28 @@ const alreadyThere = async (path, model) => existsSync(path) && verified(await r
 
 const urlsFor = (model) => manifest.mirrors.map(template => template.replace('{file}', model.file));
 
+// github.com/<owner>/<repo>/releases/download/<tag>/<file> 这类直链偶尔会长时间 504（CDN 那侧的问题，与代码无关）；
+// 同一个资产的 API 路由（api.github.com/<owner>/<repo>/releases/assets/<id>，Accept: application/octet-stream）
+// 这时候仍然是好的。直链失败就退回它——两边的字节校验一样，取错照样被 verified 挡下。
+const githubReleaseApiUrl = async (url) => {
+    const match = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/releases\/download\/([^/]+)\/(.+)$/.exec(url);
+    if (!match) return null;
+    const [, owner, repo, tag, file] = match;
+    const token = process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN;
+    const response = await fetch(
+        `https://api.github.com/repos/${owner}/${repo}/releases/tags/${encodeURIComponent(tag)}`,
+        {
+            headers: {
+                Accept: 'application/vnd.github+json',
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+        },
+    );
+    if (!response.ok) return null;
+    const release = await response.json();
+    return (release.assets ?? []).find((candidate) => candidate.name === file)?.url ?? null;
+};
+
 const reason = (error) => error?.cause?.message || error?.message || String(error);
 
 /** Puts every model of the manifest, verified, in `outputDir`; downloads only what is not there already. */
@@ -71,40 +93,56 @@ export async function prepareBundledModels({ outputDir = MODELS } = {}) {
 
         for (const url of urlsFor(model)) {
             const host = new URL(url).host;
-            // Two deadlines on one controller: the first covers the headers, and the moment they
-            // arrive it is replaced by the transfer's. `fetch` resolves as soon as the response
-            // starts, so clearing it there is what stops a slow-but-working mirror being abandoned.
-            const controller = new AbortController();
-            let deadline = setTimeout(() => controller.abort(new Error('no response')), RESPOND_TIMEOUT_MS);
-            try {
-                const response = await fetch(url, { redirect: 'follow', signal: controller.signal });
-                clearTimeout(deadline);
-                deadline = setTimeout(() => controller.abort(new Error('transfer stalled')), TRANSFER_TIMEOUT_MS);
+            // 直链之外，GitHub 的镜像还有一个可以退回去的 API 资产路由（见 githubReleaseApiUrl）。
+            const apiUrl = await githubReleaseApiUrl(url).catch(() => null);
+            const attempts = apiUrl ? [[url, host], [apiUrl, `${host}（API 资产路由）`]] : [[url, host]];
+            let done = false;
 
-                if (!response.ok) {
-                    skipped.push(`${host}: ${response.status} ${response.statusText}`);
-                    continue;
+            for (const [attemptUrl, label] of attempts) {
+                // Two deadlines on one controller: the first covers the headers, and the moment they
+                // arrive it is replaced by the transfer's. `fetch` resolves as soon as the response
+                // starts, so clearing it there is what stops a slow-but-working mirror being abandoned.
+                const controller = new AbortController();
+                let deadline = setTimeout(() => controller.abort(new Error('no response')), RESPOND_TIMEOUT_MS);
+                try {
+                    const response = await fetch(attemptUrl, {
+                        redirect: 'follow',
+                        signal: controller.signal,
+                        // API 的资产路由要 octet-stream 才给二进制。
+                        ...(attemptUrl.startsWith('https://api.github.com/')
+                            ? { headers: { Accept: 'application/octet-stream' } }
+                            : {}),
+                    });
+                    clearTimeout(deadline);
+                    deadline = setTimeout(() => controller.abort(new Error('transfer stalled')), TRANSFER_TIMEOUT_MS);
+
+                    if (!response.ok) {
+                        skipped.push(`${label}: ${response.status} ${response.statusText}`);
+                        continue;
+                    }
+                    const buffer = Buffer.from(await response.arrayBuffer());
+
+                    // A mirror that serves the wrong bytes is treated exactly like one that is down: move
+                    // on. Nothing is written until something verifies, so an interrupted or substituted
+                    // download never leaves a half-file behind for the next run to package.
+                    if (!verified(buffer, model)) {
+                        skipped.push(`${label}: ${buffer.length} bytes, sha256 ${sha256(buffer).slice(0, 12)}`
+                            + ` (wanted ${model.bytes}, ${model.sha256.slice(0, 12)})`);
+                        continue;
+                    }
+
+                    await writeFile(path, buffer);
+                    console.log(`[models] ${model.file} verified and written, from ${label}`);
+                    written = true;
+                    done = true;
+                    break;
+                } catch (error) {
+                    skipped.push(`${label}: ${reason(error)}`);
+                } finally {
+                    clearTimeout(deadline);
                 }
-                const buffer = Buffer.from(await response.arrayBuffer());
-
-                // A mirror that serves the wrong bytes is treated exactly like one that is down: move
-                // on. Nothing is written until something verifies, so an interrupted or substituted
-                // download never leaves a half-file behind for the next run to package.
-                if (!verified(buffer, model)) {
-                    skipped.push(`${host}: ${buffer.length} bytes, sha256 ${sha256(buffer).slice(0, 12)}`
-                        + ` (wanted ${model.bytes}, ${model.sha256.slice(0, 12)})`);
-                    continue;
-                }
-
-                await writeFile(path, buffer);
-                console.log(`[models] ${model.file} verified and written, from ${host}`);
-                written = true;
-                break;
-            } catch (error) {
-                skipped.push(`${host}: ${reason(error)}`);
-            } finally {
-                clearTimeout(deadline);
             }
+            if (done) break;
         }
 
         // Reported even when a later mirror worked, which is the whole point.
