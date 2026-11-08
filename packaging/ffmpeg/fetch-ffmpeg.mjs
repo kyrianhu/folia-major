@@ -69,10 +69,47 @@ const sha256File = async (file) =>
     .digest("hex");
 
 const download = async (url, destination) => {
-  const response = await fetch(url, { redirect: "follow" });
+  const response = await fetch(url, {
+    redirect: "follow",
+    // API 的资产路由要 octet-stream 才给二进制；直链（CDN）不看这个头。
+    headers: { Accept: "application/octet-stream" },
+  });
   if (!response.ok)
     throw new Error(`Unable to download ${url}: HTTP ${response.status}`);
   await writeFile(destination, Buffer.from(await response.arrayBuffer()));
+};
+
+// 资产的直链（github.com/<repo>/releases/download/<tag>/<asset>）偶尔会长时间返回 504（CDN 那侧出的问题，
+// 与代码无关），同一个资产的 API 路由（api.github.com/<repo>/releases/assets/<id>）此时仍是好的：
+// 直链失败就退回它。有 GITHUB_TOKEN 就带上（匿名也能读公开仓库，只是有速率限制）。
+const resolveReleaseAssetApiUrl = async (archiveName) => {
+  const releaseUrl = `https://api.github.com/repos/chthollyphile/folia-ffmpeg-build/releases/tags/${FFMPEG_RELEASE_TAG}`;
+  const token = process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN;
+  const response = await fetch(releaseUrl, {
+    headers: {
+      Accept: "application/vnd.github+json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  if (!response.ok) return null;
+  const release = await response.json();
+  const asset = (release.assets ?? []).find((candidate) => candidate.name === archiveName);
+  return asset?.url ?? null;
+};
+
+/** 取一个资产：先直链，失败再走 API 路由（两边的 sha256 校验都在，取错会立刻报错）。 */
+const downloadAsset = async (archiveName, destination) => {
+  try {
+    await download(`${RELEASE_BASE_URL}/${archiveName}`, destination);
+    return;
+  } catch (error) {
+    const apiUrl = await resolveReleaseAssetApiUrl(archiveName);
+    if (!apiUrl) throw error;
+    console.warn(
+      `[ffmpeg] 直链下载失败（${error instanceof Error ? error.message : error}），改走 API 资产路由。`,
+    );
+    await download(apiUrl, destination);
+  }
 };
 
 const extractArchive = (archive, destination) => {
@@ -121,7 +158,7 @@ export async function prepareBundledFfmpeg({
   let stagingDir;
   try {
     const archivePath = path.join(temporaryRoot, asset.archive);
-    await download(`${RELEASE_BASE_URL}/${asset.archive}`, archivePath);
+    await downloadAsset(asset.archive, archivePath);
     const actualSha256 = await sha256File(archivePath);
     if (actualSha256 !== asset.sha256) {
       throw new Error(
