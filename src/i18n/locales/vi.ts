@@ -1000,7 +1000,7 @@ export default {
     "localSongNotInLibrary": "Bài hát nội bộ phát trước đó không còn trong thư viện",
     "localFileReauthorize": "Tệp nhạc nội bộ cần cấp quyền lại. Hãy chọn lại từ danh sách nhạc nội bộ.",
     "localFilePlaybackError": "Không thể phát tệp nội bộ (tệp có thể đã bị di chuyển hoặc mất quyền)",
-    "localFileAccessError": "Không thể truy cập tệp. Hãy nhập lại thư mục",
+    "localFileAccessError": "Không đọc được tệp. Nếu tệp nằm trên ổ ngoài hoặc NAS, hãy kết nối rồi thử lại; nếu không, hãy nhập lại thư mục",
     "waitingNowPlayingInput": "Đang chờ dữ liệu Đang phát nội bộ",
     "localMusicLoaded": "Đã tải nhạc nội bộ",
     "navidromeSongLoaded": "Đã tải bài hát Navidrome",
