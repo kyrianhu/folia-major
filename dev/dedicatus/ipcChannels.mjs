@@ -97,6 +97,8 @@ export const IPC_CHANNELS = {
     'scene-acoustics-compute': { level: 'first-party', why: '算场景房间的声音，占 CPU（firstParty）' },
     'scene-screen-capture': { level: 'first-party', why: '截主窗口一小块画面给场景打光（firstParty）' },
     'segment-lyrics': { level: 'first-party', why: '用用户的 AI 额度（firstParty）' },
+    'self-audio-tap-set-active': { level: 'first-party', why: '采集 Folia 自己的播放器出的声音（issue #1326）' },
+    'self-audio-tap-status': { level: 'first-party', why: '采集助手在不在、在不在采' },
     'set-app-locale': { level: 'first-party', why: '写界面语言（firstParty）' },
     'stage-clear-state': { level: 'first-party', why: '清舞台状态（firstParty）' },
     'stage-complete-external-play': { level: 'first-party', why: '现状：有来源校验' },

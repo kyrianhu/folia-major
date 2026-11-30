@@ -532,4 +532,19 @@ contextBridge.exposeInMainWorld('electron', {
             return () => ipcRenderer.removeListener('hifi:read', listener);
         },
     },
+    // macOS：采集 Folia 自己的播放器（外部播放器、HiFi）出的声音，驱动画面（electron/selfAudioTap/）。
+    selfAudioTap: {
+        getStatus: () => ipcRenderer.invoke('self-audio-tap-status'),
+        setActive: (active) => ipcRenderer.invoke('self-audio-tap-set-active', active),
+        onChunk: (callback) => {
+            const listener = (_event, chunk) => callback(chunk);
+            ipcRenderer.on('self-audio-tap:chunk', listener);
+            return () => ipcRenderer.removeListener('self-audio-tap:chunk', listener);
+        },
+        onState: (callback) => {
+            const listener = (_event, state) => callback(state);
+            ipcRenderer.on('self-audio-tap:state', listener);
+            return () => ipcRenderer.removeListener('self-audio-tap:state', listener);
+        },
+    },
 });

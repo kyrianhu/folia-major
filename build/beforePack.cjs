@@ -47,5 +47,8 @@ exports.default = async (context) => {
     // The wallpaper's Stage Manager click guard (issue #698), a small native helper.
     const { prepareDesktopClickGuard } = await import('../packaging/macos/build-desktop-click-guard.mjs');
     await prepareDesktopClickGuard({ arch, projectRoot: context.packager.projectDir });
+    // The sound of Folia's own players for the visuals (issue #1326), a small native helper.
+    const { prepareSelfAudioTap } = await import('../packaging/macos/build-self-audio-tap.mjs');
+    await prepareSelfAudioTap({ arch, projectRoot: context.packager.projectDir });
   }
 };

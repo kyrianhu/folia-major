@@ -1,5 +1,5 @@
 import { beatImpact, downbeatImpact } from '../../stores/motionSignals';
-import { createBeatFxClockState, stepBeatFxClock, type BeatFxEvent } from './clock';
+import { createBeatFxClockState, findNextBeatFxEvent, stepBeatFxClock, type BeatFxEvent } from './clock';
 import type { BeatFxSourceKind } from './beatFxSource';
 
 // src/services/beatFx/beatFxLive.ts
@@ -184,6 +184,25 @@ export const setBeatFxEvents = (
 };
 
 /**
+ * Carries the list for `key` on with beats found while it plays (services/selfAudioTap): what is ahead
+ * changes, what was heard stays, and the clock goes on without a resync, so no beat is dropped or
+ * fired again.
+ */
+export const extendBeatFxEvents = (key: string, events: BeatFxEvent[], periodSec: number) => {
+    if (key !== trackKey) return;
+    state.events = events;
+    state.cursor = state.lastTime === null ? 0 : findNextBeatFxEvent(events, state.lastTime);
+    state.trackScale = 1;
+    beatPeriod = periodSec > 0 ? periodSec : DEFAULT_BEAT_PERIOD;
+    holdUntil = 0;
+    if (debug) {
+        debug.source = 'live';
+        debug.note = null;
+        debug.eventCount = events.length;
+    }
+};
+
+/**
  * Whether the playing track's beat list is installed - or a track change is still inside its hold.
  * Until then (analysing, not cached, no model, a GPU that could not take it) a visualizer draws its
  * original frame rather than a beat FX frame with nothing driving it.
@@ -236,14 +255,19 @@ export const getBeatFxRotationSign = (): number => state.rotationSign;
 
 /**
  * One frame of the beat clock. `audioElement` is the deck being heard, or null when nothing is
- * playing; `context` is the AudioContext it is routed through, used for output latency.
+ * playing; `context` is the AudioContext it is routed through, used for output latency. `heardSeconds` is
+ * the position of a player outside the page whose sound is heard through services/selfAudioTap.
  */
-export const tickBeatFx = (audioElement: HTMLMediaElement | null, context: BaseAudioContext | null | undefined) => {
+export const tickBeatFx = (
+    audioElement: HTMLMediaElement | null,
+    context: BaseAudioContext | null | undefined,
+    heardSeconds: number | null = null,
+) => {
     const now = performance.now();
     const dtSec = lastStepAt === null ? 0 : Math.min(0.1, (now - lastStepAt) / 1000);
     lastStepAt = now;
 
-    let heardTime: number | null = null;
+    let heardTime: number | null = heardSeconds;
     if (audioElement && !audioElement.paused && !audioElement.ended) {
         const live = context as (BaseAudioContext & { outputLatency?: number; baseLatency?: number }) | null | undefined;
         const latency = (Number(live?.outputLatency) || 0) + (Number(live?.baseLatency) || 0);

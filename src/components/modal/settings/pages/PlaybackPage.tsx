@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSelfAudioTapStore } from '../../../../services/selfAudioTap/selfAudioTap';
 import { useShallow } from 'zustand/react/shallow';
 import { CROSSFADE_MAX_SEC, CROSSFADE_MIN_SEC } from '../../../../services/automix/crossfadePlanner';
 import { modelsPresent, subscribeModelAvailability } from '../../../../services/analysis/modelAvailability';
@@ -35,6 +36,7 @@ const O = {
     outputDevice: option(SOUND, 'audioOutputDevice', 'options.audioOutputDevice'),
     replayGain: option(SOUND, 'replayGainSettings', 'options.replayGainMode'),
     fade: option(SOUND, 'playbackFade', 'options.playbackFade'),
+    selfAudioTap: option(SOUND, 'selfAudioTap', 'options.selfAudioTap', { electronOnly: true, available: () => useSelfAudioTapStore.getState().supported }),
     transcode: option(SOUND, 'transcodeFallback', 'options.transcodeFallback', { electronOnly: true }),
     queueBehavior: option(BEHAVIOR, 'queueDefaultBehavior', 'options.queueDefaultBehavior'),
     playElsewhere: option(BEHAVIOR, 'playElsewhere', 'options.playElsewhere'),
@@ -73,12 +75,14 @@ const PlaybackPage: React.FC = () => {
         setAnimationRing: state.handleToggleTransitionAnimation,
         setAnimationCard: state.handleToggleTransitionAnimationCard,
     })));
+    const tap = useSelfAudioTapStore();
     const audio = useAudioSettingsStore(useShallow(state => ({
         mediaCache: state.enableMediaCache,
         fade: state.playbackFadeEnabled,
         transcode: state.enableTranscodeFallback,
         queueBehavior: state.queueAddBehavior,
         playElsewhere: state.playElsewhere,
+        selfAudioTap: state.selfAudioTap,
         autoSkipUnplayable: state.autoSkipUnplayable,
         shuffleRoundNoRepeat: state.shuffleRoundNoRepeat,
         setMediaCache: state.handleToggleMediaCache,
@@ -86,6 +90,7 @@ const PlaybackPage: React.FC = () => {
         setTranscode: state.handleToggleTranscodeFallback,
         setQueueBehavior: state.handleSetQueueAddBehavior,
         setPlayElsewhere: state.handleTogglePlayElsewhere,
+        setSelfAudioTap: state.handleToggleSelfAudioTap,
         setAutoSkipUnplayable: state.handleToggleAutoSkipUnplayable,
         setShuffleRoundNoRepeat: state.handleToggleShuffleRoundNoRepeat,
     })));
@@ -216,6 +221,15 @@ const PlaybackPage: React.FC = () => {
                 {window.electron?.requestTranscodeFallback && (
                     <Row option={O.transcode} hint={t('options.transcodeFallbackDesc')}>
                         <Toggle checked={audio.transcode} onChange={audio.setTranscode} />
+                    </Row>
+                )}
+                {tap.supported && (
+                    <Row
+                        option={O.selfAudioTap}
+                        note={t('options.selfAudioTapDesc')}
+                        hint={audio.selfAudioTap && tap.state === 'failed' ? t('options.selfAudioTapFailed') : undefined}
+                    >
+                        <Toggle checked={audio.selfAudioTap} onChange={audio.setSelfAudioTap} />
                     </Row>
                 )}
             </Group>

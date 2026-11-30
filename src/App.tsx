@@ -135,6 +135,7 @@ import { useRecentPlaysRecorder } from './components/app/home/explore/useRecentP
 import { usePlaybackQueueController } from './components/app/playback/start/usePlaybackQueueController';
 import { usePlaybackTransportController } from './components/app/playback/bridges/usePlaybackTransportController';
 import { useLocalLibraryCatalog } from './hooks/useLocalLibraryCatalog';
+import { useSelfAudioTap } from './components/app/playback/bridges/useSelfAudioTap';
 import { usePlaybackVisualizerBridge } from './components/app/playback/bridges/usePlaybackVisualizerBridge';
 import { useLyricReadHead } from './components/app/playback/bridges/useLyricReadHead';
 import { useRandomVisualizerMode } from './hooks/useRandomVisualizerMode';
@@ -1494,6 +1495,7 @@ export default function App() {
         onLike: handleLike,
     });
 
+    useSelfAudioTap();
     usePlaybackVisualizerBridge({
         audioRef,
         analyserRef,

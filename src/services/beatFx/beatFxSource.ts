@@ -56,7 +56,8 @@ import type { PlaybackRepresentation } from '../../types/playbackRecovery';
 // waited for, as it runs either way. A track with nothing stored answers 'none' and is not asked
 // again during the play.
 
-export type BeatFxSourceKind = 'beat_this' | 'none';
+/** `live`: found while the song plays (services/selfAudioTap), not from a whole-track analysis. */
+export type BeatFxSourceKind = 'beat_this' | 'live' | 'none';
 
 export interface BeatFxTrackBeats {
     events: BeatFxEvent[];

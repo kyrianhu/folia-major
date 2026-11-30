@@ -211,6 +211,9 @@
           ]
         }
       ],
+      "extendInfo": {
+        "NSAudioCaptureUsageDescription": "Folia listens to the sound of its own players only, to drive the visuals. Nothing is recorded or sent."
+      },
       "icon": "build/icon.png",
       "artifactName": "${productName}-${version}-${arch}.${ext}"
     },

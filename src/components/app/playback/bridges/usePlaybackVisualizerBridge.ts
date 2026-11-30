@@ -16,6 +16,7 @@ import {
 } from '../../../../stores/motionSignals';
 import { getTransitionHandoffProgress } from '../../../../services/automix/transitionCue';
 import { omni } from '../../../../services/onlineMusic/omni';
+import { isSelfAudioHeard, readSelfAudioSpectrum } from '../../../../services/selfAudioTap/selfAudioTap';
 import { tickBeatFx } from '../../../../services/beatFx/beatFxLive';
 import { useBeatFxTrack } from '../../../../hooks/useBeatFxTrack';
 import { readIncomingLyricClock } from './incomingLyricClock';
@@ -245,19 +246,21 @@ export function usePlaybackVisualizerBridge({
         // Normally the active deck; the outgoing one for as long as a blend holds the picture on
         // the track it is finishing, so that clock and picture never describe different songs.
         const audioElement = getDisplayElement?.() ?? audioRef.current;
-        // Never on the HiFi route, so the spectrum keeps the idle breath there: there is no analyser on mpv's output.
+        // Never on the HiFi route, so there is no analyser on mpv's output: the tap's spectrum below, else the idle breath.
         const isActuallyPlaying = !isHifiActive && !isExternalActive && Boolean(audioElement && !audioElement.paused && !audioElement.ended);
         // Mid-handover a deck can be loading while the other one is still sounding. The analyser
         // is downstream of both, so it has real signal: dropping to the idle breath here would put
         // a visible stutter at exactly the moment meant to be seamless.
         const hasAudibleSignal = isActuallyPlaying || isTransitionAudible();
 
+        // A player outside the page has no analyser; on macOS its sound may be heard through the tap (selfAudioTap).
+        const tappedSpectrum = !backgroundHold && (isHifiActive || isExternalActive) ? readSelfAudioSpectrum() : null;
+
         if (backgroundHold) {
             // The bands keep their last values: nothing draws from them while held.
-        } else if (hasAudibleSignal && analyserRef.current) {
-            const bufferLength = analyserRef.current.frequencyBinCount;
-            const dataArray = new Uint8Array(bufferLength);
-            analyserRef.current.getByteFrequencyData(dataArray);
+        } else if (tappedSpectrum || (hasAudibleSignal && analyserRef.current)) {
+            const dataArray = tappedSpectrum ?? new Uint8Array(analyserRef.current?.frequencyBinCount ?? 0);
+            if (!tappedSpectrum) analyserRef.current?.getByteFrequencyData(dataArray);
             audioBands.spectrum?.set(dataArray);
 
             const getEnergy = (minHz: number, maxHz: number): number => {
@@ -395,7 +398,11 @@ export function usePlaybackVisualizerBridge({
         }
 
         if (beatFxWantedRef.current && !backgroundHold) {
-            tickBeatFx(isActuallyPlaying ? audioElement : null, analyserRef.current?.context);
+            // Where the sound is heard through the tap, the clock follows that player's own position.
+            const tappedTime = !isSelfAudioHeard() ? null
+                : isExternalActive ? getExternalPosition()
+                    : isHifiActive ? getHifiPosition() : null;
+            tickBeatFx(isActuallyPlaying ? audioElement : null, analyserRef.current?.context, tappedTime);
         }
 
         // While a blend holds the picture, the active deck is the incoming track: its hand-off, clock

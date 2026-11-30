@@ -5,6 +5,15 @@ import type { AlphaVideoExportProgress, AlphaVideoFormatId, AlphaVideoExportRequ
 import type { PerfCheckProcessMemory, PerfCheckSettings } from './components/perfCheck/perfCheckTypes';
 
 declare global {
+  /** 采集助手（electron/selfAudioTap/）的状态。 */
+  interface SelfAudioTapBridgeState {
+    /** off：没在采；idle：在等播放器出声；running：在采；failed：系统不让采（多半没授权）；unsupported：这里没有助手。 */
+    state: 'off' | 'idle' | 'running' | 'failed' | 'unsupported';
+    sampleRate: number | null;
+    stage: string | null;
+    code: number | null;
+  }
+
   const __COMMIT_HASH__: string;
   const __GIT_BRANCH__: string;
   /** 构建来源仓库（owner/repo），拿不到时为 'unknown'。 */
@@ -1079,6 +1088,14 @@ declare global {
         onModLog: (callback: (entry: ModLogEntry) => void) => () => void;
         onModRpcMessage: (callback: (message: ModRpcMessage) => void) => () => void;
         onModSecretChanged: (callback: (change: ModSecretChange) => void) => () => void;
+      };
+      /** 采集 Folia 自己的播放器出的声音，驱动画面；旧的 preload 没有它，只有 macOS 用得上。 */
+      selfAudioTap?: {
+        getStatus: () => Promise<SelfAudioTapBridgeState & { supported: boolean }>;
+        setActive: (active: boolean) => Promise<SelfAudioTapBridgeState>;
+        /** 一小段 PCM：Int16 小端单声道，采样率见状态。 */
+        onChunk: (callback: (chunk: Uint8Array) => void) => () => void;
+        onState: (callback: (state: SelfAudioTapBridgeState) => void) => () => void;
       };
       /** HiFi 原生直通后端（mpv 子进程）。只在桌面版存在。 */
       hifi?: {

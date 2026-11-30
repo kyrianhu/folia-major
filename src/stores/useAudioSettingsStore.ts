@@ -79,6 +79,7 @@ export const PLAYBACK_FADE_KEY = 'folia_playback_fade_enabled';
  * a skip, like a taken-down one (services/onlineMusic/failure/onlineFailureCase). Off unless asked for.
  */
 export const AUTO_SKIP_UNPLAYABLE_KEY = 'folia_auto_skip_unplayable';
+export const SELF_AUDIO_TAP_KEY = 'folia_self_audio_tap';
 export const PLAY_ELSEWHERE_KEY = 'folia_play_elsewhere';
 
 /**
@@ -252,6 +253,8 @@ export type AudioSettingsState = {
     autoSkipUnplayable: boolean;
     /** A song its platform cannot play (or plays only a clip of) plays from another source that has the same song. */
     playElsewhere: boolean;
+    /** macOS: the sound of Folia's own outside players (an external player, HiFi) is heard to drive the visuals; asks for the system permission. */
+    selfAudioTap: boolean;
     /** Shuffle in rounds: songs heard this round go after the rest; a finished round reshuffles under list loop. Off by default. */
     shuffleRoundNoRepeat: boolean;
     audioOutputDeviceId: string;
@@ -280,6 +283,7 @@ export type AudioSettingsState = {
     handleTogglePlaybackFade: (enable: boolean) => void;
     handleToggleAutoSkipUnplayable: (enable: boolean) => void;
     handleTogglePlayElsewhere: (enable: boolean) => void;
+    handleToggleSelfAudioTap: (enable: boolean) => void;
     handleToggleShuffleRoundNoRepeat: (enable: boolean) => void;
     handleSetAudioOutputDeviceId: (deviceId: string) => void;
     /*
@@ -372,6 +376,7 @@ export const useAudioSettingsStore = create<AudioSettingsState>((set, get) => ({
     // Off unless asked for: skipping a song the listener picked is not something to do by default.
     autoSkipUnplayable: getStoredBoolean(AUTO_SKIP_UNPLAYABLE_KEY, false),
     playElsewhere: getStoredBoolean(PLAY_ELSEWHERE_KEY, false),
+    selfAudioTap: getStoredBoolean(SELF_AUDIO_TAP_KEY, false),
     shuffleRoundNoRepeat: getStoredBoolean(SHUFFLE_ROUND_NO_REPEAT_KEY, false),
     audioOutputDeviceId: readStoredAudioOutputDeviceId(),
     audioEqualizerSettings: initialAudioEqualizerSettings,
@@ -428,6 +433,10 @@ export const useAudioSettingsStore = create<AudioSettingsState>((set, get) => ({
     handleTogglePlaybackFade: (enable) => {
         setStoredBoolean(PLAYBACK_FADE_KEY, enable);
         set({ playbackFadeEnabled: enable });
+    },
+    handleToggleSelfAudioTap: (enable) => {
+        setStoredBoolean(SELF_AUDIO_TAP_KEY, enable);
+        set({ selfAudioTap: enable });
     },
     handleTogglePlayElsewhere: (enable) => {
         setStoredBoolean(PLAY_ELSEWHERE_KEY, enable);

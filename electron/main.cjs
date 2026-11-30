@@ -115,6 +115,7 @@ const { createMpvRuntimeInstaller } = require('./hifi/mpvRuntimeInstaller.cjs');
 const { createSourceBridge } = require('./hifi/sourceBridge.cjs');
 const { createMpvSession } = require('./hifi/mpvSession.cjs');
 const { registerHifiIpc } = require('./hifi/hifiIpc.cjs');
+const { registerSelfAudioTap } = require('./selfAudioTap/selfAudioTap.cjs');
 const { createPipewireProbe, collectOwnPids } = require('./hifi/pipewireProbe.cjs');
 const { createApprovedMpvPathStore, isReservedHifiSettingKey } = require('./hifi/approvedMpvPath.cjs');
 const { registerMprisIpc } = require('./hifi/mpris/mprisIpc.cjs');
@@ -358,6 +359,16 @@ hifiIpc = registerHifiIpc({
   webContentsFromId: id => electronWebContents.fromId(id),
   getApprovedMpvPath: () => hifiApprovedMpvPath.get(),
   setApprovedMpvPath: value => hifiApprovedMpvPath.set(value),
+});
+// macOS: the sound of Folia's own players that does not pass through the page (issue #1326), for the visuals.
+// Packaged: Resources/FoliaAudioTap; a development run takes the one packaging/macos/build-self-audio-tap.mjs built.
+const selfAudioTap = registerSelfAudioTap({
+  ipcMain,
+  isTrustedSender: event => isTrustedMainWindowContents(event.sender),
+  executablePath: () => (app.isPackaged
+    ? path.join(process.resourcesPath, 'FoliaAudioTap')
+    : path.join(__dirname, '..', 'build', 'mac-helper', `darwin-${process.arch}`, 'FoliaAudioTap')),
+  getMainWindow: () => mainWindow,
 });
 // Linux: while HiFi plays, main registers MPRIS on the session bus itself. A silent keep-alive in
 // the page would be a Chromium stream on the same PipeWire device, and PipeWire switches the
@@ -6663,6 +6674,7 @@ app.on('before-quit', (event) => {
   isQuitHeldForAccounts = false;
   transcodeService.dispose();
   hifiSession.killSync();
+  selfAudioTap.stop();
   // An mpv download the quit cuts off is stopped: its partial files go now if there is time, or
   // with the installer's sweep of leftovers next time.
   hifiInstaller.cancel();

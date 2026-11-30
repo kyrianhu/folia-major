@@ -367,6 +367,7 @@ export type CommandPaletteSettingsContext = {
     /** Whether restricted songs and unknown failures count down to a skip, like taken-down ones. */
     toggleAutoSkipUnplayable: () => void;
     togglePlayElsewhere: () => void;
+    toggleSelfAudioTap: () => void;
     toggleShuffleRoundNoRepeat: () => void;
     /**
      * Whether this build can watch the imported local folders at all. A getter because the answer

@@ -228,6 +228,7 @@ export const buildSettingsCommandContext = (
         togglePlaybackFade: () => audio.handleTogglePlaybackFade(
             !useAudioSettingsStore.getState().playbackFadeEnabled,
         ),
+        toggleSelfAudioTap: () => audio.handleToggleSelfAudioTap(!useAudioSettingsStore.getState().selfAudioTap),
         togglePlayElsewhere: () => audio.handleTogglePlayElsewhere(!useAudioSettingsStore.getState().playElsewhere),
         toggleAutoSkipUnplayable: () => audio.handleToggleAutoSkipUnplayable(
             !useAudioSettingsStore.getState().autoSkipUnplayable,
