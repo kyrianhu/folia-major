@@ -1,0 +1,41 @@
+/* src/library/suites/list/list.css：列表界面里 Tailwind 写不顺的几处。 */
+.list-playing-bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    width: 14px;
+    height: 14px;
+}
+
+.list-playing-bars i {
+    flex: 1;
+    height: 100%;
+    background: currentColor;
+    border-radius: 1px;
+    transform: scaleY(0.35);
+    transform-origin: bottom;
+    animation: list-playing-bar 0.9s ease-in-out infinite alternate;
+}
+
+.list-playing-bars i:nth-child(2) { animation-delay: -0.5s; }
+.list-playing-bars i:nth-child(3) { animation-delay: -0.25s; }
+.list-playing-bars.is-paused i { animation-play-state: paused; }
+
+@keyframes list-playing-bar {
+    from { transform: scaleY(0.25); }
+    to { transform: scaleY(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .list-playing-bars i { animation: none; transform: scaleY(0.7); }
+}
+
+/* 首页的封面格子：离屏的不排版不绘制，几千张专辑也能滚。 */
+.list-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 210px;
+}
+
+.list-scroll {
+    scrollbar-gutter: stable;
+}

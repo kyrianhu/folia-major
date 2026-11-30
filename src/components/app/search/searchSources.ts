@@ -1,6 +1,6 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import type { OnlineProviderId, ProviderAccountSummary } from '../../../types/onlineMusic';
-import type { SearchSource } from '../../../stores/useSearchNavigationStore';
+import { ALL_SEARCH_SOURCES, type SearchSource } from '../../../stores/useSearchNavigationStore';
 import { resolveParticipants } from '../../../services/onlineMusic/crossSource';
 import { resolveActiveProviderId } from '../../../library/core/account/accountRules';
 import { omni } from '../../../services/onlineMusic/omni';
@@ -69,6 +69,25 @@ const isNavidromeReady = (enabled: boolean): boolean => {
     const config = getNavidromeConfig();
     return Boolean(config?.serverUrl && config.username);
 };
+
+/** 此刻的来源（不订阅）：「全部来源」的搜索提交时读它。本地与自己的服务器在最前——同一首歌优先显示手里的文件。 */
+export const readAggregateSearchSources = (hasLocalSongs: boolean): SearchSource[] => {
+    const providers = omni.getProviderSummaries();
+    const sources = resolveSearchSources({
+        providers,
+        activeProviderId: resolveActiveProviderId(providers, useOnlineProviderAccountStore.getState().activeProviderId),
+        hasLocalSongs,
+        navidromeReady: isNavidromeReady(useLibraryStore.getState().navidromeEnabled),
+        canSearch: providerId => omni.getProviderSearchKinds(providerId).length > 0,
+    });
+    const own = sources.filter(source => source === 'local' || source === 'navidrome');
+    return [...own, ...sources.filter(source => !own.includes(source))];
+};
+
+/** 来源多于一个时，搜索页最前面多一个「全部」。 */
+export const withAllSources = (sources: readonly SearchSource[]): SearchSource[] => (
+    sources.length > 1 ? [ALL_SEARCH_SOURCES, ...sources] : [...sources]
+);
 
 // 平台增减和音源状态切换（启用 / 只用于匹配 / 停用）都经这一对通知。
 const subscribeProviders = (listener: () => void) => omni.subscribeProviders(listener);

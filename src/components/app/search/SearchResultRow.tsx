@@ -7,12 +7,17 @@ import { formatSongName } from '../../../utils/songNameFormatter';
 import { getSizedCoverUrl } from '../../../utils/coverUrl';
 import { getSongTag, isSongUnavailable } from '../../../services/onlineMusic/songAvailability';
 import { canResolveSongCatalogRef } from '../../../services/onlineMusic/catalogRefs';
+import { getPlaybackSongKey } from '../../../utils/appPlaybackGuards';
+import SearchSourceMark from './SearchSourceMark';
 import { getProviderSongMetadata } from '../../../services/onlineMusic/songMetadata';
 
 // src/components/app/search/SearchResultRow.tsx
 
 type SearchResultRowProps = {
     track: UnifiedSong;
+    /** 别的来源里的同一首（搜全部来源时）：行上列出来源，点一个就放那一家的。 */
+    alternates?: readonly UnifiedSong[];
+    showSource?: boolean;
     index: number;
     style: React.CSSProperties;
     onPlayTrack: (track: UnifiedSong) => void;
@@ -35,6 +40,8 @@ const formatDuration = (duration: number) => {
 
 const SearchResultRow: React.FC<SearchResultRowProps> = ({
     track,
+    alternates,
+    showSource = false,
     index,
     style,
     onPlayTrack,
@@ -141,6 +148,14 @@ const SearchResultRow: React.FC<SearchResultRowProps> = ({
                         )}
                     </div>
                 </div>
+
+                {showSource && (
+                    <span className="hidden shrink-0 items-center gap-1 md:flex">
+                        {[track, ...(alternates ?? [])].map(candidate => (
+                            <SearchSourceMark key={getPlaybackSongKey(candidate)} track={candidate} onPlay={() => onPlayTrack(candidate)} />
+                        ))}
+                    </span>
+                )}
 
                 <span className="hidden shrink-0 font-mono text-xs opacity-40 sm:block">
                     {formatDuration(metadata.durationMs)}

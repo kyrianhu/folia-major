@@ -67,6 +67,7 @@ describe('effective library suite', () => {
         expect(listLibrarySuiteOptions()).toEqual([
             { id: 'grid', labelKey: 'libraryTui.rendererGrid' },
             { id: 'bravais', labelKey: 'libraryBravais.suiteName' },
+            { id: 'list', labelKey: 'libraryList.suiteName' },
             { id: 'tui', labelKey: 'libraryTui.rendererTui' },
         ]);
         expect(listLibrarySuiteOptions()).toBe(listLibrarySuiteOptions());
@@ -164,12 +165,17 @@ describe('whether there is a choice', () => {
                 const actual = await importOriginal<typeof import('@/library/suites/bravais/entry')>();
                 return { ...actual, default: { ...actual.default, available: false } };
             });
+            vi.doMock('@/library/suites/list/entry', async importOriginal => {
+                const actual = await importOriginal<{ default: object }>();
+                return { ...actual, default: { ...actual.default, available: false } };
+            });
             const registry = await import('@/library/registry');
             expect(registry.listLibrarySuites().map(suite => suite.id)).toEqual(['grid']);
             expect(registry.hasLibrarySuiteChoice()).toBe(false);
             // 初始选择不可用时回退网格（B0 合入时 bravais 不在 registry 里）。
             expect(registry.resolveActiveLibrarySuiteId('bravais')).toBe('grid');
             vi.doUnmock('@/library/suites/bravais/entry');
+            vi.doUnmock('@/library/suites/list/entry');
         });
     });
 });

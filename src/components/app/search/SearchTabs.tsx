@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
-import type { SearchKind, SearchSource } from '../../../stores/useSearchNavigationStore';
+import { ALL_SEARCH_SOURCES, type SearchKind, type SearchSource } from '../../../stores/useSearchNavigationStore';
 import { useReducedMotionFor } from '../../../hooks/useReducedMotionFor';
 import { omni } from '../../../services/onlineMusic/omni';
 
@@ -19,6 +19,7 @@ const MARK_SPRING = { type: 'spring', stiffness: 420, damping: 34 } as const;
 export const useSearchSourceLabel = () => {
     const { t } = useTranslation();
     return (source: SearchSource) => {
+        if (source === ALL_SEARCH_SOURCES) return t('search.sourceAll');
         if (source === 'local') return t('search.sourceLocal');
         if (source === 'navidrome') return t('search.sourceNavidrome');
         return omni.getProviderLabel(source);
