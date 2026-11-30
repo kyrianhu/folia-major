@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { seedBuildSettingDefaults } from '@/utils/buildSettingDefaults';
+import { seedBuildSettingDefaults } from '@/services/buildSettingDefaults';
 
-// test/unit/utils/buildSettingDefaults.test.ts
+// test/unit/services/buildSettingDefaults.test.ts
 // 构建给的设置起点：只写还没存过的键，认不出的一概跳过。
 
 const makeStorage = (initial: Record<string, string> = {}) => {

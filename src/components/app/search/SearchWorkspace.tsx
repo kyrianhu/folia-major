@@ -1,3 +1,4 @@
+import { isCommandPaletteOnScreen } from '../../../utils/commandPaletteOpen';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
@@ -148,7 +149,7 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
     useEffect(() => {
         if (!isSearchOpen || hasCollection) return;
         const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
+            if (event.key === 'Escape' && !isCommandPaletteOnScreen()) {
                 event.preventDefault();
                 onClose();
             }

@@ -1,6 +1,6 @@
 import { readStoredString, setStoredString } from '../stores/storagePrimitives';
 
-// src/utils/buildSettingDefaults.ts
+// src/services/buildSettingDefaults.ts
 // 自己打包的人可以给设置换一套起点：构建变量 VITE_SETTING_DEFAULTS 是一段 JSON（存储键 → 字符串），这台机器上还没存过的键
 // 启动时先写上；存过的一概不动，用的人之后改的照旧算数。官方构建不设它，什么都不发生。
 // 各个 store 在模块载入时就读存储，所以要排在入口的第一个 import。
