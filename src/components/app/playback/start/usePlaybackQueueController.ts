@@ -10,6 +10,7 @@ import { getSongResourceCacheKey } from '../../../../services/onlineMusic/resour
 import { getPersonalFmSelection, getStationRequestOptions } from '../../../../stores/usePersonalFmModeStore';
 import { omni } from '../../../../services/onlineMusic/omni';
 import { itemTraits } from '../../../../services/onlineMusic/itemTraits';
+import { findSameSongElsewhere } from '../../../../services/onlineMusic/sameSongElsewhere';
 import { announceExternalPlayback, beginExternalPlayback, isExternalRoute, yieldExternalPlayback } from '../../../../services/onlineMusic/externalPlayback';
 import { getCachedSongCoverUrl, hasCachedSongAudio } from '../../../../services/onlineMusic/resourceCache';
 import { getPrefetchedData, invalidateAndRefetch, prefetchNearbySongs, refreshPrefetchAfterQueueEdit } from '../../../../services/prefetchService';
@@ -71,7 +72,7 @@ import { askedSongKeyRef, askForSong, keepSongsOfProvidersStanding, playsDropped
 import { personalFmEndingsSoFar } from '../personalFmEndings';
 import { isOnlineSongOnHifi, loadOnlineSongAudio, loadOnlineSongHifiSource } from '../source/songAudioSource';
 import { onlineFailureToast } from '../source/onlineFailureToast';
-import { offersRetry, onlineFailureOf, stopsPlayback, type OnlineFailure } from '../../../../services/onlineMusic/failure/onlineFailureCase';
+import { mayPlayElsewhere, offersRetry, onlineFailureOf, stopsPlayback, type OnlineFailure } from '../../../../services/onlineMusic/failure/onlineFailureCase';
 import { openLoginWindow } from '../../../login/loginWindowStore';
 import { announceQueueEnd } from '../../../scenes/engine/queueEnd';
 import { useTranslation } from 'react-i18next';
@@ -686,6 +687,7 @@ export function usePlaybackQueueController({
             startAtSec: undefined,
             autoplay: undefined,
             quietLoadedToast: undefined,
+            isSubstitute: undefined,
         };
         // Where the song starts, whether it plays and whether it shows its own toasts:
         // the HiFi bridge asks for them when it moves the song it was playing to the other engine.
@@ -832,13 +834,47 @@ export function usePlaybackQueueController({
             presentOnlineFailure(lookupFailure && isPassingFailure(lookupFailure) ? lookupFailure : shown);
         };
 
+        // With 「放不了时换个平台」 on, a song its own platform cannot play (or plays only a clip of) is looked for on
+        // the other sources that can play now: found, it takes this song's place in the queue and plays. Answers
+        // whether this play is over with that (played elsewhere, or overtaken while looking).
+        const playElsewhere = async (): Promise<boolean> => {
+            if (!useAudioSettingsStore.getState().playElsewhere || options.isSubstitute) return false;
+            loadingMessage ??= beginStatusLoading(t('status.lookingElsewhere'), isLatestPlaybackRequest);
+            reviseStatusLoading(loadingMessage, { text: t('status.lookingElsewhere') });
+            const found = await findSameSongElsewhere(song);
+            if (!isLatestPlaybackRequest()) {
+                cancelStatusLoading(loadingMessage);
+                giveBackUnusedCopy();
+                isLatestPlaybackRequest.abandon();
+                return true;
+            }
+            if (!found) {
+                cancelStatusLoading(loadingMessage);
+                loadingMessage = null;
+                return false;
+            }
+            cancelStatusLoading(loadingMessage);
+            giveBackUnusedCopy();
+            restoreFmModeIfNotLanded();
+            isLatestPlaybackRequest.abandon();
+            const live = queueRewritten() ? readLiveQueue() ?? [] : null;
+            const target = live ?? (queue.length > 0 || playQueue.length === 0 ? queueContext : readClickTimeQueue() ?? queueContext);
+            const nextQueue = queueIndexOf(target, song) >= 0 ? buildQueueWithReplacementSong(target, song, found) : [];
+            if (onFmLanding && asFm() && playSongCallIdRef.current === playSongCallId) registerPersonalFmLanding(nextQueue, onFmLanding);
+            console.info('[SameSong] playing the same song from another source', { from: providerId, to: getOnlineProviderIdForSong(found) });
+            void latestQueueActionsRef.current.playSong(found, nextQueue, asFm(), { ...deferredPlayOptions, isSubstitute: true });
+            return true;
+        };
+
         if (!isLocal && !isNavidrome && isSongUnavailable(song)) {
+            if (await playElsewhere()) return;
             await presentTakenDown(onlineFailureOf({ operation: 'audio', providerId }, { detail: { case: 'taken-down' } }));
             return;
         }
 
         if (isExternal && !omni.canPlaySong(song)) {
             // Reject a known unstreamable row before replacing/pausing the external song that still sounds.
+            if (await playElsewhere() || !isLatestPlaybackRequest()) return;
             presentOnlineFailure(onlineFailureOf({ operation: 'audio', providerId }, { detail: { case: 'no-audio' } }));
             return;
         }
@@ -973,10 +1009,13 @@ export function usePlaybackQueueController({
 
             if (preloadedOnlineAudioResult?.kind === 'unavailable') {
                 const shown = preloadedOnlineAudioResult.failure;
+                if (mayPlayElsewhere(shown) && await playElsewhere()) return;
+                if (!isLatestPlaybackRequest()) return;
                 if (shown.case === 'taken-down') await presentTakenDown(shown);
                 else presentOnlineFailure(shown);
                 return;
             }
+            if (preloadedOnlineAudioResult?.preview && await playElsewhere()) return;
         } catch (error) {
             if (!isLatestPlaybackRequest()) {
                 cancelStatusLoading(loadingMessage);
@@ -1092,7 +1131,7 @@ export function usePlaybackQueueController({
             // The HiFi route: mpv takes the address, or the bytes of the media cache's copy. It loads
             // paused; the HiFi bridge starts it, and moves it to the web engine where mpv cannot play it.
             const hifiSource = isOnlineSongOnHifi(resolvedSong)
-                ? await loadOnlineSongHifiSource(resolvedSong, audioResult, audioQuality).catch(error => {
+                ? await loadOnlineSongHifiSource(resolvedSong, audioResult, audioQuality).catch((error: unknown) => {
                     console.warn('[HiFi] the cached copy of an online song could not be read', errorMessage(error));
                     return null;
                 })

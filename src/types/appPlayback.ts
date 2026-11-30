@@ -18,6 +18,8 @@ export type PlaybackNavigationOptions = {
     /** Manual queue steps show preparation feedback even when their media was prefetched. */
     manualQueueStep?: boolean;
     unavailableSkipCount?: number;
+    /** This song stands in for one its own platform could not play: where it cannot play either, no third one is looked for. */
+    isSubstitute?: boolean;
     unifiedQueue?: SongResult[];
     /**
      * Set only by the automix blend's own advance. That play skips extension `beforePlay` hooks:

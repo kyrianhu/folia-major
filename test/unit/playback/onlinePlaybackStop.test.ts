@@ -35,7 +35,7 @@ vi.mock('@/stores/usePlaybackStore', async importOriginal => {
         (selector: (state: unknown) => unknown) => selector(actual.usePlaybackStore.getState()), actual.usePlaybackStore) };
 });
 // 控制器在失败那一刻经 getState() 读「无法播放时自动跳过」；用例按需改 audioSettings.autoSkipUnplayable。
-const audioSettings = vi.hoisted(() => ({ audioQuality: 'high', loopMode: 'all', autoSkipUnplayable: false }));
+const audioSettings = vi.hoisted(() => ({ audioQuality: 'high', loopMode: 'all', autoSkipUnplayable: false, playElsewhere: false }));
 vi.mock('@/stores/useAudioSettingsStore', () => ({
     useAudioSettingsStore: Object.assign(
         (selector: (state: unknown) => unknown) => selector(audioSettings),
@@ -69,6 +69,8 @@ vi.mock('@/services/onlinePlayback', () => ({
     applyOnlineAudioSourceMetadata: (song: unknown) => song,
     loadOnlineSongLyrics: vi.fn(async () => undefined),
 }));
+const findElsewhere = vi.hoisted(() => vi.fn(async (): Promise<unknown> => null));
+vi.mock('@/services/onlineMusic/sameSongElsewhere', () => ({ findSameSongElsewhere: findElsewhere }));
 vi.mock('@/utils/onlineLyricsState', () => ({ loadOnlineLyricsState: vi.fn(async () => null) }));
 
 const { useEffect } = await import('react');
@@ -131,6 +133,8 @@ beforeEach(() => {
     vi.mocked(loadOnlineLyricsState).mockReset().mockImplementation(async () => null);
     vi.mocked(getCachedSongCoverUrl).mockReset().mockImplementation(async () => null);
     audioSettings.autoSkipUnplayable = false;
+    audioSettings.playElsewhere = false;
+    findElsewhere.mockReset().mockImplementation(async () => null);
     vi.stubGlobal('window', { setTimeout: vi.fn(() => 1), setInterval: vi.fn(() => 2), clearTimeout: vi.fn(), clearInterval: vi.fn() });
     usePlaybackStore.setState({ activePlaybackContext: 'main', currentSong: songs[0], playQueue: songs,
         playerState: PlayerState.PLAYING, isFmMode: false, audioSrc: 'https://cdn.example/1.mp3' });
@@ -1145,5 +1149,71 @@ describe('stops on the HiFi route', () => {
         loader.mockResolvedValue(unavailable('unreachable'));
         await controller().playSong(songs[1], songs);
         expect(hifiPause).not.toHaveBeenCalled();
+    });
+});
+
+describe('a song its platform cannot play, with 「放不了时换个平台」 on', () => {
+    const elsewhere: UnifiedSong = { ...makeSong('1'), sourceRef: { kind: 'online', providerId: 'other', mediaId: 'o1' }, id: 'o1' };
+    const flush = () => new Promise(resolve => { setTimeout(resolve, 0); });
+
+    beforeEach(() => { audioSettings.playElsewhere = true; });
+
+    it('plays the same song of another source in its place in the queue', async () => {
+        findElsewhere.mockResolvedValue(elsewhere);
+        loader.mockImplementation(async song => (song.id === 'o1'
+            ? { kind: 'ok', audioSrc: 'https://cdn.example/o1.mp3' }
+            : unavailable('subscription-required')));
+        await controller().playSong(songs[0], songs);
+        await flush();
+        const state = usePlaybackStore.getState();
+        expect(state.currentSong?.id).toBe('o1');
+        expect(state.playQueue.map(song => song.id)).toEqual(['o1', '2', '3']);
+        expect(state.audioSrc).toBe('https://cdn.example/o1.mp3');
+    });
+
+    it('does so for a preview clip too, and plays the clip where nothing is found', async () => {
+        loader.mockResolvedValue({ kind: 'ok', audioSrc: 'https://cdn.example/clip.mp3', preview: true });
+        await controller().playSong(songs[0], songs);
+        expect(findElsewhere).toHaveBeenCalledOnce();
+        expect(usePlaybackStore.getState().audioSrc).toBe('https://cdn.example/clip.mp3');
+    });
+
+    it('stops as it would have where nothing is found, and looks for no third song', async () => {
+        loader.mockResolvedValue(unavailable('subscription-required'));
+        await controller().playSong(songs[0], songs);
+        expect(message()).toMatchObject({ type: 'error', text: 'status.songSubscriptionRequired' });
+
+        findElsewhere.mockReset().mockResolvedValue(elsewhere);
+        await controller().playSong(songs[0], songs);
+        await flush();
+        expect(findElsewhere).toHaveBeenCalledOnce();
+        expect(message()).toMatchObject({ type: 'error', text: 'status.songSubscriptionRequired' });
+    });
+
+    it('asks nowhere where the song itself is not at fault, or while the setting is off', async () => {
+        loader.mockResolvedValue(unavailable('unreachable'));
+        await controller().playSong(songs[0], songs);
+        loader.mockResolvedValue(unavailable('sign-in-needed'));
+        await controller().playSong(songs[0], songs);
+        audioSettings.playElsewhere = false;
+        loader.mockResolvedValue(unavailable('no-audio'));
+        await controller().playSong(songs[0], songs);
+        expect(findElsewhere).not.toHaveBeenCalled();
+    });
+
+    it('drops what it finds once another song was asked for', async () => {
+        const answer = deferred<unknown>();
+        findElsewhere.mockImplementation(() => answer.promise);
+        loader.mockImplementation(async song => (song.id === '2'
+            ? { kind: 'ok', audioSrc: 'https://cdn.example/2.mp3' }
+            : unavailable('no-audio')));
+        const queue = controller();
+        const first = queue.playSong(songs[0], songs);
+        await flush();
+        await queue.playSong(songs[1], songs);
+        answer.resolve(elsewhere);
+        await first;
+        await flush();
+        expect(usePlaybackStore.getState().currentSong?.id).toBe('2');
     });
 });

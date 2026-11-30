@@ -62,6 +62,11 @@ export const ONLINE_FAILURE_CASE_IDS = Object.keys(CASES) as OnlineFailureCaseId
 export const stopsPlayback = (shown: OnlineFailure, autoSkipUnplayable = false): boolean => (
     CASES[shown.case].stops && !(autoSkipUnplayable && CASES[shown.case].unplayable)
 );
+
+/** 换一个平台的同一首就可能放得出来的那几种：毛病在这首歌上，不在网络、登录和服务上。 */
+export const mayPlayElsewhere = (shown: OnlineFailure): boolean => (
+    Boolean(CASES[shown.case].unplayable) || shown.case === 'taken-down' || shown.case === 'no-audio' || shown.case === 'audio-unplayable'
+);
 export const offersRetry = (shown: OnlineFailure): boolean => CASES[shown.case].retry;
 
 /**
