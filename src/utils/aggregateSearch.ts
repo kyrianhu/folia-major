@@ -1,4 +1,4 @@
-import type { UnifiedSong } from '../types';
+import type { SongResult, UnifiedSong } from '../types';
 
 // src/utils/aggregateSearch.ts
 // 「全部来源」搜索的合并规则（纯函数）：各来源的结果按名次轮流取，同一首歌（歌名、歌手、时长都对得上）只占一行，
@@ -21,8 +21,11 @@ export const normalizeForMatch = (text: string): string => (
     text.normalize('NFKC').toLowerCase().replace(/[\s'"`’‘“”·・.,，。!！?？:：;；\-–—_/\\&+()[\]【】（）《》]/g, '')
 );
 
-const artistNames = (song: UnifiedSong): string[] => {
-    const names = (song.artists ?? []).map(artist => artist.name);
+/** 认一首歌要看的那几样。 */
+type SongIdentity = Pick<SongResult, 'name' | 'artists' | 'durationMs'>;
+
+const artistNames = (song: SongIdentity): string[] => {
+    const names = song.artists.map(artist => artist.name);
     // 有的来源把几位歌手写在一个名字里（「A / B」「A、B」）。
     return names
         .flatMap(name => name.split(/\s*(?:\/|、|,|，|;|；|&|\bfeat\.?\b|\bft\.?\b)\s*/i))
@@ -31,7 +34,7 @@ const artistNames = (song: UnifiedSong): string[] => {
 };
 
 /** 是不是同一首：歌名写法一致、至少有一位歌手相同、时长（都知道时）相差不大。 */
-export const isSameSearchSong = (left: UnifiedSong, right: UnifiedSong): boolean => {
+export const isSameSearchSong = (left: SongIdentity, right: SongIdentity): boolean => {
     const title = normalizeForMatch(left.name);
     if (!title || title !== normalizeForMatch(right.name)) return false;
     const leftArtists = artistNames(left);

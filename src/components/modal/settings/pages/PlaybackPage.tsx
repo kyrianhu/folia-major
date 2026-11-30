@@ -37,6 +37,7 @@ const O = {
     fade: option(SOUND, 'playbackFade', 'options.playbackFade'),
     transcode: option(SOUND, 'transcodeFallback', 'options.transcodeFallback', { electronOnly: true }),
     queueBehavior: option(BEHAVIOR, 'queueDefaultBehavior', 'options.queueDefaultBehavior'),
+    playElsewhere: option(BEHAVIOR, 'playElsewhere', 'options.playElsewhere'),
     autoSkipUnplayable: option(BEHAVIOR, 'autoSkipUnplayable', 'options.autoSkipUnplayable'),
     shuffleRoundNoRepeat: option(BEHAVIOR, 'shuffleRoundNoRepeat', 'options.shuffleRoundNoRepeat'),
     preventSleep: option(BEHAVIOR, 'preventDisplaySleepDuringPlayback', 'options.preventDisplaySleepDuringPlayback', { electronOnly: true }),
@@ -77,12 +78,14 @@ const PlaybackPage: React.FC = () => {
         fade: state.playbackFadeEnabled,
         transcode: state.enableTranscodeFallback,
         queueBehavior: state.queueAddBehavior,
+        playElsewhere: state.playElsewhere,
         autoSkipUnplayable: state.autoSkipUnplayable,
         shuffleRoundNoRepeat: state.shuffleRoundNoRepeat,
         setMediaCache: state.handleToggleMediaCache,
         setFade: state.handleTogglePlaybackFade,
         setTranscode: state.handleToggleTranscodeFallback,
         setQueueBehavior: state.handleSetQueueAddBehavior,
+        setPlayElsewhere: state.handleTogglePlayElsewhere,
         setAutoSkipUnplayable: state.handleToggleAutoSkipUnplayable,
         setShuffleRoundNoRepeat: state.handleToggleShuffleRoundNoRepeat,
     })));
@@ -227,6 +230,9 @@ const PlaybackPage: React.FC = () => {
                         ]}
                         onChange={audio.setQueueBehavior}
                     />
+                </Row>
+                <Row option={O.playElsewhere} note={t('options.playElsewhereDesc')}>
+                    <Toggle checked={audio.playElsewhere} onChange={audio.setPlayElsewhere} />
                 </Row>
                 <Row option={O.autoSkipUnplayable} note={t('options.autoSkipUnplayableDesc')}>
                     <Toggle checked={audio.autoSkipUnplayable} onChange={audio.setAutoSkipUnplayable} />

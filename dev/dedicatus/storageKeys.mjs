@@ -131,6 +131,7 @@ export const STORAGE_KEYS = [
     'web:folia_audio_equalizer_mod_curve',
     'web:folia_auto_play_on_launch',
     'web:folia_auto_skip_unplayable',
+    'web:folia_play_elsewhere',
     'web:folia_automix_enabled',
     'web:folia_bravais_layout:v1:*',
     'web:folia_bravais_playing_card:v1',
