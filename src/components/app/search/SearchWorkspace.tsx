@@ -6,6 +6,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { Theme, UnifiedSong } from '../../../types';
 import type { MediaId } from '../../../types/onlineMusic';
 import {
+    ALL_SEARCH_SOURCES,
     getSearchKinds,
     type SearchCollectionResult,
     type SearchKind,
@@ -16,9 +17,10 @@ import SearchResultsList from './SearchResultsList';
 import SearchComposition from './SearchComposition';
 import SearchTabs, { useSearchSourceLabel } from './SearchTabs';
 import { useCollectionNavigationStore } from '../../../stores/useCollectionNavigationStore';
-import { useSearchSources } from './searchSources';
+import { useSearchSources, withAllSources } from './searchSources';
 import { collectToScratchpad } from '../../../stores/useScratchpadStore';
 import { canOpenPlaylistPickerFor, openAddSongsToPlaylist } from '../../../stores/useAddToPlaylistStore';
+import { useUsesDockedPlayerBar } from '../../docked-player/dockedPlayerLayout';
 import './search.css';
 
 // src/components/app/search/SearchWorkspace.tsx
@@ -83,6 +85,8 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
         isSearching,
         isLoadingMore,
         searchError,
+        searchAlternates,
+        failedSearchSources,
         hasMore,
         scrollTop,
         setSearchQuery,
@@ -99,6 +103,8 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
         isSearching: state.isSearching,
         isLoadingMore: state.isLoadingMore,
         searchError: state.searchError,
+        searchAlternates: state.searchAlternates,
+        failedSearchSources: state.failedSearchSources,
         hasMore: state.hasMore,
         scrollTop: state.scrollTop,
         setSearchQuery: state.setSearchQuery,
@@ -111,7 +117,8 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
     const collections = collectionResults || [];
     const isCollectionKind = searchKind !== 'song';
     const resultCount = isCollectionKind ? collections.length : results.length;
-    const { sources, activeProviderId } = useSearchSources(hasLocalSongs);
+    const { sources: ownSources, activeProviderId } = useSearchSources(hasLocalSongs);
+    const sources = useMemo(() => withAllSources(ownSources), [ownSources]);
     const kinds = useMemo(() => getSearchKinds(searchSourceTab), [searchSourceTab]);
     const hasCollection = useCollectionNavigationStore(state => Boolean(state.snapshot?.stack.length));
     const getSourceLabel = useSearchSourceLabel();
@@ -121,7 +128,9 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
     const saveTrackToPlaylist = useCallback((track: UnifiedSong) => {
         if (canOpenPlaylistPickerFor(track)) openAddSongsToPlaylist([track]);
     }, []);
-    const paperColor = isDaylight ? 'rgba(250,250,250,0.96)' : 'rgba(8,8,10,0.94)';
+    // 列表界面里搜索页也朴素：不画构图，行更密，纸是实色。
+    const isPlain = useUsesDockedPlayerBar();
+    const paperColor = isPlain ? 'var(--bg-color)' : isDaylight ? 'rgba(250,250,250,0.96)' : 'rgba(8,8,10,0.94)';
     const countLabel = resultTotal !== null && resultTotal >= resultCount
         ? String(resultTotal)
         : `${resultCount}${hasMore ? '+' : ''}`;
@@ -131,10 +140,10 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
     useEffect(() => {
         if (!isSearchOpen) return;
         // The current platform, or the first source listed where the current one has no search.
-        const fallback = sources.includes(activeProviderId) ? activeProviderId : (sources[0] ?? activeProviderId);
+        const fallback = ownSources.includes(activeProviderId) ? activeProviderId : (ownSources.at(0) ?? activeProviderId);
         const fellBack = useSearchNavigationStore.getState().keepSearchSourceWithin(sources, fallback);
         if (fellBack && submittedQuery.trim()) onSubmitSearch(fallback);
-    }, [activeProviderId, isSearchOpen, onSubmitSearch, sources, submittedQuery]);
+    }, [activeProviderId, isSearchOpen, onSubmitSearch, ownSources, sources, submittedQuery]);
 
     useEffect(() => {
         if (!isSearchOpen || hasCollection) return;
@@ -155,11 +164,14 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
                     initial={{ opacity: 0, y: 28 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 28 }}
-                    className={`search-workspace fixed inset-0 flex flex-col overflow-hidden px-4 py-5 sm:px-8 sm:py-7 ${
+                    className={`search-workspace ${isPlain ? 'is-plain pt-10' : ''} fixed inset-0 flex flex-col overflow-hidden px-4 py-5 sm:px-8 sm:py-7 ${
                         hasCollection ? 'z-[5]' : 'z-50'
                     }`}
                     style={{
                         color: theme.primaryColor,
+                        // 有固定侧栏、停靠播放条的资料库界面（列表）：搜索页只占内容区。没有时变量不在，铺满。
+                        left: 'var(--library-rail-left, 0px)',
+                        bottom: 'var(--docked-player-height, 0px)',
                         backgroundColor: paperColor,
                         backdropFilter: 'blur(24px)',
                         '--search-ink': theme.primaryColor,
@@ -167,12 +179,14 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
                         '--search-paper': isDaylight ? '#fafafa' : '#08080a',
                     } as React.CSSProperties}
                 >
-                    <SearchComposition
-                        kind={searchKind}
-                        query={submittedQuery}
-                        source={searchSourceTab}
-                        sourceIndex={sources.indexOf(searchSourceTab)}
-                    />
+                    {!isPlain && (
+                        <SearchComposition
+                            kind={searchKind}
+                            query={submittedQuery}
+                            source={searchSourceTab}
+                            sourceIndex={sources.indexOf(searchSourceTab)}
+                        />
+                    )}
 
                     <header className="mx-auto flex w-full max-w-5xl shrink-0 flex-col gap-5">
                         <div className="flex items-center gap-4">
@@ -188,7 +202,7 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
                                     value={searchQuery}
                                     onChange={event => setSearchQuery(event.target.value)}
                                     placeholder={t(PLACEHOLDER_KEYS[searchKind])}
-                                    autoFocus
+                                    autoFocus={!isPlain}
                                 />
                             </form>
                             <button
@@ -214,6 +228,9 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
                             <span>{getSourceLabel(searchSourceTab)}</span>
                             {!isSearching && resultCount > 0 && (
                                 <span>{t('search.resultCount', { n: countLabel })}</span>
+                            )}
+                            {!isSearching && failedSearchSources.length > 0 && (
+                                <span data-search-failed-sources>{t('search.failedSources', { names: failedSearchSources.map(getSourceLabel).join(' / ') })}</span>
                             )}
                         </div>
                     </header>
@@ -249,6 +266,9 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
                                 <div className="min-h-0 flex-1">
                                     <SearchResultsList
                                         tracks={isCollectionKind ? undefined : results}
+                                        alternates={searchAlternates}
+                                        dense={isPlain}
+                                        showSource={searchSourceTab === ALL_SEARCH_SOURCES}
                                         collections={isCollectionKind ? collections : undefined}
                                         revealKey={`${searchSourceTab}:${searchKind}:${submittedQuery}`}
                                         scrollTop={scrollTop}

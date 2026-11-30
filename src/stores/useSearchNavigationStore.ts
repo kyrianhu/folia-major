@@ -7,14 +7,16 @@ import {
     buildUnifiedLocalSong,
     type LocalLibraryDisplayCatalog,
 } from '../services/playbackAdapters';
+import { getPreferredLocalSongCoverUrl } from '../services/localCoverAssetUrl';
 import { omni } from '../services/onlineMusic/omni';
 import type { SubsonicAlbum, SubsonicPlaylist } from '../types/navidrome';
 import type {
     LocalGridViewCollectionDescriptor,
     NavidromeGridViewCollectionDescriptor,
 } from '../library/core/collection/collection.contract';
-import { isLocalPlaybackSong, isNavidromePlaybackSong } from '../utils/appPlaybackGuards';
 import { sanitizeSearchHistory, withSearchHistoryQuery, withoutSearchHistoryQuery } from '../utils/searchHistory';
+import { getPlaybackSongKey, getPlaybackSourceRef, isLocalPlaybackSong, isNavidromePlaybackSong } from '../utils/appPlaybackGuards';
+import { mergeAggregateSearch, type AggregateSearchGroup } from '../utils/aggregateSearch';
 import { getStoredString, readStoredString, setStoredString } from './storagePrimitives';
 
 const LAST_HOME_VIEW_TAB_KEY = 'last_home_view_tab';
@@ -60,6 +62,17 @@ export const setLocalSearchCollectionsReader = (reader: LocalSearchCollectionsRe
     localSearchCollectionsReader = reader;
 };
 
+/** 一次搜全部来源（本地、Navidrome、当前平台和登录着的平台），同一首歌合成一行。 */
+export const ALL_SEARCH_SOURCES: SearchSource = 'all';
+
+// 「全部来源」此刻是哪几个：哪些平台能搜由搜索页的规则定（components/app/search/searchSources），那边登记，这里只读。
+let allSearchSourcesReader: (() => readonly SearchSource[]) | null = null;
+
+/** 登记（或用 null 撤下）「全部来源」的读取函数。没登记时搜不到。 */
+export const setAllSearchSourcesReader = (reader: (() => readonly SearchSource[]) | null) => {
+    allSearchSourcesReader = reader;
+};
+
 type SearchExecutionResult = {
     /** 单曲搜索的结果；搜专辑、歌单时是空的。 */
     results: UnifiedSong[];
@@ -68,11 +81,18 @@ type SearchExecutionResult = {
     hasMore: boolean;
     nextOffset: number;
     total?: number;
+    /** 搜全部来源时：各行另外的来源（键是显示的那首的播放 key），和这一页没答上来的来源。 */
+    alternates?: SearchAlternates;
+    failedSources?: SearchSource[];
 };
+
+/** 显示的那首的播放 key → 别的来源里的同一首。 */
+export type SearchAlternates = Readonly<Record<string, readonly UnifiedSong[]>>;
 
 type SearchCacheEntry = {
     results: UnifiedSong[];
     collections: SearchCollectionResult[];
+    alternates?: SearchAlternates;
     offset: number;
     hasMore: boolean;
     total: number | null;
@@ -91,6 +111,10 @@ interface SearchNavigationState {
     searchResults: UnifiedSong[] | null;
     /** 搜专辑、歌单时的结果（searchKind 不是 'song'）；还没搜过是 null。 */
     collectionResults: SearchCollectionResult[] | null;
+    /** 搜全部来源时，各行在别的来源里的同一首；只搜一个来源时是空的。 */
+    searchAlternates: SearchAlternates;
+    /** 搜全部来源时，没答上来（出错或超时）的来源。 */
+    failedSearchSources: readonly SearchSource[];
     /** 平台说一共有多少条；没说是 null。 */
     resultTotal: number | null;
     searchReturnView: SearchReturnView;
@@ -133,6 +157,7 @@ const getSearchCacheKey = (query: string, sourceTab: SearchSource, kind: SearchK
 /** 这个来源能搜的种类：在线平台问 omni，本地与 Navidrome 单曲、专辑、歌单都有。单曲总在第一个。 */
 export const getSearchKinds = (sourceTab: SearchSource): SearchKind[] => {
     if (sourceTab === 'local' || sourceTab === 'navidrome') return ['song', 'album', 'playlist'];
+    if (sourceTab === ALL_SEARCH_SOURCES) return ['song'];
     const kinds = omni.getProviderSearchKinds(sourceTab);
     return kinds.includes('song') ? kinds : ['song', ...kinds];
 };
@@ -153,7 +178,7 @@ export const resolveSearchSource = (
     tab: HomeViewTab | SearchSource,
     activeProviderId: OnlineProviderId = activeSearchProvider(),
 ): SearchSource => {
-    if (tab === 'local' || tab === 'navidrome') {
+    if (tab === 'local' || tab === 'navidrome' || tab === ALL_SEARCH_SOURCES) {
         return tab;
     }
     if (tab === UNSET_SEARCH_SOURCE) return activeProviderId;
@@ -178,7 +203,7 @@ const mapLocalSongToUnifiedSong = (
 ): UnifiedSong => applyLocalLibraryEntityDisplay(buildUnifiedLocalSong({
         localSong: song,
         matchedSong: null,
-        coverUrl: song.useOnlineCover ? song.onlineMetadata?.coverUrl || null : null,
+        coverUrl: getPreferredLocalSongCoverUrl(song),
         preferOnlineMetadata: false,
     }), catalog);
 
@@ -362,6 +387,98 @@ const totalOf = (result: SearchExecutionResult): number | null => (
     typeof result.total === 'number' && Number.isFinite(result.total) && result.total >= 0 ? result.total : null
 );
 
+const executeSongSearch = (
+    query: string,
+    source: SearchSource,
+    offset: number,
+    limit: number,
+    deps: SearchExecutorDeps,
+): Promise<SearchExecutionResult> | SearchExecutionResult => {
+    if (source === 'local') return searchLocalSongs(deps, query, limit, offset);
+    if (source === 'navidrome') return searchNavidromeSongs(query, limit, offset);
+    return searchOnlineProviderSongs(source, query, limit, offset);
+};
+
+/** 搜全部来源时，一个来源最多等这么久：一家卡住不能拖住整页。 */
+const AGGREGATE_SOURCE_TIMEOUT_MS = 8000;
+
+/** 一次「全部来源」搜索翻到哪了：各来源自己的游标，和已经合好的行。新的搜索换一份，所以只留最近一次的。 */
+let aggregateSession: {
+    query: string;
+    cursors: Map<SearchSource, { offset: number; hasMore: boolean }>;
+    groups: AggregateSearchGroup[];
+} | null = null;
+
+const withTimeout = async <T,>(work: Promise<T> | T, ms: number): Promise<T> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        return await Promise.race([
+            work,
+            new Promise<never>((_, reject) => {
+                timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms);
+            }),
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
+};
+
+/** 歌属于哪个来源：在线的是平台，其余是种类。 */
+const searchSourceOfSong = (song: UnifiedSong): string => {
+    const ref = getPlaybackSourceRef(song);
+    return ref.kind === 'online' ? ref.providerId : ref.kind;
+};
+
+// 全部来源：各来源各要一页（并行，一家出错或超时不影响别家，下次翻页再要它那一页），合并成一张列表。
+// offset 在这里是「第几行之后」，各来源自己翻到哪记在 aggregateSession 里。
+const searchEverySource = async (query: string, offset: number, limit: number, deps: SearchExecutorDeps): Promise<SearchExecutionResult> => {
+    const sources = allSearchSourcesReader?.() ?? [];
+    if (offset === 0 || aggregateSession?.query !== query) {
+        aggregateSession = { query, cursors: new Map(), groups: [] };
+    }
+    const session = aggregateSession;
+    const asked = sources.filter(source => session.cursors.get(source)?.hasMore ?? true);
+    const answers = await Promise.all(asked.map(async source => {
+        try {
+            const result = await withTimeout(executeSongSearch(query, source, session.cursors.get(source)?.offset ?? 0, limit, deps), AGGREGATE_SOURCE_TIMEOUT_MS);
+            return { source, result };
+        } catch (error) {
+            console.warn(`[SearchStore] searching ${source} failed`, error);
+            return { source, result: null };
+        }
+    }));
+    for (const { source, result } of answers) {
+        if (!result) continue;
+        const previous = session.cursors.get(source)?.offset ?? 0;
+        session.cursors.set(source, {
+            offset: result.nextOffset,
+            hasMore: result.hasMore && result.results.length > 0 && result.nextOffset > previous,
+        });
+    }
+    const merged = mergeAggregateSearch(
+        session.groups,
+        answers.map(({ source, result }) => ({ source, songs: result?.results ?? [] })),
+        searchSourceOfSong,
+        getPlaybackSongKey,
+    );
+    session.groups = merged.groups;
+    const alternates: Record<string, readonly UnifiedSong[]> = {};
+    for (const group of merged.groups) {
+        if (group.alternates.length > 0) alternates[getPlaybackSongKey(group.song)] = group.alternates;
+    }
+    const failedSources = answers.filter(answer => !answer.result).map(answer => answer.source);
+    // 一家都没答上来才算搜索失败。
+    if (asked.length > 0 && failedSources.length === asked.length) throw new Error('every source failed');
+    return {
+        results: merged.added.map(group => group.song),
+        collections: [],
+        hasMore: [...session.cursors.values()].some(cursor => cursor.hasMore),
+        nextOffset: merged.groups.length,
+        alternates,
+        failedSources,
+    };
+};
+
 const executeSearch = async (
     query: string,
     sourceTab: SearchSource,
@@ -370,6 +487,8 @@ const executeSearch = async (
     limit: number,
     deps: SearchExecutorDeps
 ): Promise<SearchExecutionResult> => {
+    if (sourceTab === ALL_SEARCH_SOURCES) return searchEverySource(query, offset, limit, deps);
+
     if (sourceTab === 'local') {
         return kind === 'song'
             ? searchLocalSongs(deps, query, limit, offset)
@@ -439,6 +558,8 @@ export const useSearchNavigationStore = create<SearchNavigationState>((set, get)
     searchKind: 'song',
     searchResults: null,
     collectionResults: null,
+    searchAlternates: {},
+    failedSearchSources: [],
     resultTotal: null,
     searchReturnView: 'home',
     isSearchOpen: false,
@@ -499,6 +620,8 @@ export const useSearchNavigationStore = create<SearchNavigationState>((set, get)
             searchReturnView: returnView,
             searchResults: cached?.results ?? null,
             collectionResults: cached?.collections ?? null,
+            searchAlternates: cached?.alternates ?? {},
+            failedSearchSources: [],
             resultTotal: cached?.total ?? null,
             offset: cached?.offset ?? 0,
             hasMore: cached?.hasMore ?? false,
@@ -518,6 +641,8 @@ export const useSearchNavigationStore = create<SearchNavigationState>((set, get)
             searchKind: resolveSearchKind(fallback, state.searchKind),
             searchResults: null,
             collectionResults: null,
+            searchAlternates: {},
+            failedSearchSources: [],
             resultTotal: null,
             isSearching: false,
             isLoadingMore: false,
@@ -539,7 +664,8 @@ export const useSearchNavigationStore = create<SearchNavigationState>((set, get)
         if (!sourceTab) return false;
         // An online source that is not registered (no platform at all, or the chosen one missing for now) is not
         // searched: there is nothing to ask, and nothing to show but the empty state (Folium 2.0 plan §7).
-        if (sourceTab !== 'local' && sourceTab !== 'navidrome' && !omni.getProviderSummaries().some(provider => provider.providerId === sourceTab)) {
+        if (sourceTab === ALL_SEARCH_SOURCES && (allSearchSourcesReader?.() ?? []).length === 0) return false;
+        if (sourceTab !== 'local' && sourceTab !== 'navidrome' && sourceTab !== ALL_SEARCH_SOURCES && !omni.getProviderSummaries().some(provider => provider.providerId === sourceTab)) {
             console.info(`[SearchStore] ${sourceTab} is not registered; the search is not sent`);
             return false;
         }
@@ -563,6 +689,8 @@ export const useSearchNavigationStore = create<SearchNavigationState>((set, get)
             requestId,
             searchResults: null,
             collectionResults: null,
+            searchAlternates: {},
+            failedSearchSources: [],
             resultTotal: null,
             offset: 0,
             hasMore: false,
@@ -580,6 +708,8 @@ export const useSearchNavigationStore = create<SearchNavigationState>((set, get)
             set(state => ({
                 searchResults: result.results,
                 collectionResults: result.collections,
+                searchAlternates: result.alternates ?? {},
+                failedSearchSources: result.failedSources ?? [],
                 resultTotal: total,
                 hasMore: result.hasMore,
                 offset: result.nextOffset,
@@ -591,6 +721,7 @@ export const useSearchNavigationStore = create<SearchNavigationState>((set, get)
                     [getSearchCacheKey(trimmedQuery, sourceTab, searchKind)]: {
                         results: result.results,
                         collections: result.collections,
+                        alternates: result.alternates,
                         hasMore: result.hasMore,
                         offset: result.nextOffset,
                         total,
@@ -655,11 +786,15 @@ export const useSearchNavigationStore = create<SearchNavigationState>((set, get)
                 const total = totalOf(result) ?? state.resultTotal;
                 // 平台说还有、这一页却是空的（或游标没往前走）：当作到头了。滚到底会自动接着要，
                 // 不在这里停下，就会对着同一个 offset 一直要下去。
-                const advanced = result.results.length + result.collections.length > 0 && result.nextOffset > offset;
+                // 搜全部来源时这一页可能全并进了已有的行：各来源的游标自己管走没走，不看这个。
+                const advanced = searchSourceTab === ALL_SEARCH_SOURCES
+                    || (result.results.length + result.collections.length > 0 && result.nextOffset > offset);
                 const hasMore = result.hasMore && advanced;
                 return {
                     searchResults: results,
                     collectionResults: collections,
+                    searchAlternates: result.alternates ?? state.searchAlternates,
+                    failedSearchSources: result.failedSources ?? [],
                     resultTotal: total,
                     hasMore,
                     offset: result.nextOffset,
@@ -669,6 +804,7 @@ export const useSearchNavigationStore = create<SearchNavigationState>((set, get)
                         [getSearchCacheKey(searchQuery, searchSourceTab, searchKind)]: {
                             results,
                             collections,
+                            alternates: result.alternates ?? state.searchAlternates,
                             hasMore,
                             offset: result.nextOffset,
                             total,

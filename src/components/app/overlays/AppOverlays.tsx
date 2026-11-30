@@ -1,5 +1,8 @@
 import React, { useMemo } from 'react';
 import FloatingPlayerControls from '../../FloatingPlayerControls';
+import DockedPlayerBar from '../../docked-player/DockedPlayerBar';
+import { useUsesDockedPlayerBar } from '../../docked-player/dockedPlayerLayout';
+import { useAllSearchSourcesRegistration } from '../search/useAllSearchSourcesRegistration';
 import SearchWorkspace from '../search/SearchWorkspace';
 import DevDebugOverlay from '../../DevDebugOverlay';
 import MemoryMonitorWindow from '../../debug/MemoryMonitorWindow';
@@ -25,6 +28,7 @@ const AppOverlays: React.FC<AppOverlaysProps> = ({ model }) => {
     // 主窗口按宽度在紧凑档和桌面档之间切换（progress-bar v3）。紧凑档里卡片收进胶囊左端，这里不再单独画它；
     // 拖卡片位置的时候例外（那是给宽屏用的位置，得让人看见卡片才能拖）。
     useBottomLayoutTracking();
+    useAllSearchSourcesRegistration(model.searchOverlay?.hasLocalSongs);
     const isCompact = useBottomDockStore(state => state.layout === 'compact');
     const isPositioningCard = useNowPlayingCardLayoutStore(state => state.isPositioning);
     const { searchOverlay, debugOverlay, memoryMonitor } = model;
@@ -41,7 +45,11 @@ const AppOverlays: React.FC<AppOverlaysProps> = ({ model }) => {
         return controls && card !== controls.card ? { ...controls, card } : controls;
     }, [model.floatingControls, isTrackEndCountdownActive]);
 
-    const showsCapsule = Boolean(floatingControls)
+    // 资料库界面声明了停靠播放条（列表）：首页这一层画它，不画胶囊和正在播放卡片（歌就在条上）。播放页、Lattice 照旧。
+    const usesDockedBar = useUsesDockedPlayerBar();
+    const showsDockedBar = usesDockedBar && floatingControls?.currentView === 'home';
+    const showsCapsule = !showsDockedBar
+        && Boolean(floatingControls)
         && (floatingControls?.currentView !== 'lattice' || !isCurrentSongPosterVisible);
     // 紧凑档里卡片在胶囊左端；胶囊不在（播放页关掉了进度条、Lattice 上当前歌海报盖着）时卡片退回宽屏的样子，
     // 不能两边都不画。胶囊在但隐身了（播放页控件自动隐藏、纯歌词页）时，卡片必须在场的几种情况（常驻、
@@ -62,7 +70,9 @@ const AppOverlays: React.FC<AppOverlaysProps> = ({ model }) => {
 
             {floatingControls && showsCapsule && <FloatingPlayerControls {...floatingControls} />}
 
-            {nowPlayingToast && (!capsuleCarriesCard || isPositioningCard) && <NowPlayingToast {...nowPlayingToast} />}
+            {floatingControls && showsDockedBar && <DockedPlayerBar {...floatingControls} />}
+
+            {nowPlayingToast && !showsDockedBar && (!capsuleCarriesCard || isPositioningCard) && <NowPlayingToast {...nowPlayingToast} />}
 
             {/* The one HiFi signal-path sheet: the badge, the controls tab tile and the palette command open it through hifiPanelStore. */}
             <HifiSignalPathPanel />

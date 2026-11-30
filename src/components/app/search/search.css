@@ -662,3 +662,16 @@
 :root[data-reduce-motion~='uiMicroMotion'] .search-field-mark.is-busy,
 :root[data-reduce-motion~='uiMicroMotion'] .search-loader > i { animation: none; }
 :root[data-reduce-motion~='uiMicroMotion'] .search-sweep { display: none; }
+
+/* 列表界面里的搜索页：没有构图，一张密一点的普通列表。 */
+.search-workspace.is-plain .search-field,
+.search-workspace.is-plain .search-close,
+.search-workspace.is-plain .search-field-mark { display: none; }
+
+.search-workspace.is-plain > header,
+.search-workspace.is-plain > .search-plane { max-width: none; margin-inline: 0; }
+
+.search-workspace.is-plain .search-row { border-bottom-color: transparent; border-radius: 10px; padding-left: 8px; }
+.search-workspace.is-plain .search-row::before { display: none; }
+.search-workspace.is-plain .search-row-index { font-weight: 400; }
+.search-workspace.is-plain .search-row-cover { width: 40px; height: 40px; border-radius: 6px; }

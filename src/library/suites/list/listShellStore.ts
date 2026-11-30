@@ -1,0 +1,59 @@
+import { create } from 'zustand';
+import type { LibraryCollectionDescriptor } from '../../core/collection/collection.contract';
+import type { LibraryHomeSurfaceProps } from '../../core/suite/suite.contract';
+
+// src/library/suites/list/listShellStore.ts
+// 列表界面内部的接线：侧栏画在常驻舞台（stage）里，它要的首页数据只有首页 surface 拿得到。首页把自己的 props 放进来，
+// 侧栏读它；集合 / 歌手 surface 把「退回首页」放进来，侧栏在集合里换位置时先退到首页再打开新的。
+// 只在这套 suite 里用，不持久化。
+
+type ListShellState = {
+    home: LibraryHomeSurfaceProps | null;
+    /** 打开着集合时，跳回首页（整个关掉导航栈）；在首页时为 null。 */
+    popToHome: (() => void) | null;
+    /** 打开着的集合（侧栏据它高亮）；在首页时为 null。 */
+    openCollection: LibraryCollectionDescriptor | null;
+    /** 退回首页之后要打开的集合：弹栈走浏览器历史，是异步的，等首页重新可交互再打开。 */
+    pendingCollection: LibraryCollectionDescriptor | null;
+    /** 展开着歌单的平台。 */
+    expandedProviders: Readonly<Record<string, boolean>>;
+    setHome: (home: LibraryHomeSurfaceProps | null) => void;
+    enterLayer: (collection: LibraryCollectionDescriptor, popToHome: () => void) => void;
+    leaveLayer: (popToHome: () => void) => void;
+    setPendingCollection: (collection: LibraryCollectionDescriptor | null) => void;
+    toggleProvider: (providerId: string, expanded: boolean) => void;
+};
+
+export const useListShellStore = create<ListShellState>(set => ({
+    home: null,
+    popToHome: null,
+    openCollection: null,
+    pendingCollection: null,
+    expandedProviders: {},
+    setHome: home => set({ home }),
+    enterLayer: (collection, popToHome) => set({ openCollection: collection, popToHome }),
+    // 嵌套的两层互相顶替时，旧的一层后卸载：只清自己放的。
+    leaveLayer: popToHome => set(state => (state.popToHome === popToHome ? { openCollection: null, popToHome: null } : {})),
+    setPendingCollection: pendingCollection => set({ pendingCollection }),
+    toggleProvider: (providerId, expanded) => set(state => ({
+        expandedProviders: { ...state.expandedProviders, [providerId]: expanded },
+    })),
+}));
+
+/** 从侧栏打开一个集合：在首页直接打开；在别的集合里先退回首页，退到了再打开（不在旧集合上再叠一层）。 */
+export const openFromSidebar = (collection: LibraryCollectionDescriptor): void => {
+    const { home, popToHome, setPendingCollection } = useListShellStore.getState();
+    if (popToHome) {
+        setPendingCollection(collection);
+        popToHome();
+        return;
+    }
+    home?.onOpenGridView(collection);
+};
+
+/** 侧栏切到首页的某一页：在集合里先退回首页。 */
+export const leaveToHome = (): void => {
+    const { popToHome, setPendingCollection } = useListShellStore.getState();
+    setPendingCollection(null);
+    popToHome?.();
+};

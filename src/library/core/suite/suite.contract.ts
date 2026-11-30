@@ -475,4 +475,9 @@ export type LibrarySuiteManifest = {
      * 那套 suite 的动作可用。不声明则没有外观动作（grid 与 TUI 都不声明：网格的局部动作走 grid surface）。
      */
     chromeActions?: readonly LibrarySuiteChromeActionMeta[];
+    /**
+     * 这套 suite 的首页与集合页上，播放控制画成什么：`docked` 是停靠在窗口底边、占住一条高度的播放条（内容区按
+     * --docked-player-height 让位），不画浮在内容上的胶囊与正在播放卡片。缺省（capsule）照旧。播放页与 Lattice 不受影响。
+     */
+    playerBar?: 'capsule' | 'docked';
 };

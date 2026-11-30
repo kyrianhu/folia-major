@@ -1,5 +1,6 @@
 import { collectionKey } from '../core/collection/collectionIdentity';
 import { useLibrarySuiteStore } from '../core/suite/useLibrarySuiteStore';
+import { LIBRARY_SUITE_INITIAL_CHOICE } from '../core/suite/librarySuites';
 import type { LibrarySuiteId } from '../core/suite/suite.contract';
 import { getActiveGridViewCollection, useCollectionNavigationStore } from '../../stores/useCollectionNavigationStore';
 import { listLibrarySuites, resolveActiveLibrarySuiteId } from '../registry';
@@ -53,7 +54,10 @@ const ONBOARDING_SUITE_IDS = Object.freeze(pickOnboardingLibrarySuiteIds(SUITE_O
 export const listOnboardingLibrarySuiteIds = (): readonly LibrarySuiteId[] => ONBOARDING_SUITE_IDS;
 
 /** 两套都可用时首启引导才有「选资料库界面」那一页；否则只剩「播放后进入的视图」一页。 */
-export const hasOnboardingLibrarySuiteChoice = (): boolean => ONBOARDING_SUITE_IDS.length > 1;
+export const hasOnboardingLibrarySuiteChoice = (): boolean => (
+    // 构建变量钉住了引导不问的那一套（例如 list）：已经替用的人选好了，不再问。
+    ONBOARDING_SUITE_IDS.length > 1 && ONBOARDING_LIBRARY_SUITE_IDS.includes(LIBRARY_SUITE_INITIAL_CHOICE)
+);
 
 /**
  * 首启提问的「资料库界面」那一页关掉时调用：把此刻实际生效的 suite 记成用户的选择（写入存储）。没点卡片直接确认也算

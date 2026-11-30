@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { List, useListRef } from 'react-window';
 import type { UnifiedSong } from '../../../types';
 import type { MediaId } from '../../../types/onlineMusic';
-import type { SearchCollectionResult } from '../../../stores/useSearchNavigationStore';
+import type { SearchAlternates, SearchCollectionResult } from '../../../stores/useSearchNavigationStore';
+import { getPlaybackSongKey } from '../../../utils/appPlaybackGuards';
 import SearchResultRow from './SearchResultRow';
 import SearchCollectionRow from './SearchCollectionRow';
 
@@ -26,6 +27,12 @@ type SongHandlers = {
 type SearchResultsListProps = SongHandlers & {
     /** 单曲结果；搜专辑、歌单时给 collections。 */
     tracks?: UnifiedSong[];
+    /** 搜全部来源时，各行在别的来源里的同一首。 */
+    alternates?: SearchAlternates;
+    /** 行上标出来源（搜全部来源时）。 */
+    showSource?: boolean;
+    /** 行更密（列表界面）。 */
+    dense?: boolean;
     collections?: SearchCollectionResult[];
     /** 换了这组结果（来源、种类或词变了）就再放一次入场动画。 */
     revealKey: string;
@@ -36,11 +43,13 @@ type SearchResultsListProps = SongHandlers & {
     onReachEnd?: () => void;
 };
 
-type SongRowProps = SongHandlers & { tracks: UnifiedSong[] };
+type SongRowProps = SongHandlers & { tracks: UnifiedSong[]; alternates: SearchAlternates; showSource: boolean };
+const NO_ALTERNATES: SearchAlternates = {};
+const NO_SONGS: readonly UnifiedSong[] = [];
 type CollectionRowProps = { collections: SearchCollectionResult[]; onOpenCollection: (collection: SearchCollectionResult) => void };
 
-const SongRow = ({ index, style, tracks, ...handlers }: { index: number; style: React.CSSProperties } & SongRowProps) => (
-    <SearchResultRow track={tracks[index]} index={index} style={style} {...handlers} />
+const SongRow = ({ index, style, tracks, alternates, ...handlers }: { index: number; style: React.CSSProperties } & SongRowProps) => (
+    <SearchResultRow track={tracks[index]} alternates={alternates[getPlaybackSongKey(tracks[index])] ?? NO_SONGS} index={index} style={style} {...handlers} />
 );
 
 const CollectionRow = ({ index, style, collections, onOpenCollection }: { index: number; style: React.CSSProperties } & CollectionRowProps) => (
@@ -49,6 +58,9 @@ const CollectionRow = ({ index, style, collections, onOpenCollection }: { index:
 
 const SearchResultsList: React.FC<SearchResultsListProps> = ({
     tracks,
+    alternates = NO_ALTERNATES,
+    showSource = false,
+    dense = false,
     collections,
     revealKey,
     scrollTop,
@@ -72,6 +84,8 @@ const SearchResultsList: React.FC<SearchResultsListProps> = ({
     const rowCount = collections ? collections.length : tracks?.length ?? 0;
     const songRowProps = useMemo<SongRowProps>(() => ({
         tracks: tracks ?? [],
+        alternates,
+        showSource,
         onPlayTrack,
         onAddTrackToQueue,
         onCollectTrack,
@@ -79,7 +93,7 @@ const SearchResultsList: React.FC<SearchResultsListProps> = ({
         onSaveTrackToPlaylist,
         onOpenArtist,
         onOpenAlbum,
-    }), [canSaveTrackToPlaylist, onAddTrackToQueue, onCollectTrack, onOpenAlbum, onOpenArtist, onPlayTrack, onSaveTrackToPlaylist, tracks]);
+    }), [alternates, canSaveTrackToPlaylist, onAddTrackToQueue, onCollectTrack, onOpenAlbum, onOpenArtist, onPlayTrack, onSaveTrackToPlaylist, showSource, tracks]);
     const collectionRowProps = useMemo<CollectionRowProps>(() => ({
         collections: collections ?? [],
         onOpenCollection,
@@ -127,7 +141,7 @@ const SearchResultsList: React.FC<SearchResultsListProps> = ({
                 <List
                     listRef={listRef}
                     rowCount={rowCount}
-                    rowHeight={84}
+                    rowHeight={dense ? 60 : 84}
                     rowComponent={CollectionRow as any}
                     rowProps={collectionRowProps}
                     overscanCount={6}
@@ -140,7 +154,7 @@ const SearchResultsList: React.FC<SearchResultsListProps> = ({
                 <List
                     listRef={listRef}
                     rowCount={rowCount}
-                    rowHeight={76}
+                    rowHeight={dense ? 56 : 76}
                     rowComponent={SongRow as any}
                     rowProps={songRowProps}
                     overscanCount={6}
