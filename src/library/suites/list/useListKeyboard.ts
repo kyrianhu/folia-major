@@ -1,3 +1,4 @@
+import { isCommandPaletteOnScreen } from '../../../utils/commandPaletteOpen';
 import { useEffect, useRef } from 'react';
 
 // src/library/suites/list/useListKeyboard.ts
@@ -24,7 +25,7 @@ export const useListKeyboard = (params: ListKeyboard): void => {
     useEffect(() => {
         if (!params.isActive) return undefined;
         const onKeyDown = (event: KeyboardEvent) => {
-            if (event.defaultPrevented || event.isComposing) return;
+            if (event.defaultPrevented || event.isComposing || isCommandPaletteOnScreen()) return;
             const { moveFocus, onPlayFocused, onEscape, onFocusFilter, pageSize, rowCount } = latest.current;
             if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
                 event.preventDefault();

@@ -1,4 +1,4 @@
-import './utils/buildSettingDefaults';
+import './services/buildSettingDefaults';
 import { Buffer } from 'buffer';
 import { installGlobalVisualizerFrameRateLimiter } from './utils/frameRateLimiter';
 import { installConsoleLogCapture } from './utils/consoleLogBuffer';
