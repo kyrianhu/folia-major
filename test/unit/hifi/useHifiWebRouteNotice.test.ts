@@ -35,7 +35,7 @@ const setPlatform = (platform: string | undefined) => {
 beforeEach(() => {
     resetHifiWebRouteNotice();
     useStatusMessageStore.setState({ message: null });
-    useHifiSettingsStore.setState({ enabled: true, exclusive: false });
+    useHifiSettingsStore.setState({ enabled: true, exclusive: false, online: false });
     useHifiEngineStore.setState({ supported: true, runtime: { available: true } as never });
     setPlatform('win32');
 });
@@ -50,6 +50,12 @@ describe('maybeShowHifiWebRouteNotice', () => {
         expect(message()).toEqual({ type: 'info', text: 'hifi.notice.onlineNotHifi', note: 'hifi.notice.onlineNotHifiNote' });
 
         useStatusMessageStore.setState({ message: null });
+        maybeShowHifiWebRouteNotice(online, PlayerState.PLAYING, t);
+        expect(message()).toBeNull();
+    });
+
+    it('says nothing while online songs play on mpv too', () => {
+        useHifiSettingsStore.setState({ online: true });
         maybeShowHifiWebRouteNotice(online, PlayerState.PLAYING, t);
         expect(message()).toBeNull();
     });

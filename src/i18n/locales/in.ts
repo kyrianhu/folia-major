@@ -5796,7 +5796,7 @@ export default {
       "groupEngine": "Mesin pemutaran",
       "groupOutput": "Output mpv",
       "engine": "Berkas lokal dan Navidrome",
-      "engineDesc": "Hanya berlaku untuk berkas lokal dan lagu Navidrome; lagu online selalu memakai Web Audio.",
+      "engineDesc": "Berlaku untuk berkas lokal dan lagu Navidrome. Lagu daring memakai Web Audio kecuali Anda mengaktifkannya di bawah.",
       "engineWeb": "Web Audio",
       "engineMpv": "mpv · HiFi bit-perfect",
       "engineMpvNotice": "mpv melewati Web Audio: selama lagu-lagu ini diputar, equalizer, efek, ReplayGain, fade, transisi pintar, spektrum, dan ekspor video lirik tidak aktif, dan secara bawaan DAC atau amplifier Anda yang mengatur volume.",

@@ -1,6 +1,6 @@
 # HiFi 原生直通（mpv）
 
-桌面版可选的第二套音频引擎。本地曲库和（可选的）Navidrome 歌曲交给 mpv 子进程，由 Electron 主进程经 JSON IPC 控制，按源文件的格式直接送到输出设备；在线歌曲和 Stage 推来的歌照旧走 `<audio>` + Web Audio。当前这首走哪套引擎记在 `usePlaybackStore` 的 `playbackRoute`（`'web' | 'hifi' | 'external'`，不持久化，每次起播重新判；`external` 是 Apple Music companion 那条路线，见 `src/services/onlineMusic/README.md`）。网页版没有 `window.electron.hifi`，本目录的每个方法都回安全的默认值，不抛错。
+桌面版可选的第二套音频引擎。本地曲库和（可选的）Navidrome、在线歌曲交给 mpv 子进程，由 Electron 主进程经 JSON IPC 控制，按源文件的格式直接送到输出设备；Stage 推来的歌照旧走 `<audio>` + Web Audio。当前这首走哪套引擎记在 `usePlaybackStore` 的 `playbackRoute`（`'web' | 'hifi' | 'external'`，不持久化，每次起播重新判；`external` 是 Apple Music companion 那条路线，见 `src/services/onlineMusic/README.md`）。网页版没有 `window.electron.hifi`，本目录的每个方法都回安全的默认值，不抛错。
 
 跨进程的形状（引擎状态、载入请求、错误码、信号链路）都在 `src/types/hifi.ts`。主进程只回错误码，文案在渲染端按 `hifi.errors.<code>` 取。
 
@@ -81,7 +81,7 @@ mpv ──HTTP（Range）──> electron/hifi/sourceBridge.cjs（127.0.0.1，�
 
 没有单独的 HiFi 分区：桌面版「播放控制」页（`pages/PlaybackPage.tsx`）最上面画 `pages/hifi/HifiSettings.tsx`，两组：
 
-- `HifiEngineGroup.tsx`「播放引擎」：本地文件和 Navidrome 用 Web Audio 还是 mpv（二选一，存的仍是 `folia_hifi_enabled`），写明只对本地文件和 Navidrome 生效、在线歌曲始终用 Web Audio；第一次选 mpv 先问满音量。选了 mpv 才出现：mpv 会停用哪些 Web Audio 功能（均衡器、音效、ReplayGain、淡入淡出、智能过渡、频谱、歌词视频导出）、mpv 状态和下载 / 更新 / 重新检测、Linux 的包管理器命令、手动指定 mpv、Navidrome 也用 mpv。
+- `HifiEngineGroup.tsx`「播放引擎」：本地文件和 Navidrome 用 Web Audio 还是 mpv（二选一，存的仍是 `folia_hifi_enabled`），写明对本地文件和 Navidrome 生效、在线歌曲默认用 Web Audio；第一次选 mpv 先问满音量。选了 mpv 才出现：mpv 会停用哪些 Web Audio 功能（均衡器、音效、ReplayGain、淡入淡出、智能过渡、频谱、歌词视频导出）、mpv 状态和下载 / 更新 / 重新检测、Linux 的包管理器命令、手动指定 mpv、Navidrome 也用 mpv。
 - `HifiOutputGroup.tsx`「mpv 输出」，只在选了 mpv 时画：输出设备（Linux 标「直连」）、独占模式（Windows / macOS，提示独占时系统媒体控制不可用；Linux 不画）、软件音量、`HifiDsdRows.tsx`（转 PCM 或 DoP，只在 Windows 画，别处存着 DoP 时也画出来好改回）。
 
 已知限制那一组和几段长说明（Linux 没有独占、PipeWire 的 allowed-rates、ASIO、mpv 路径的解释）去掉了：被绕过的功能并进了选 mpv 后的那句提示，PipeWire 没切采样率时信号链路面板自己给原因和配置。`options.ts` 声明组和选项，组 id 就是锚点（`hifiEngine`、`hifiOutput`，都在 `playback` 分区）；mpv 的行和输出组的 `available` 跟着当前选的引擎走，选 Web Audio 时设置搜索也搜不到它们。`runtimeState.ts` 是设置和命令面板共用的运行时判断。
@@ -130,11 +130,12 @@ mpv ──HTTP（Range）──> electron/hifi/sourceBridge.cjs（127.0.0.1，�
 1. 下面任一条不满足就走 Web：桌面版有 `window.electron.hifi`；设置里开了 HiFi；找到了可用的 mpv；本次会话没有熔断；这首歌本次会话没回落过。
 2. 本地曲库的歌走 HiFi。
 3. Navidrome 的歌在「Navidrome 歌曲」开着时走 HiFi（默认开）。
-4. 在线歌曲和 Stage 推来的歌一律走 Web。
+4. 在线歌曲在「在线歌曲也用 mpv」开着时走 HiFi（默认关）：平台给的 http 地址以 `remote` 源交给主进程，媒体缓存里的那份按本地文件供字节；试听片段、别的地址（`blob:` 之外的非 http）留在 Web。停着的恢复地址放了十分钟以上，真要载入时先再取一次。不做无缝预载：地址会过期。
+5. 由平台自己的播放器放的歌（`playback.external`）和 Stage 推来的歌一律不走。
 
 - **按歌回落**：载入失败或放到一半报致命错误时，提示 `hifi.errors.<code>`，`markSongForcedWeb` 记下这首本次会话走 Web，再让它在 Web 引擎上从原来的位置、按原来的播停接着放。只记在渲染端的内存里，重启应用、窗口重建后就清掉。被更新的载入顶替、被 stop 取消的载入（`superseded`、`stopped`）不算失败。刚从有源的 Web 路线换过来的 6 秒内报 `DEVICE_BUSY`（AudioContext 挂起后系统要过一会儿才关掉那条流），先隔 1.5 秒重试，最多三次。
 - **设备被别的程序独占时停住等重试**（Windows、macOS）：重试完仍是 `DEVICE_BUSY` 时不回落：这首留在 HiFi 路线上停着，提示 `hifi.notice.deviceBusyHeld`，不记 forcedWeb。之后按播放（`resumeHifiPlayback` → `retryBusyHifiTrack`）从时钟的位置再载一次，等着时的跳转只挪时钟；还忙就再停住、再提示。原因是 #353 的 Windows 实测：别的程序独占着 DAC 时回落到 Web，Chromium 要么改从系统默认设备出声，要么卡在 0:00，设备放开后也不会自己恢复。Linux 上忙多半是 PipeWire 占着声卡的 hw: 设备，Web 引擎经 PipeWire 照样出声，照旧回落。
-- **在线歌曲提示一次**：开着 HiFi、mpv 可用时，本次会话第一首开始放的在线歌曲提示它不经过 HiFi、从播放设置里的设备出声（`useHifiWebRouteNotice.ts`），开着独占（非 Linux）时说明独占只管本地曲库和 Navidrome。
+- **在线歌曲提示一次**：开着 HiFi、mpv 可用、没开「在线歌曲也用 mpv」时，本次会话第一首开始放的在线歌曲提示它不经过 HiFi、从播放设置里的设备出声（`useHifiWebRouteNotice.ts`），开着独占（非 Linux）时说明独占只管本地曲库和 Navidrome。
 - **会话熔断**：60 秒内 mpv 出事三次（进程退出、IPC 断开、命令超时、拉不起来）时主进程打开熔断，这次会话剩下的时间里载入都回 `CIRCUIT_OPEN`，只提示一次，所有歌走 Web。重启应用才恢复。
 - `MPV_NOT_FOUND`、`MPV_SPAWN_FAILED`、`MPV_TOO_OLD` 会顺带刷新运行时状态，之后的歌直接判 Web。
 - **进出路线**：切到 HiFi 时 `useWebEngineYield` 让 Web 引擎让位（Windows 上 Chromium 在同一设备上的共享流会挡住 WASAPI 独占）。离开只经 `hifiRouteGuard.ts`：Web 引擎拿到源、Stage 接管、或别处把路线改回 web 时，在 zustand 的 setState 里同步停掉 mpv，早于 React 渲染和 `<audio>` 换源，独占的设备先放开。放着时关掉 HiFi（或放着 Navidrome 歌时关掉「Navidrome 歌曲」），这首当场挪去 Web 引擎接着放，不算回落，再打开时照样走 mpv。
@@ -240,7 +241,7 @@ HiFi 在放时（HiFi 路线、有曲目），主进程自己在会话总线上�
 - **设备名只认设备表里的**：设置里的设备要在这个 mpv 列出的设备表里（Linux 再加主进程补的 hw:）才交给 mpv，不在就留在 `auto` 并记日志；之后每次载入（至少隔 5 秒）再核对一次，DAC 插上了就换过去。
 - 没有 ASIO；DoP 只在 Windows，要比 0.41.0 新的 mpv。
 - 格式变化处的无缝接播会有一下输出重开（`--gapless-audio=weak`）；同格式的两首才严丝合缝。
-- 只有本地曲库和 Navidrome；在线歌曲不走 HiFi。
+- 在线歌曲没有无缝接播；源格式只看地址的后缀。
 - **Linux 经 PipeWire 时只能说 PipeWire 报了什么**：采样率直通（经 PipeWire）只说 PipeWire 报的设备采样率和 mpv 的一致，不是原生直通，DAC 实际收到的要看 DAC 的指示；PipeWire 只在 `default.clock.allowed-rates` 允许、设备空闲时才切采样率（别的程序在同一设备上出声就不切）。流接到 EasyEffects 这类虚拟设备时，连声音最后到了哪块声卡都看不出。
 - **恢复出来的那首的起播凭据**：会话恢复、窗口重建接过来的那首拿的是 `startRestore()` 的答案，它在任何一次点播（包括被顶替的点播撤回时那一下）之后就一直是 false。很窄的连点竞态下，这首随后会丢掉无缝跟进、失败回落和关掉 HiFi 时的换引擎；换一首歌就恢复。
 

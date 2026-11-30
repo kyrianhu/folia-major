@@ -5796,7 +5796,7 @@ export default {
       "groupEngine": "播放引擎",
       "groupOutput": "mpv 输出",
       "engine": "本地文件和 Navidrome",
-      "engineDesc": "只对本地文件和 Navidrome 歌曲生效，在线歌曲始终用 Web Audio。",
+      "engineDesc": "对本地文件和 Navidrome 歌曲生效；在线歌曲默认用 Web Audio，可以在下面另外打开。",
       "engineWeb": "Web Audio",
       "engineMpv": "mpv · HiFi 原生直通",
       "engineMpvNotice": "mpv 绕过 Web Audio：这些歌曲播放时，均衡器、音效、ReplayGain、淡入淡出、智能过渡、频谱和歌词视频导出都会停用，音量默认由 DAC 或功放控制。",

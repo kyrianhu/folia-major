@@ -5798,7 +5798,7 @@ export default {
       "groupEngine": "Playback engine",
       "groupOutput": "mpv output",
       "engine": "Local files and Navidrome",
-      "engineDesc": "Applies only to local files and Navidrome songs; online songs always use Web Audio.",
+      "engineDesc": "Applies to local files and Navidrome songs. Online songs use Web Audio unless you turn them on below.",
       "engineWeb": "Web Audio",
       "engineMpv": "mpv · HiFi bit-perfect",
       "engineMpvNotice": "mpv bypasses Web Audio: while these songs play, the equalizer, effects, ReplayGain, fades, smart transitions, the spectrum and lyric video export are off, and by default your DAC or amplifier sets the volume.",

@@ -6,7 +6,7 @@ import id from '../../../src/i18n/locales/in';
 // test/unit/hifi/hifiLocaleText.test.ts
 // The HiFi texts that state facts, read from the shipped locales: the DoP warning says what a DAC
 // without DoP really plays (a quiet hiss, not full-scale noise), the busy-device error holds on every
-// platform, the engine choice says it only applies to local files and Navidrome and what mpv turns
+// platform, the engine choice says it applies to local files and Navidrome and what mpv turns
 // off, exclusive mode says it takes the system media controls away, and the per-platform advice and
 // the labels the player surfaces and the settings page ask for exist in all three languages. The PipeWire texts say only what
 // PipeWire reports, never bit-perfect, say Folia cannot confirm what the DAC receives, and send the reader
@@ -87,11 +87,11 @@ describe('HiFi locale texts', () => {
         expect(busy.in).toMatch(/pengaturan mesin pemutaran/);
     });
 
-    it('says the engine choice only applies to local files and Navidrome, and what mpv turns off', () => {
+    it('says the engine choice applies to local files and Navidrome, online songs aside, and what mpv turns off', () => {
         const scope = textsOf('hifi.settings.engineDesc');
-        expect(scope.en).toMatch(/only to local files and Navidrome/);
-        expect(scope['zh-CN']).toMatch(/只对本地文件和 Navidrome/);
-        expect(scope.in).toMatch(/Hanya berlaku untuk berkas lokal dan lagu Navidrome/);
+        expect(scope.en).toMatch(/to local files and Navidrome songs/);
+        expect(scope['zh-CN']).toMatch(/对本地文件和 Navidrome/);
+        expect(scope.in).toMatch(/Berlaku untuk berkas lokal dan lagu Navidrome/);
         for (const text of Object.values(scope)) expect(text).toMatch(/Web Audio/);
         const notice = textsOf('hifi.settings.engineMpvNotice');
         for (const word of ['equalizer', 'ReplayGain', 'smart transitions', 'lyric video export']) expect(notice.en).toContain(word);

@@ -10,7 +10,7 @@ import { useHifiEngineStore } from '../../services/hifi/hifiEngine';
 import { playbackKindOfSong } from '../../services/hifi/hifiEligibility';
 
 // src/components/hifi/useHifiWebRouteNotice.ts
-// 开着 HiFi 时在线歌曲不归 mpv：它照旧从 Web 引擎、播放设置里的输出设备出声，独占也管不到它。听的人多半以为也走独占，
+// 开着 HiFi、没让在线歌曲也用 mpv 时，在线歌曲不归 mpv：它照旧从 Web 引擎、播放设置里的输出设备出声，独占也管不到它。听的人多半以为也走独占，
 // 这里在本次会话第一首开始放的在线歌曲上提示一次，说清楚声音从哪里出来。
 
 let shown = false;
@@ -24,6 +24,8 @@ export const resetHifiWebRouteNotice = () => {
 export const maybeShowHifiWebRouteNotice = (song: SongResult | null, playerState: PlayerState, t: TFunction) => {
     if (shown || !song || playerState !== PlayerState.PLAYING) return;
     if (playbackKindOfSong(song) !== 'online') return;
+    // 设置里让在线歌曲也用 mpv：没走成的（试听片段、回落）另有提示，走成的更不该说没走。
+    if (useHifiSettingsStore.getState().online) return;
     const engine = useHifiEngineStore.getState();
     if (!useHifiSettingsStore.getState().enabled || !engine.supported || engine.runtime?.available !== true) return;
     shown = true;

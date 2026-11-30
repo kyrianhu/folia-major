@@ -5798,7 +5798,7 @@ export default {
       "groupEngine": "Công cụ phát",
       "groupOutput": "Đầu ra mpv",
       "engine": "Tệp cục bộ và Navidrome",
-      "engineDesc": "Chỉ áp dụng cho tệp cục bộ và bài hát Navidrome; bài hát trực tuyến luôn dùng Web Audio.",
+      "engineDesc": "Áp dụng cho tệp cục bộ và bài hát Navidrome. Bài hát trực tuyến dùng Web Audio, trừ khi bạn bật ở bên dưới.",
       "engineWeb": "Web Audio",
       "engineMpv": "mpv · HiFi bit-perfect",
       "engineMpvNotice": "mpv bỏ qua Web Audio: khi phát các bài này, bộ cân bằng, hiệu ứng, ReplayGain, mờ âm, chuyển tiếp thông minh, phổ âm thanh và xuất video lời bài hát đều tắt, và theo mặc định âm lượng do DAC hoặc bộ khuếch đại của bạn điều chỉnh.",
