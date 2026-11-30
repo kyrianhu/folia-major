@@ -1,7 +1,7 @@
 import React from 'react';
 import { BadgeCheck, BadgeInfo, CircleHelp, Merge, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { HifiSignalPath, HifiSignalStage, HifiSignalStageStatus, HifiSignalVerdict } from '../../types/hifi';
+import type { HifiSignalPath, HifiSignalStage, HifiSignalStageStatus, HifiSignalVerdict, HifiSourceOrigin } from '../../types/hifi';
 import { useHifiTrackStore } from '../../services/hifi/hifiTrackStore';
 import { useHifiSettingsStore } from '../../stores/useHifiSettingsStore';
 import { usePlaybackStore } from '../../stores/usePlaybackStore';
@@ -71,7 +71,7 @@ const stageDotClass = (stage: HifiSignalStage) => (
 type StageRowProps = {
     stage: HifiSignalStage;
     path: HifiSignalPath;
-    origin: 'local' | 'navidrome' | null;
+    origin: HifiSourceOrigin | null;
     /** 输出级上设置里记着的设备名（比 mpv 的设备 id 好认）。 */
     deviceLabel: string | null;
     isLast: boolean;

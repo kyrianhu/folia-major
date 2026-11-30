@@ -6,7 +6,7 @@ import { hifiEngine, isHifiLoadCancelled, useHifiEngineStore } from './hifiEngin
 import { hifiMediaShim } from './hifiMediaShim';
 import { applyHifiEngineState } from './hifiTrackDriver';
 import { hifiPlaybackClock, isCurrentHifiAttempt, showHifiTrack, useHifiTrackStore, type HifiTrack } from './hifiTrackStore';
-import { navidromeSourceSpec, readLocalSourceSpec } from './sourceSpec';
+import { navidromeSourceSpec, readLocalSourceSpec, remoteSourceSpec } from './sourceSpec';
 
 // src/services/hifi/hifiTrackLoad.ts
 // 一首 HiFi 曲目怎么交给主进程载入：拼载入请求、从哪里开始（结尾附近从头）、刚离开 Web 引擎时 DEVICE_BUSY 的重试、
@@ -15,7 +15,27 @@ import { navidromeSourceSpec, readLocalSourceSpec } from './sourceSpec';
 export type HifiTrackSource =
     | { kind: 'local'; localSong: LocalSong; file: Blob }
     /** streamUrl 是 getStreamUrl(config, id, 'raw')，带着凭据：只交给主进程，不进日志。 */
-    | { kind: 'navidrome'; carrier: NavidromeSong; streamUrl: string };
+    | { kind: 'navidrome'; carrier: NavidromeSong; streamUrl: string }
+    | HifiRemoteSource;
+
+/** 在线歌曲的音频：一个 http 地址，或它在媒体缓存里的那一份（字节和本地文件一样由主进程向渲染端拉）。 */
+export type HifiRemoteSource = {
+    kind: 'remote';
+    /** 给 mpv 猜格式和日志用的名字，不带地址。 */
+    fileName: string;
+    /** 签了名的地址：只交给主进程，不进日志。取自媒体缓存时为 null。 */
+    url: string | null;
+    file: Blob | null;
+    /** 这个地址取来的时刻；缓存的那一份不会过期，为 null。 */
+    fetchedAt: number | null;
+    /** 地址放久了（停着的恢复、等设备放开）真要载入时再取一次；取不到答 null，照旧的地址载入。 */
+    refresh?: () => Promise<{ url: string; fetchedAt: number } | null>;
+};
+
+/** 由渲染端供字节的那个文件：本地歌曲的，或在线歌曲在媒体缓存里的；从地址取的为 null。 */
+export const hifiSourceFile = (source: HifiTrackSource): Blob | null => (
+    source.kind === 'navidrome' ? null : source.file
+);
 
 /** cancelled：载入被 stop 取消，但没有更新的起播顶替它。deferred：曲目摆好了，载入等第一次播放。 */
 export type BeginHifiTrackOutcome = 'ready' | 'adopted' | 'deferred' | 'failed' | 'superseded' | 'cancelled';
@@ -66,12 +86,19 @@ export const loadSourceSpec = (attempt: number, source: HifiTrackSource) => {
         useHifiTrackStore.setState({ sourceSpec: navidromeSourceSpec(source.carrier.navidromeData) });
         return;
     }
-    void readLocalSourceSpec(source.file, source.localSong.fileName).then((sourceSpec) => {
-        if (isCurrentHifiAttempt(attempt)) useHifiTrackStore.setState({ sourceSpec });
+    if (source.kind === 'remote' && !source.file) {
+        useHifiTrackStore.setState({ sourceSpec: remoteSourceSpec(source.fileName) });
+        return;
+    }
+    const file = hifiSourceFile(source);
+    if (!file) return;
+    const fileName = source.kind === 'local' ? source.localSong.fileName : source.fileName;
+    void readLocalSourceSpec(file, fileName).then((sourceSpec) => {
+        if (isCurrentHifiAttempt(attempt)) useHifiTrackStore.setState({ sourceSpec: { ...sourceSpec, origin: source.kind } });
     });
 };
 
-/** 交给主进程的源：本地文件只交 sourceKey 和文件信息（字节由主进程向渲染端拉），Navidrome 交带凭据的地址。 */
+/** 交给主进程的源：本地文件只交 sourceKey 和文件信息（字节由主进程向渲染端拉），Navidrome 和在线歌曲交地址。 */
 export const toSourceRequest = (source: HifiTrackSource, localSourceKey: string | null): HifiSourceRequest => {
     if (source.kind === 'local') {
         return {
@@ -81,6 +108,12 @@ export const toSourceRequest = (source: HifiTrackSource, localSourceKey: string 
             mimeType: source.file.type || source.localSong.mimeType || '',
             fileName: source.localSong.fileName,
         };
+    }
+    if (source.kind === 'remote') {
+        const { url, file, fileName } = source;
+        return file
+            ? { kind: 'local', sourceKey: localSourceKey ?? '', size: file.size, mimeType: file.type, fileName }
+            : { kind: 'remote', url: url ?? '', fileName };
     }
     const { id, suffix } = source.carrier.navidromeData;
     return { kind: 'navidrome', url: source.streamUrl, fileName: suffix ? `${id}.${suffix}` : id };
@@ -113,12 +146,38 @@ const waitMs = (ms: number) => new Promise<void>((resolve) => {
     setTimeout(resolve, ms);
 });
 
+// 在线歌曲的地址放了这么久，载入前就再取一次：恢复的会话可能停着过了一夜。
+const REMOTE_URL_STALE_MS = 10 * 60 * 1000;
+
+const isRemoteAddressStale = (source: HifiTrackSource): source is HifiRemoteSource => (
+    source.kind === 'remote'
+    && source.file === null
+    && source.fetchedAt !== null
+    && Date.now() - source.fetchedAt >= REMOTE_URL_STALE_MS
+);
+
+/** 放久了的地址换成新取的；取不到时原样返回。 */
+const freshRemoteSource = async (source: HifiRemoteSource): Promise<HifiRemoteSource> => {
+    try {
+        const fresh = await source.refresh?.();
+        return fresh ? { ...source, ...fresh } : source;
+    } catch (error) {
+        console.warn('[HiFi] the address of an online song could not be asked for again', error instanceof Error ? error.name : 'unknown');
+        return source;
+    }
+};
+
 /**
  * 把一次载入发给主进程，一律暂停着载入；刚离开 Web 引擎时的 DEVICE_BUSY 隔 1.5 秒再试，最多三次。结果按这次起播还算不算数
  * 写进 store：被顶替的什么都不写。
  */
 export const runHifiLoad = async (job: HifiLoadJob, startSec: number): Promise<BeginHifiTrackOutcome> => {
-    const { attempt, track, source } = job;
+    const { attempt, track } = job;
+    let { source } = job;
+    if (isRemoteAddressStale(source)) {
+        source = await freshRemoteSource(source);
+        if (!isCurrentHifiAttempt(attempt)) return 'superseded';
+    }
     const request = (): HifiLoadRequest => ({
         trackKey: track.trackKey,
         songKey: track.songKey,

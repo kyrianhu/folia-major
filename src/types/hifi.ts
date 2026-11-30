@@ -121,7 +121,16 @@ export type HifiSourceRequest =
         /** 带凭据的 stream 地址（format=raw）；只在主进程内用于 net.fetch，不进 mpv 参数和日志。 */
         url: string;
         fileName: string;
+    }
+    | {
+        kind: 'remote';
+        /** 在线歌曲的音频地址，多半签了名、会过期；同样只在主进程内用于 net.fetch，不进 mpv 参数和日志。 */
+        url: string;
+        fileName: string;
     };
+
+/** 一首歌从哪来：本地曲库、Navidrome，或在线平台。 */
+export type HifiSourceOrigin = HifiSourceRequest['kind'];
 
 export type HifiLoadRequest = {
     /** 渲染端为这一次起播生成的不透明键（songKey + 随机后缀），用来丢弃过时事件。 */
@@ -169,7 +178,7 @@ export type HifiEngineState = {
     processRunning: boolean;
     trackKey: string | null;
     songKey: string | null;
-    sourceKind: 'local' | 'navidrome' | null;
+    sourceKind: HifiSourceOrigin | null;
     /** 本地源的 sourceKey；窗口重建后新渲染进程用它重新登记同一个 File。 */
     localSourceKey: string | null;
     durationSec: number | null;
@@ -228,9 +237,9 @@ export type HifiReadResponse =
     | { status: 'unknown-source' }
     | { status: 'failed' };
 
-/** 源的格式：本地取自 music-metadata，Navidrome 取自 Subsonic 的 bitDepth / samplingRate / channelCount。 */
+/** 源的格式：本地取自 music-metadata，Navidrome 取自 Subsonic 的 bitDepth / samplingRate / channelCount，在线歌曲只看地址的后缀。 */
 export type HifiSourceSpec = {
-    origin: 'local' | 'navidrome';
+    origin: HifiSourceOrigin;
     codec: string | null;
     container: string | null;
     bitDepth: number | null;

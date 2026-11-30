@@ -1,4 +1,4 @@
-import { AudioWaveform, Download, Lock, RefreshCw, Server, SlidersHorizontal, Waypoints } from 'lucide-react';
+import { AudioWaveform, Download, Globe, Lock, RefreshCw, Server, SlidersHorizontal, Waypoints } from 'lucide-react';
 import type { CommandPaletteCommand, CommandPaletteSharedContext } from '../types';
 import { createSettingsAnchorCommand, createToggleCommand, defineCommand } from '../commandFactories';
 import { runtimeLine, type RuntimeTranslate } from '../../modal/settings/pages/hifi/runtimeState';
@@ -71,6 +71,15 @@ export const hifiCommands: CommandPaletteCommand[] = [
         ['navidrome', 'subsonic', 'original file', 'no transcoding', 'raw stream', '原文件', '不转码', '音乐服务器', '服务器原文件'],
         context => context.settings.toggleHifiNavidrome(),
         { platform: ['electron'], icon: Server, isAvailable: whereHifiIsSupported },
+    ),
+    createToggleCommand(
+        'hifi-online-toggle',
+        'settings',
+        'Online songs through HiFi',
+        'Turn on or off playing songs from online platforms through HiFi',
+        ['online', 'streaming', 'platform', '在线歌曲', '流媒体', '平台歌曲'],
+        context => context.settings.toggleHifiOnline(),
+        { platform: ['electron'], icon: Globe, isAvailable: whereHifiIsSupported },
     ),
     createToggleCommand(
         'hifi-software-volume-toggle',

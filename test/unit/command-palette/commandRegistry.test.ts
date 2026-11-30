@@ -222,6 +222,7 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             setHifiEnabled: vi.fn(),
             toggleHifiExclusive: vi.fn(),
             toggleHifiNavidrome: vi.fn(),
+            toggleHifiOnline: vi.fn(),
             toggleHifiSoftwareVolume: vi.fn(),
             canRedetectHifiRuntime: () => true,
             redetectHifiRuntime: vi.fn(async () => null),

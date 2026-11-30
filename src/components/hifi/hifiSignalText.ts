@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import type {
+    HifiSourceOrigin,
     HifiSignalConversion,
     HifiSignalFormat,
     HifiSignalPath,
@@ -307,17 +308,18 @@ export const isConversionLossless = (conversion: HifiSignalConversion) => (
 );
 
 /**
- * 每一级格式之外的一句说明：传输看来源（本机曲库还是 Navidrome 原文件），处理级说绕过了什么，输出级说独占还是共享。
+ * 每一级格式之外的一句说明：传输看来源（本机曲库、Navidrome 原文件还是在线平台），处理级说绕过了什么，输出级说独占还是共享。
  * 没什么可说时为 null。platform 同 verdictDescription。
  */
 export const describeStage = (
     stage: HifiSignalStage,
     path: HifiSignalPath,
-    origin: 'local' | 'navidrome' | null,
+    origin: HifiSourceOrigin | null,
     t: TFunction,
     platform: string | null = null,
 ): string | null => {
     if (stage.id === 'transport' && origin) {
+        if (origin === 'remote') return t('hifi.signal.transportRemote');
         return t(origin === 'navidrome' ? 'hifi.signal.transportNavidrome' : 'hifi.signal.transportLocal');
     }
     if (stage.id === 'process' && stage.status === 'bypassed') return t('hifi.signal.processBypassed');

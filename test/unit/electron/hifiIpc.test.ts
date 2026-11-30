@@ -315,6 +315,8 @@ describe('hifi ipc: payload validation', () => {
             source: { kind: 'navidrome', url: 'https://music.example.com/rest/stream?id=1&u=me&t=x&s=y&format=raw', fileName: 'a.flac' },
         });
         expect(validateLoadRequest(navidrome)).toEqual(navidrome);
+        const remote = validRequest({ source: { kind: 'remote', url: 'https://cdn.example.com/a.flac?sign=x', fileName: 'a.flac' } });
+        expect(validateLoadRequest({ ...remote, source: { ...remote.source, extra: 1 } })).toEqual(remote);
     });
 
     it('rejects malformed requests', () => {
@@ -336,6 +338,7 @@ describe('hifi ipc: payload validation', () => {
             validRequest({ source: { kind: 'local', sourceKey: 'abc', size: 1, mimeType: 'x'.repeat(4097), fileName: '' } }),
             validRequest({ source: { kind: 'navidrome', url: 'file:///etc/passwd', fileName: 'a' } }),
             validRequest({ source: { kind: 'navidrome', url: 'ftp://host/a', fileName: 'a' } }),
+            validRequest({ source: { kind: 'remote', url: 'file:///etc/passwd', fileName: 'a' } }),
             validRequest({ source: { kind: 'navidrome', url: `https://h/${'a'.repeat(4096)}`, fileName: 'a' } }),
             validRequest({ source: { kind: 'online', url: 'https://h/a', fileName: 'a' } }),
         ];

@@ -3,7 +3,7 @@ import type { HifiSourceSpec } from '../../types/hifi';
 import { withMetadataParserTypeHint } from '../../utils/metadataParserTypeHint';
 
 // src/services/hifi/sourceSpec.ts
-// 信号路径的第一级：源文件本身是什么格式。本地文件读文件头（music-metadata），Navidrome 用 Subsonic 返回的字段。
+// 信号路径的第一级：源文件本身是什么格式。本地文件读文件头（music-metadata），Navidrome 用 Subsonic 返回的字段，在线歌曲从地址取时只有后缀可看。
 
 /** 按后缀判断是否无损；m4a/mp4 里可能是 ALAC 也可能是 AAC，判不出来就不在表里（null）。 */
 const LOSSLESS_BY_SUFFIX: Record<string, boolean> = {
@@ -151,4 +151,12 @@ export const navidromeSourceSpec = (fields: NavidromeSourceFields): HifiSourceSp
         console.warn('[HiFi] source spec: could not read the Navidrome fields', error);
         return emptySpec('navidrome');
     }
+};
+
+/** 在线歌曲从地址取：平台不报源文件的格式，只按后缀判断，其余留给 mpv 解出来再说。 */
+export const remoteSourceSpec = (fileName: string): HifiSourceSpec => {
+    const dot = fileName.lastIndexOf('.');
+    const key = dot < 0 ? null : formatKeyOf(fileName.slice(dot + 1), null);
+    if (key === null) return emptySpec('remote');
+    return { ...emptySpec('remote'), codec: CODEC_BY_SUFFIX[key] ?? null, container: key, lossless: LOSSLESS_BY_SUFFIX[key] ?? null };
 };

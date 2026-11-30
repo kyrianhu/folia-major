@@ -3,7 +3,7 @@ import type { PlaybackRoute } from '../../types/hifi';
 import { isLocalPlaybackSong, isNavidromePlaybackSong, isStagePlaybackSong } from '../../utils/appPlaybackGuards';
 
 // src/services/hifi/hifiEligibility.ts
-// 一首歌该走哪套引擎：只有本地曲库和（开了开关的）Navidrome 走 mpv，其余一律留在 Web 引擎。
+// 一首歌该走哪套引擎：只有本地曲库和（各自开了开关的）Navidrome、在线歌曲走 mpv，其余一律留在 Web 引擎。
 
 export type PlaybackKind = 'local' | 'navidrome' | 'online' | 'stage';
 
@@ -14,6 +14,8 @@ export type HifiRouteContext = {
     enabled: boolean;
     /** 设置里允许 Navidrome 走 HiFi。 */
     navidromeEnabled: boolean;
+    /** 设置里允许在线歌曲走 HiFi。 */
+    onlineEnabled: boolean;
     /** 找到了可用的 mpv。 */
     runtimeAvailable: boolean;
     /** 本次会话 mpv 连续崩溃，熔断后整段会话回落 Web。 */
@@ -35,5 +37,6 @@ export const resolvePlaybackRoute = (kind: PlaybackKind, context: HifiRouteConte
     if (context.circuitOpen || context.forcedWeb) return 'web';
     if (kind === 'local') return 'hifi';
     if (kind === 'navidrome') return context.navidromeEnabled ? 'hifi' : 'web';
+    if (kind === 'online') return context.onlineEnabled ? 'hifi' : 'web';
     return 'web';
 };

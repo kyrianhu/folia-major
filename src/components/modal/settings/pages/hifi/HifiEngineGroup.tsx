@@ -17,7 +17,7 @@ import { canOfferRuntimeDownload, isRuntimeInstalling, runtimeLine } from './run
 // Navidrome songs (the first switch to mpv asks to accept that the output is at full volume), and
 // what mpv turns off. With mpv chosen: which mpv is in use, the download of the recommended mpv (or
 // of the newest older one the system can take) with its progress, the cloud-drive copies for when
-// GitHub and its mirror are slow, an mpv file of one's own, on Linux the package-manager lines in place of a download, and whether Navidrome songs use
+// GitHub and its mirror are slow, an mpv file of one's own, on Linux the package-manager lines in place of a download, and whether Navidrome and online songs use
 // mpv too. The settings are pushed to the main process by the playback bridge, not from here.
 
 const IS_LINUX = HIFI_PLATFORM === 'linux';
@@ -69,6 +69,8 @@ export const HifiEngineGroup: React.FC = () => {
         setEnabled: state.setEnabled,
         navidrome: state.navidrome,
         setNavidrome: state.setNavidrome,
+        online: state.online,
+        setOnline: state.setOnline,
         mpvPath: state.mpvPath,
         setMpvPath: state.setMpvPath,
         volumeConfirmed: state.volumeConfirmed,
@@ -215,6 +217,9 @@ export const HifiEngineGroup: React.FC = () => {
                         </Row>
                         <Row sub option={O.navidrome} hint={t('hifi.settings.navidromeDesc')}>
                             <Toggle checked={settings.navidrome} onChange={settings.setNavidrome} />
+                        </Row>
+                        <Row sub option={O.online} hint={t('hifi.settings.onlineDesc')}>
+                            <Toggle checked={settings.online} onChange={settings.setOnline} />
                         </Row>
                     </Reveal>
                 )}

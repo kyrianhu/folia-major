@@ -53,6 +53,7 @@ describe('hifi settings store', () => {
             store.HIFI_EXCLUSIVE_KEY,
             store.HIFI_DSD_MODE_KEY,
             store.HIFI_NAVIDROME_KEY,
+            store.HIFI_ONLINE_KEY,
             store.HIFI_SOFTWARE_VOLUME_KEY,
             store.HIFI_VOLUME_CONFIRMED_KEY,
         ]).toEqual([
@@ -63,6 +64,7 @@ describe('hifi settings store', () => {
             'folia_hifi_exclusive',
             'folia_hifi_dsd_mode',
             'folia_hifi_navidrome',
+            'folia_hifi_online',
             'folia_hifi_software_volume',
             'folia_hifi_volume_confirmed',
         ]);
@@ -77,9 +79,11 @@ describe('hifi settings store', () => {
         state.setExclusive(false);
         state.setDsdMode('dop');
         state.setNavidrome(false);
+        state.setOnline(true);
         state.setSoftwareVolume(true);
         state.setVolumeConfirmed(true);
 
+        expect(values.get('folia_hifi_online')).toBe('true');
         expect(values.get('folia_hifi_enabled')).toBe('true');
         expect(values.get('folia_hifi_mpv_path')).toBe('/opt/mpv/bin/mpv');
         expect(values.get('folia_hifi_audio_device')).toBe('alsa/hw:CARD=D10,DEV=0');
@@ -98,6 +102,7 @@ describe('hifi settings store', () => {
         expect(restarted.exclusive).toBe(false);
         expect(restarted.dsdMode).toBe('dop');
         expect(restarted.navidrome).toBe(false);
+        expect(restarted.online).toBe(true);
         expect(restarted.softwareVolume).toBe(true);
         expect(restarted.volumeConfirmed).toBe(true);
     });

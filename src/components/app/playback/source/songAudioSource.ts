@@ -1,7 +1,8 @@
 import { getLocalSong } from '../../../../services/db';
-import type { HifiTrackSource } from '../../../../services/hifi/hifiPlayback';
+import { hifiRouteFor, type HifiRemoteSource, type HifiTrackSource } from '../../../../services/hifi/hifiPlayback';
 import { ensureLocalSongCoverAsset, getAudioFromLocalSong, getFileFromLocalSong } from '../../../../services/localMusicService';
 import { getNavidromeConfig, navidromeApi } from '../../../../services/navidromeService';
+import { omni } from '../../../../services/onlineMusic/omni';
 import { loadOnlineSongAudioSource, type LoadOnlineAudioSourceOptions } from '../../../../services/onlinePlayback';
 import { getPlaybackRepresentationForRevision } from '../../../../services/playbackRecovery/representationRegistry';
 import { buildLocalSourceRevision, buildNavidromeSourceRevision } from '../../../../services/playbackRecovery/sourceRevision';
@@ -151,3 +152,53 @@ export const loadOnlineSongAudio = async (
         : prefetched?.audioUrl === result.audioSrc ? prefetched.audioUrlFetchedAt : Date.now();
     return { ...result, fetchedAt };
 };
+
+const HTTP_ADDRESS = /^https?:\/\//i;
+const KNOWN_AUDIO_SUFFIX = /\.(flac|alac|wav|aiff?|ape|wv|mp3|m4a|mp4|aac|ogg|opus)$/i;
+
+// The name mpv's source is listed under: the song's id and the suffix its address or file type tells, never the address.
+const remoteFileName = (song: SongResult, audioSrc: string, mimeType: string): string => {
+    const id = String(song.id).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64) || 'song';
+    const path = HTTP_ADDRESS.test(audioSrc) ? new URL(audioSrc).pathname : '';
+    const suffix = KNOWN_AUDIO_SUFFIX.exec(path)?.[1] ?? /^audio\/(?:x-)?(flac|wav|aac|ogg|opus)/i.exec(mimeType)?.[1] ?? null;
+    return suffix ? `${id}.${suffix.toLowerCase()}` : id;
+};
+
+/**
+ * What an online song's loaded audio gives the HiFi route: its http address, or the media cache's
+ * copy as a file (mpv cannot open a blob URL; the caller's is left as it is, to be given back once
+ * this answers). null for what mpv cannot or should not play: a preview clip, or an address only
+ * the window can open.
+ */
+export const loadOnlineSongHifiSource = async (
+    song: SongResult,
+    audio: Extract<Awaited<ReturnType<typeof loadOnlineSongAudio>>, { kind: 'ok' }>,
+    audioQuality: AudioQualityPreference,
+): Promise<HifiRemoteSource | null> => {
+    if (audio.preview) return null;
+    if (audio.blobUrl) {
+        const file = await fetch(audio.blobUrl).then(response => response.blob());
+        return { kind: 'remote', fileName: remoteFileName(song, '', file.type), url: null, file, fetchedAt: null };
+    }
+    if (!HTTP_ADDRESS.test(audio.audioSrc)) return null;
+    return {
+        kind: 'remote',
+        fileName: remoteFileName(song, audio.audioSrc, ''),
+        url: audio.audioSrc,
+        file: null,
+        fetchedAt: audio.fetchedAt ?? Date.now(),
+        refresh: async () => {
+            const again = await loadOnlineSongAudio(song, audioQuality);
+            if (again.kind !== 'ok') return null;
+            if (again.blobUrl) URL.revokeObjectURL(again.blobUrl);
+            return again.blobUrl || again.preview || !HTTP_ADDRESS.test(again.audioSrc)
+                ? null
+                : { url: again.audioSrc, fetchedAt: again.fetchedAt ?? Date.now() };
+        },
+    };
+};
+
+/** Whether an online song's audio goes to mpv: the setting allows it and no player of the platform's own sounds it. */
+export const isOnlineSongOnHifi = (song: SongResult): boolean => (
+    !omni.canPlayExternally(song) && hifiRouteFor('online', getPlaybackSongKey(song)) === 'hifi'
+);

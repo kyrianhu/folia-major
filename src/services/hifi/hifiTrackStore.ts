@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { SongResult } from '../../types';
-import type { HifiErrorCode, HifiSourceSpec } from '../../types/hifi';
+import type { HifiErrorCode, HifiSourceOrigin, HifiSourceSpec } from '../../types/hifi';
 import { createHifiClock, type HifiClockSync } from './hifiClock';
 import { hifiMediaShim } from './hifiMediaShim';
 import type { HifiTrackSource } from './hifiTrackLoad';
@@ -14,9 +14,9 @@ export type HifiTrack = {
     /** 这一次起播的键（songKey + 随机后缀）；接管窗口重建前的播放时是主进程那份的键。 */
     trackKey: string;
     songKey: string;
-    origin: 'local' | 'navidrome';
+    origin: HifiSourceOrigin;
     song: SongResult;
-    /** 本地歌曲登记在 hifiEngine.responder 的键；Navidrome 为 null。 */
+    /** 本地文件（在线歌曲在媒体缓存里的那份也算）登记在 hifiEngine.responder 的键；从地址取的为 null。 */
     localSourceKey: string | null;
     /**
      * 起播（或恢复）拿到的“还要不要这一首”：之后又有一次播放开始了、还在路上就答否；那次播放没放成、放弃了，就又答是

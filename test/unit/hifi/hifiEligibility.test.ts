@@ -16,6 +16,7 @@ const open: HifiRouteContext = {
     supported: true,
     enabled: true,
     navidromeEnabled: true,
+    onlineEnabled: true,
     runtimeAvailable: true,
     circuitOpen: false,
     forcedWeb: false,
@@ -42,8 +43,13 @@ describe('resolvePlaybackRoute', () => {
         expect(resolvePlaybackRoute('local', { ...open, navidromeEnabled: false })).toBe('hifi');
     });
 
-    it('keeps online and Stage songs on the Web engine', () => {
-        expect(resolvePlaybackRoute('online', open)).toBe('web');
+    it('sends online songs to HiFi only while their switch is on', () => {
+        expect(resolvePlaybackRoute('online', open)).toBe('hifi');
+        expect(resolvePlaybackRoute('online', { ...open, onlineEnabled: false })).toBe('web');
+        expect(resolvePlaybackRoute('local', { ...open, onlineEnabled: false })).toBe('hifi');
+    });
+
+    it('keeps Stage songs on the Web engine', () => {
         expect(resolvePlaybackRoute('stage', open)).toBe('web');
     });
 
@@ -56,5 +62,6 @@ describe('resolvePlaybackRoute', () => {
     ] as const)('falls back to Web when %s', (_label, gate) => {
         expect(resolvePlaybackRoute('local', { ...open, ...gate })).toBe('web');
         expect(resolvePlaybackRoute('navidrome', { ...open, ...gate })).toBe('web');
+        expect(resolvePlaybackRoute('online', { ...open, ...gate })).toBe('web');
     });
 });

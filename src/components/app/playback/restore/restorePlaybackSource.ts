@@ -39,7 +39,7 @@ import { setStatusMessage as setStatusMsg, useStatusMessageStore } from '../../.
 import { setActiveLocalLyricsSource, setAudioSrc, setCachedCoverUrl, setCurrentSong, setDuration, usePlaybackStore } from '../../../../stores/usePlaybackStore';
 import { askedSongKeyRef, keepSongsOfProvidersStanding, providerDropsSoFar, replaceShownSong } from '../currentSong';
 import { onlineFailureToast } from '../source/onlineFailureToast';
-import { loadLocalSongAudio, loadLocalSongHifiSource, loadNavidromeSongAudio, loadOnlineSongAudio } from '../source/songAudioSource';
+import { loadLocalSongAudio, loadLocalSongHifiSource, loadNavidromeSongAudio, loadOnlineSongAudio, loadOnlineSongHifiSource } from '../source/songAudioSource';
 import { useLyricSettingsStore } from '../../../../stores/useLyricSettingsStore';
 import { useHifiSettingsStore } from '../../../../stores/useHifiSettingsStore';
 import { beginHifiTrack, hifiRouteFor, releaseUnclaimedHifiTrack, whenHifiRuntimeKnown } from '../../../../services/hifi/hifiPlayback';
@@ -109,11 +109,11 @@ const replaceBlobUrl = (
 };
 
 /**
- * The engine a restored local or Navidrome song plays on. A restore runs at launch, often before the
+ * The engine a restored song plays on. A restore runs at launch, often before the
  * mpv runtime was first asked about: with HiFi on, that answer is waited for, or the song would go to
  * the web engine for want of it. With HiFi off nothing is waited for: the route is web whatever it says.
  */
-const restoredSongRoute = async (kind: 'local' | 'navidrome', songKey: string): Promise<PlaybackRoute> => {
+const restoredSongRoute = async (kind: 'local' | 'navidrome' | 'online', songKey: string): Promise<PlaybackRoute> => {
     if (useHifiSettingsStore.getState().enabled) await whenHifiRuntimeKnown();
     return hifiRouteFor(kind, songKey);
 };
@@ -420,13 +420,32 @@ const restoreSourceForSong = async (
         return 'failed';
     }
 
-    if (audioResult.blobUrl) {
-        replaceBlobUrl(blobUrlRef, audioResult.blobUrl);
-    }
-    currentOnlineAudioUrlFetchedAtRef.current = audioResult.fetchedAt;
-    setAudioSrc(audioResult.audioSrc);
-
     const restoredSong = applyOnlineAudioSourceMetadata(song, audioResult.replayGain);
+    const hifiSource = await restoredSongRoute('online', getPlaybackSongKey(song)) === 'hifi'
+        ? await loadOnlineSongHifiSource(restoredSong, audioResult, audioQuality).catch(() => null)
+        : null;
+    if (overtaken()) {
+        if (audioResult.blobUrl) URL.revokeObjectURL(audioResult.blobUrl);
+        return 'stale';
+    }
+    if (hifiSource) {
+        if (audioResult.blobUrl) URL.revokeObjectURL(audioResult.blobUrl);
+        currentOnlineAudioUrlFetchedAtRef.current = null;
+        void beginHifiTrack({
+            song: restoredSong,
+            source: hifiSource,
+            startSec: takeResumeTime(pendingResumeTimeRef),
+            adoptRunning: true,
+            ...deferredHifiLoad(overtaken),
+        });
+    } else {
+        if (audioResult.blobUrl) {
+            replaceBlobUrl(blobUrlRef, audioResult.blobUrl);
+        }
+        currentOnlineAudioUrlFetchedAtRef.current = audioResult.fetchedAt;
+        setAudioSrc(audioResult.audioSrc);
+    }
+
     if (restoredSong.replayGain) {
         setCurrentSong(prev => {
             if (!prev || !isSamePlaybackSong(prev, song)) return prev;

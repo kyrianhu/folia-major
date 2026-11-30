@@ -5,7 +5,8 @@ import { useAudioSettingsStore } from '../../stores/useAudioSettingsStore';
 import { useHifiSettingsStore } from '../../stores/useHifiSettingsStore';
 import { usePlaybackStore } from '../../stores/usePlaybackStore';
 import { useHifiEngineStore } from '../../services/hifi/hifiEngine';
-import { playbackKindOfSong } from '../../services/hifi/hifiEligibility';
+import { playbackKindOfSong, type PlaybackKind } from '../../services/hifi/hifiEligibility';
+import { omni } from '../../services/onlineMusic/omni';
 import { hifiRouteFor } from '../../services/hifi/hifiPlayback';
 import { getPlaybackSongKey } from '../../utils/appPlaybackGuards';
 import { nextQueueIndex, queueIndexOf, queueLoopMode } from '../../utils/playbackNeighbors';
@@ -13,13 +14,13 @@ import { nextQueueIndex, queueIndexOf, queueLoopMode } from '../../utils/playbac
 // src/components/hifi/useHifiAutomixGate.ts
 // 智能过渡（automix / 交叉淡入淡出）要两个 <audio> deck 同时出声，mpv 不在这两个 deck 里：当前或下一首走 HiFi 时关掉它。
 
-type RouteFor = (kind: 'local' | 'navidrome', songKey: string) => PlaybackRoute;
+type RouteFor = (kind: PlaybackKind, songKey: string) => PlaybackRoute;
 
-/** 这首歌按现在的设置会不会走 HiFi。在线歌曲和 Stage 推来的歌一律不会。 */
+/** 这首歌按现在的设置会不会走 HiFi。Stage 推来的歌一律不会；在线歌曲看设置，由平台自己的播放器放的不会。 */
 const routesHifi = (song: SongResult | null | undefined, routeFor: RouteFor): boolean => {
     if (!song) return false;
     const kind = playbackKindOfSong(song);
-    if (kind !== 'local' && kind !== 'navidrome') return false;
+    if (kind === 'stage' || (kind === 'online' && omni.canPlayExternally(song))) return false;
     return routeFor(kind, getPlaybackSongKey(song)) === 'hifi';
 };
 
@@ -55,6 +56,7 @@ export function useHifiAutomixGate(): boolean {
     // hifiRouteFor 自己读这些 store；订阅它们只是为了在设置、运行时或熔断变了时重新判一次。
     const enabled = useHifiSettingsStore(state => state.enabled);
     const navidrome = useHifiSettingsStore(state => state.navidrome);
+    const online = useHifiSettingsStore(state => state.online);
     const supported = useHifiEngineStore(state => state.supported);
     const runtimeAvailable = useHifiEngineStore(state => state.runtime?.available === true);
     const circuitOpen = useHifiEngineStore(state => state.circuitOpen);
@@ -63,7 +65,7 @@ export function useHifiAutomixGate(): boolean {
         // 这几项挡住时 hifiRouteFor 一律答 web，不必逐首去问。
         if (playbackRoute !== 'hifi' && (!supported || !enabled || !runtimeAvailable || circuitOpen)) return false;
         return hifiBlocksAutomix({ playbackRoute, playQueue, currentSong, loopMode, isFmMode });
-        // navidrome 不在函数体里，是 hifiRouteFor 读的。
+        // navidrome 和 online 不在函数体里，是 hifiRouteFor 读的。
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [circuitOpen, currentSong, enabled, isFmMode, loopMode, navidrome, playQueue, playbackRoute, runtimeAvailable, supported]);
+    }, [circuitOpen, currentSong, enabled, isFmMode, loopMode, navidrome, online, playQueue, playbackRoute, runtimeAvailable, supported]);
 }

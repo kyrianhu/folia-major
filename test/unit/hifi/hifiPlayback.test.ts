@@ -13,6 +13,7 @@ import type {
 } from '@/types/hifi';
 import type { NavidromeSong } from '@/types/navidrome';
 import type { HifiApi } from '@/services/hifi/hifiEngine';
+import type { HifiRemoteSource } from '@/services/hifi/hifiPlayback';
 
 // test/unit/hifi/hifiPlayback.test.ts
 // HiFi 路线的数据流：路由判定、起播的请求形状（本地 / Navidrome）、被顶替的起播不写 store、失败和取消、接管窗口重建前
@@ -270,6 +271,68 @@ describe('hifiRouteFor', () => {
         expect(route('local', 'local:2')).toBe('web');
         engineStore.setState({ circuitOpen: false, supported: false });
         expect(route('local', 'local:2')).toBe('web');
+    });
+});
+
+const REMOTE_URL = 'https://cdn.example.com/track.flac?sign=secret';
+const onlinePlaybackSong = { id: 'on-3', name: 'Online', sourceRef: { kind: 'online', providerId: 'netease', mediaId: 'on-3' } } as unknown as SongResult;
+const remoteSource = (overrides: Partial<HifiRemoteSource> = {}): HifiRemoteSource => ({
+    kind: 'remote', fileName: 'on-3.flac', url: REMOTE_URL, file: null, fetchedAt: Date.now(), ...overrides,
+});
+
+describe('beginHifiTrack with an online song', () => {
+    it('hands the main process the address, names the source by its suffix and keeps the address out of the log', async () => {
+        const { playback, api, track } = await setup();
+        expect(await playback.beginHifiTrack({ song: onlinePlaybackSong, source: remoteSource(), startSec: 0 })).toBe('ready');
+        expect(api.load.mock.calls[0][0].source).toEqual({ kind: 'remote', url: REMOTE_URL, fileName: 'on-3.flac' });
+        expect(track().current).toMatchObject({ origin: 'remote', localSourceKey: null });
+        expect(track().sourceSpec).toMatchObject({ origin: 'remote', codec: 'FLAC', lossless: true });
+        expect(JSON.stringify((console.info as Mock).mock.calls)).not.toContain('secret');
+    });
+
+    it('serves the media cache copy from this window, as a local file is served', async () => {
+        const { playback, api, engine, track } = await setup();
+        const file = new Blob([new Uint8Array([1, 2, 3])], { type: 'audio/flac' });
+        await playback.beginHifiTrack({ song: onlinePlaybackSong, source: remoteSource({ url: null, file, fetchedAt: null }), startSec: 0 });
+        const key = track().current!.localSourceKey!;
+        expect(api.load.mock.calls[0][0].source).toEqual({ kind: 'local', sourceKey: key, size: 3, mimeType: 'audio/flac', fileName: 'on-3.flac' });
+        expect(engine.responder.has(key)).toBe(true);
+        await flush();
+        expect(track().sourceSpec).toMatchObject({ origin: 'remote' });
+    });
+
+    it('asks for the address again when a held restore loads long after it was fetched', async () => {
+        const { playback, api } = await setup();
+        const refresh = vi.fn(async () => ({ url: 'https://cdn.example.com/fresh.flac', fetchedAt: Date.now() }));
+        const fetchedAt = Date.now() - 60 * 60 * 1000;
+        expect(await playback.beginHifiTrack({ song: onlinePlaybackSong, source: remoteSource({ fetchedAt, refresh }), startSec: 3, deferLoad: true })).toBe('deferred');
+        expect(refresh).not.toHaveBeenCalled();
+        expect(await playback.loadDeferredHifiTrack()).toBe('ready');
+        expect(api.load.mock.calls[0][0].source).toMatchObject({ kind: 'remote', url: 'https://cdn.example.com/fresh.flac' });
+    });
+
+    it('loads nothing when another song starts while the address is asked for again', async () => {
+        const { playback, api } = await setup();
+        const answer = deferred<{ url: string; fetchedAt: number } | null>();
+        const first = playback.beginHifiTrack({
+            song: onlinePlaybackSong,
+            source: remoteSource({ fetchedAt: 1, refresh: () => answer.promise }),
+            startSec: 0,
+        });
+        await playback.beginHifiTrack({ song: localPlaybackSong(), source: localSource(), startSec: 0 });
+        answer.resolve(null);
+        expect(await first).toBe('superseded');
+        expect(api.load).toHaveBeenCalledTimes(1);
+    });
+
+    it('routes by its own switch', async () => {
+        const { playback, settings } = await setup();
+        await flush();
+        settings.setState({ enabled: true, online: false });
+        expect(playback.hifiRouteFor('online', 'netease:1')).toBe('web');
+        settings.setState({ online: true });
+        expect(playback.hifiRouteFor('online', 'netease:1')).toBe('hifi');
+        settings.setState({ enabled: false, online: false });
     });
 });
 

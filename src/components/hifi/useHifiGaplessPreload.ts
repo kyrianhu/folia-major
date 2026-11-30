@@ -7,7 +7,7 @@ import { useHifiSettingsStore } from '../../stores/useHifiSettingsStore';
 import { setPlayerState, usePlaybackStore } from '../../stores/usePlaybackStore';
 import { hifiEngine, useHifiEngineStore } from '../../services/hifi/hifiEngine';
 import { hifiMediaShim } from '../../services/hifi/hifiMediaShim';
-import { playbackKindOfSong } from '../../services/hifi/hifiEligibility';
+import { playbackKindOfSong, type PlaybackKind } from '../../services/hifi/hifiEligibility';
 import {
     clearNextHifiTrack,
     hifiRouteFor,
@@ -31,7 +31,7 @@ import { armQueueEndReplay, spendAdoptedPlayIntent, type HifiPlaySong } from './
 /** 当前这首满足条件多久之后才预载下一首：刚换歌、刚改队列时不急着读文件。 */
 export const GAPLESS_PRELOAD_DELAY_MS = 2000;
 
-type RouteFor = (kind: 'local' | 'navidrome', songKey: string) => PlaybackRoute;
+type RouteFor = (kind: PlaybackKind, songKey: string) => PlaybackRoute;
 
 export type HifiGaplessInput = {
     playbackRoute: PlaybackRoute;
@@ -65,6 +65,7 @@ export const hifiGaplessNextSong = (
     const songKey = getPlaybackSongKey(next);
     if (songKey === current.songKey) return null;
     const kind = playbackKindOfSong(next);
+    // 在线歌曲不排：它的地址会过期，这一首放完时照常取地址、载入。
     if (kind !== 'local' && kind !== 'navidrome') return null;
     return routeFor(kind, songKey) === 'hifi' ? next : null;
 };

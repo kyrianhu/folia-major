@@ -69,7 +69,7 @@ import { setStatusMessage as setStatusMsg, beginStatusLoading, completeStatusLoa
 import { setAudioSrc, setCachedCoverUrl, setCurrentLineIndex, setCurrentSong, setDuration, setIsFmMode, setPlayQueue, setPlayerState, startLoadingToPlay, usePlaybackStore } from '../../../../stores/usePlaybackStore';
 import { askedSongKeyRef, askForSong, keepSongsOfProvidersStanding, playsDroppedSoFar, providerDropsSoFar, providerPlaysDroppedSoFar, showSong, startOfAskedSong, startPlay, withdrawAsk } from '../currentSong';
 import { personalFmEndingsSoFar } from '../personalFmEndings';
-import { loadOnlineSongAudio } from '../source/songAudioSource';
+import { isOnlineSongOnHifi, loadOnlineSongAudio, loadOnlineSongHifiSource } from '../source/songAudioSource';
 import { onlineFailureToast } from '../source/onlineFailureToast';
 import { offersRetry, onlineFailureOf, stopsPlayback, type OnlineFailure } from '../../../../services/onlineMusic/failure/onlineFailureCase';
 import { openLoginWindow } from '../../../login/loginWindowStore';
@@ -84,7 +84,7 @@ import { hasBeforePlayHook, notifyPlaybackFailed, runBeforePlayHook } from '../.
 import { wholeQueueWritesSoFar } from '../../../../services/wholeQueueWrites';
 import { noteQueueStart } from './queueStarts';
 import { errorMessage } from '../../../../utils/errorText';
-import { hifiTransport, isHifiRoute } from '../../../../services/hifi/hifiPlayback';
+import { beginHifiTrack, hifiTransport, isHifiRoute } from '../../../../services/hifi/hifiPlayback';
 
 // src/components/app/playback/start/usePlaybackQueueController.ts
 
@@ -687,7 +687,7 @@ export function usePlaybackQueueController({
             autoplay: undefined,
             quietLoadedToast: undefined,
         };
-        // Where a local or Navidrome song starts, whether it plays and whether it shows its own toasts:
+        // Where the song starts, whether it plays and whether it shows its own toasts:
         // the HiFi bridge asks for them when it moves the song it was playing to the other engine.
         const startOptions: Pick<PlaybackNavigationOptions, 'startAtSec' | 'autoplay' | 'quietLoadedToast'> = {
             startAtSec: options.startAtSec,
@@ -936,7 +936,7 @@ export function usePlaybackQueueController({
 
         if (!loadingMessage && isExternal && !isPreparedExternal) {
             loadingMessage = beginStatusLoading(t('status.preparingExternalPlayback'), isLatestPlaybackRequest);
-        } else if (!loadingMessage && !isExternal && !hasImmediatePrefetchedAudio && !hasCachedAudioBlob) {
+        } else if (!loadingMessage && !options.quietLoadedToast && !isExternal && !hasImmediatePrefetchedAudio && !hasCachedAudioBlob) {
             loadingMessage = beginStatusLoading(t('status.loadingSong'), isLatestPlaybackRequest);
         }
 
@@ -1013,18 +1013,20 @@ export function usePlaybackQueueController({
         // that is no longer about what plays, as at the start of this play.
         clearPendingUnavailableSkip();
         completeStatusLoading(loadingMessage, t('status.loadingComplete'));
-        setStatusMsg(prev => prev?.persistent ? null : prev);
+        if (!options.quietLoadedToast) setStatusMsg(prev => prev?.persistent ? null : prev);
         fmModeBeforePendingPlayRef.current = null;
 
         // Written only now: a play that gave up above leaves the intent to play, the time to resume
         // at and the address's fetch time to the song the key went back to.
-        shouldAutoPlayRef.current = true;
-        pendingResumeTimeRef.current = null;
+        const autoplay = isExternal || options.autoplay !== false;
+        const startAtSec = !isExternal && options.startAtSec !== undefined && options.startAtSec > 0 ? options.startAtSec : 0;
+        shouldAutoPlayRef.current = autoplay;
+        pendingResumeTimeRef.current = startAtSec > 0 ? startAtSec : null;
         lastAudioRecoverySourceRef.current = null;
         currentOnlineAudioUrlFetchedAtRef.current = null;
         setLyrics(null);
         setCurrentLineIndex(-1);
-        currentTime.set(0);
+        currentTime.set(startAtSec);
         setDuration(0);
         showSong({ ...resolvedSong, onlineLyricsState: onlineLyricsState ?? undefined });
         setCachedCoverUrl(null);
@@ -1061,7 +1063,8 @@ export function usePlaybackQueueController({
         if (shouldNavigateToPlayer) {
             navigateToPlaybackView();
         }
-        startLoadingToPlay();
+        if (autoplay) startLoadingToPlay();
+        else setPlayerState(PlayerState.PAUSED);
         // The song is on screen: the external player may now drive the transport and the shim.
         if (isExternal) announceExternalPlayback();
 
@@ -1086,13 +1089,37 @@ export function usePlaybackQueueController({
             setIsLyricsLoading(false);
             return;
         } else {
-            if (audioResult.blobUrl) {
-                blobUrlRef.current = audioResult.blobUrl;
+            // The HiFi route: mpv takes the address, or the bytes of the media cache's copy. It loads
+            // paused; the HiFi bridge starts it, and moves it to the web engine where mpv cannot play it.
+            const hifiSource = isOnlineSongOnHifi(resolvedSong)
+                ? await loadOnlineSongHifiSource(resolvedSong, audioResult, audioQuality).catch(error => {
+                    console.warn('[HiFi] the cached copy of an online song could not be read', errorMessage(error));
+                    return null;
+                })
+                : null;
+            if (askedSongKeyRef.current !== songKey || startOfAskedSong() !== askedStart) {
+                giveBackUnusedCopy();
+                return;
             }
-            // Here only an http address keeps its fetch time (the restore and the recovery keep it for
-            // every address that is not a blob).
-            currentOnlineAudioUrlFetchedAtRef.current = audioResult.audioSrc.startsWith('http') ? audioResult.fetchedAt : null;
-            setAudioSrc(audioResult.audioSrc);
+            if (hifiSource) {
+                giveBackUnusedCopy();
+                pendingResumeTimeRef.current = null;
+                currentOnlineAudioUrlFetchedAtRef.current = null;
+                void beginHifiTrack({
+                    song: resolvedSong,
+                    source: hifiSource,
+                    startSec: startAtSec,
+                    stillWanted: isLatestPlaybackRequest.onceShown,
+                });
+            } else {
+                if (audioResult.blobUrl) {
+                    blobUrlRef.current = audioResult.blobUrl;
+                }
+                // Here only an http address keeps its fetch time (the restore and the recovery keep it for
+                // every address that is not a blob).
+                currentOnlineAudioUrlFetchedAtRef.current = audioResult.audioSrc.startsWith('http') ? audioResult.fetchedAt : null;
+                setAudioSrc(audioResult.audioSrc);
+            }
         }
 
         try {

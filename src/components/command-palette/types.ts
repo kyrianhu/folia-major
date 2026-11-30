@@ -479,6 +479,7 @@ export type CommandPaletteSettingsContext = {
     /** The three HiFi switches without a warning of their own, flipped from what is stored at the press. */
     toggleHifiExclusive: () => void;
     toggleHifiNavidrome: () => void;
+    toggleHifiOnline: () => void;
     toggleHifiSoftwareVolume: () => void;
     /**
      * Whether "Detect mpv again" is offered: the engine exists and no mpv download is running, the

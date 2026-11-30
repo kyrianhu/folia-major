@@ -60,6 +60,7 @@ const contextFor = ({
         setHifiEnabled: vi.fn(),
         toggleHifiExclusive: vi.fn(),
         toggleHifiNavidrome: vi.fn(),
+        toggleHifiOnline: vi.fn(),
         toggleHifiSoftwareVolume: vi.fn(),
         canRedetectHifiRuntime: () => canRedetect,
         redetectHifiRuntime: vi.fn(async () => detected),
@@ -89,6 +90,7 @@ describe('hifi commands', () => {
             ['hifi-settings', ['electron']],
             ['hifi-exclusive-toggle', ['win', 'mac']],
             ['hifi-navidrome-toggle', ['electron']],
+            ['hifi-online-toggle', ['electron']],
             ['hifi-software-volume-toggle', ['electron']],
             ['hifi-redetect-mpv', ['electron']],
             ['hifi-download-mpv', ['electron']],
@@ -146,6 +148,7 @@ describe('hifi commands', () => {
     it.each([
         ['hifi-exclusive-toggle', 'toggleHifiExclusive'],
         ['hifi-navidrome-toggle', 'toggleHifiNavidrome'],
+        ['hifi-online-toggle', 'toggleHifiOnline'],
         ['hifi-software-volume-toggle', 'toggleHifiSoftwareVolume'],
     ] as const)('flips a switch of the playback engine settings with %s, where the build has the engine', async (id, toggle) => {
         const { context, settings } = contextFor();

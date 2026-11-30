@@ -75,6 +75,11 @@ const validateSource = source => {
         if (!isHttpUrl(url) || !isText(fileName)) return null;
         return { kind: 'navidrome', url, fileName };
     }
+    if (source.kind === 'remote') {
+        const { url, fileName } = source;
+        if (!isHttpUrl(url) || !isText(fileName)) return null;
+        return { kind: 'remote', url, fileName };
+    }
     return null;
 };
 

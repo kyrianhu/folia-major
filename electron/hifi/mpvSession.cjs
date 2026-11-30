@@ -47,6 +47,9 @@ const END_TOLERANCE_SEC = 2;
 const AT_END_TOLERANCE_SEC = 0.05;
 
 // 渲染端还没推设置时的取值：不独占，免得没人要求就把设备锁住。
+/** 会话认得的源：本地文件由渲染端供字节，另两种是主进程去取的地址。 */
+const SOURCE_KINDS = new Set(['local', 'navidrome', 'remote']);
+
 const DEFAULT_CONFIG = Object.freeze({
     mpvPath: null,
     audioDevice: 'auto',
@@ -1104,7 +1107,7 @@ const createMpvSession = ({
         movedPast: false,
     });
 
-    // 在来源桥上登记，拿到给 mpv 的 127.0.0.1 地址；Navidrome 带凭据的地址只留在桥里。
+    // 在来源桥上登记，拿到给 mpv 的 127.0.0.1 地址；Navidrome 带凭据的、在线平台签了名的地址只留在桥里。
     const registerSource = (entry, source) => {
         const registered = source.kind === 'local'
             ? bridge.registerLocal({
@@ -1151,7 +1154,7 @@ const createMpvSession = ({
         // 会话已收掉（dispose，或退出时的 killSync）：和被 stop 收掉的载入同样回 'stopped'，渲染端不当成失败。
         if (disposed) return Promise.resolve({ ok: false, errorCode: 'LOAD_FAILED', detail: 'stopped' });
         if (circuitOpen) return Promise.resolve({ ok: false, errorCode: 'CIRCUIT_OPEN' });
-        if (!request || !request.source || (request.source.kind !== 'local' && request.source.kind !== 'navidrome')) {
+        if (!request || !request.source || !SOURCE_KINDS.has(request.source.kind)) {
             return Promise.resolve({ ok: false, errorCode: 'INVALID_REQUEST' });
         }
         const entry = createEntry(request, ownerId);
@@ -1279,7 +1282,7 @@ const createMpvSession = ({
      */
     const preloadNext = async (request, { ownerId = null } = {}) => {
         if (disposed || circuitOpen || !proc || pending || !current?.loaded || isAtEnd()) return false;
-        if (!request || !request.source || (request.source.kind !== 'local' && request.source.kind !== 'navidrome')) return false;
+        if (!request || !request.source || !SOURCE_KINDS.has(request.source.kind)) return false;
         const record = proc;
         const base = current;
         const pausesBefore = pauseRequests;

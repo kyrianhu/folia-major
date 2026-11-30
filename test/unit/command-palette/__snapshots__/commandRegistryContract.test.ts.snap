@@ -244,6 +244,7 @@ exports[`command palette registry contract > keeps the registered command order 
   "hifi-settings",
   "hifi-exclusive-toggle",
   "hifi-navidrome-toggle",
+  "hifi-online-toggle",
   "hifi-software-volume-toggle",
   "hifi-redetect-mpv",
   "hifi-download-mpv",

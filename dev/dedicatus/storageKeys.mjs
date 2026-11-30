@@ -145,6 +145,7 @@ export const STORAGE_KEYS = [
     'web:folia_hifi_exclusive',
     'web:folia_hifi_mpv_path',
     'web:folia_hifi_navidrome',
+    'web:folia_hifi_online',
     'web:folia_hifi_software_volume',
     'web:folia_hifi_volume_confirmed',
     'web:folia_last_seen_guide_version',

@@ -350,6 +350,10 @@ export const buildSettingsCommandContext = (
             const hifi = useHifiSettingsStore.getState();
             hifi.setNavidrome(!hifi.navidrome);
         },
+        toggleHifiOnline: () => {
+            const hifi = useHifiSettingsStore.getState();
+            hifi.setOnline(!hifi.online);
+        },
         toggleHifiSoftwareVolume: () => {
             const hifi = useHifiSettingsStore.getState();
             hifi.setSoftwareVolume(!hifi.softwareVolume);

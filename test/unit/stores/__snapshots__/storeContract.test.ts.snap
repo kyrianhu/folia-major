@@ -42,6 +42,7 @@ exports[`store contract > keeps every localStorage key the stores read or write 
   "folia_hifi_exclusive",
   "folia_hifi_mpv_path",
   "folia_hifi_navidrome",
+  "folia_hifi_online",
   "folia_hifi_software_volume",
   "folia_hifi_volume_confirmed",
   "folia_last_seen_ponder_onboarding_version",

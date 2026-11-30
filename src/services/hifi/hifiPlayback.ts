@@ -3,7 +3,7 @@ import type { HifiEngineState, PlaybackRoute } from '../../types/hifi';
 import { useHifiSettingsStore } from '../../stores/useHifiSettingsStore';
 import { setAudioSrc, setPlaybackRoute, usePlaybackStore } from '../../stores/usePlaybackStore';
 import { getPlaybackSongKey } from '../../utils/appPlaybackGuards';
-import { resolvePlaybackRoute } from './hifiEligibility';
+import { resolvePlaybackRoute, type PlaybackKind } from './hifiEligibility';
 import { hifiEngine, useHifiEngineStore } from './hifiEngine';
 import { hifiMediaShim } from './hifiMediaShim';
 import { dropHifiNext, promoteHifiNextIfStarted } from './hifiGapless';
@@ -28,6 +28,7 @@ import {
     songDurationSec,
     type BeginHifiTrackOutcome,
     type HifiLoadJob,
+    hifiSourceFile,
     type HifiTrackSource,
 } from './hifiTrackLoad';
 import {
@@ -51,7 +52,7 @@ export { isHifiRoute, leaveHifiRoute, releaseUnclaimedHifiTrack } from './hifiRo
 export { clearNextHifiTrack, preloadNextHifiTrack } from './hifiGapless';
 export { hifiTransport } from './hifiTransport';
 export { isHifiTrackWaitingForDevice, loadDeferredHifiTrack, retryBusyHifiTrack } from './hifiTrackLoad';
-export type { BeginHifiTrackOutcome, HifiTrackSource } from './hifiTrackLoad';
+export type { BeginHifiTrackOutcome, HifiRemoteSource, HifiTrackSource } from './hifiTrackLoad';
 
 export type BeginHifiTrackOptions = {
     song: SongResult;
@@ -68,14 +69,15 @@ export type BeginHifiTrackOptions = {
     stillWanted?: () => boolean;
 };
 
-/** 一首本地或 Navidrome 歌曲该走哪套引擎，按设置、运行时、熔断和本次会话的回落记录判定。 */
-export const hifiRouteFor = (kind: 'local' | 'navidrome', songKey: string): PlaybackRoute => {
+/** 一首歌该走哪套引擎，按设置、运行时、熔断和本次会话的回落记录判定。 */
+export const hifiRouteFor = (kind: PlaybackKind, songKey: string): PlaybackRoute => {
     const settings = useHifiSettingsStore.getState();
     const engine = useHifiEngineStore.getState();
     return resolvePlaybackRoute(kind, {
         supported: engine.supported,
         enabled: settings.enabled,
         navidromeEnabled: settings.navidrome,
+        onlineEnabled: settings.online,
         runtimeAvailable: engine.runtime?.available === true,
         circuitOpen: engine.circuitOpen,
         forcedWeb: hifiEngine.isSongForcedWeb(songKey),
@@ -120,8 +122,8 @@ const canAdopt = (snapshot: HifiEngineState | null, songKey: string, source: Hif
     && snapshot.trackKey !== null
     && snapshot.songKey === songKey
     && (snapshot.status === 'playing' || snapshot.status === 'paused')
-    && snapshot.sourceKind === source.kind
-    && (source.kind !== 'local' || snapshot.localSourceKey !== null)
+    && snapshot.sourceKind === (hifiSourceFile(source) ? 'local' : source.kind)
+    && (hifiSourceFile(source) === null || snapshot.localSourceKey !== null)
 );
 
 /** 接管主进程里还在放的同一首：把文件登记回原来的 sourceKey，时钟和 shim 照快照摆好，不重新载入。 */
@@ -131,8 +133,9 @@ const adoptRunningTrack = (
     { song, source, stillWanted }: { song: SongResult; source: HifiTrackSource; stillWanted: () => boolean },
     songKey: string,
 ) => {
-    const localSourceKey = source.kind === 'local' ? snapshot.localSourceKey : null;
-    if (source.kind === 'local' && localSourceKey) hifiEngine.responder.register(localSourceKey, source.file);
+    const file = hifiSourceFile(source);
+    const localSourceKey = file ? snapshot.localSourceKey : null;
+    if (file && localSourceKey) hifiEngine.responder.register(localSourceKey, file);
     claimHifiTrack(snapshot.trackKey);
     showHifiTrack(
         { trackKey: snapshot.trackKey, songKey, origin: source.kind, song, localSourceKey, stillWanted },
@@ -201,8 +204,9 @@ export const beginHifiTrack = async ({
     }
 
     const trackKey = `${songKey}#${createSourceKey().slice(0, 12)}`;
-    const localSourceKey = source.kind === 'local' ? createSourceKey() : null;
-    if (source.kind === 'local' && localSourceKey) hifiEngine.responder.register(localSourceKey, source.file);
+    const file = hifiSourceFile(source);
+    const localSourceKey = file ? createSourceKey() : null;
+    if (file && localSourceKey) hifiEngine.responder.register(localSourceKey, file);
     // 停在结尾的那一首（放完之后恢复）从头载入，见 hifiLoadStartSec。
     const safeStartSec = hifiLoadStartSec(startSec, songDurationSec(song.durationMs));
     const job: HifiLoadJob = { attempt, track: { trackKey, songKey, origin: source.kind, song, localSourceKey, stillWanted }, source };

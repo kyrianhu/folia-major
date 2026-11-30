@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SongResult } from '@/types';
 import type { HifiRuntimeStatus, PlaybackRoute } from '@/types/hifi';
+import type { PlaybackKind } from '@/services/hifi/hifiEligibility';
 
 // test/unit/hifi/useHifiAutomixGate.test.ts
 // 智能过渡的 HiFi 闸门：正在 HiFi 上、当前这首或下一首（按 handleNextTrack 的下标规则，私人 FM 不绕回）会走 HiFi 时关掉；
@@ -29,9 +30,9 @@ const navidrome = (id: string) => ({ id, name: id, isNavidrome: true, sourceRef:
 const online = (id: string) => ({ id, name: id, sourceRef: { kind: 'online', providerId: 'netease', mediaId: id } }) as unknown as SongResult;
 const stage = (id: string) => ({ id, name: id, sourceRef: { kind: 'stage', mediaId: id } }) as unknown as SongResult;
 
-/** 本地一律走 HiFi，Navidrome 看 navidromeOn；记下被问到的歌。 */
-const routeFor = (navidromeOn = true) => vi.fn((kind: 'local' | 'navidrome', _songKey: string): PlaybackRoute => (
-    kind === 'local' || navidromeOn ? 'hifi' : 'web'
+/** 本地一律走 HiFi，Navidrome 看 navidromeOn，在线歌曲看 onlineOn；记下被问到的歌。 */
+const routeFor = (navidromeOn = true, onlineOn = false) => vi.fn((kind: PlaybackKind, _songKey: string): PlaybackRoute => (
+    kind === 'local' || (kind === 'navidrome' && navidromeOn) || (kind === 'online' && onlineOn) ? 'hifi' : 'web'
 ));
 
 const gate = (input: Partial<Parameters<typeof hifiBlocksAutomix>[0]>, route = routeFor()) => hifiBlocksAutomix({
@@ -58,6 +59,12 @@ describe('hifiBlocksAutomix', () => {
         expect(gate({ playQueue: [online('a'), online('b')], currentSong: online('a') })).toBe(false);
     });
 
+    it('blocks for online songs once they play on HiFi, and never for Stage songs', () => {
+        const route = routeFor(true, true);
+        expect(gate({ playQueue: [stage('s'), online('a')], currentSong: stage('s') }, route)).toBe(true);
+        expect(gate({ playQueue: [stage('s'), stage('t')], currentSong: stage('s') }, route)).toBe(false);
+    });
+
     it('asks the route by the song key the forced-Web memory uses', () => {
         const route = routeFor();
         gate({ playQueue: [online('a'), local('b')], currentSong: online('a') }, route);
@@ -82,7 +89,7 @@ describe('hifiBlocksAutomix', () => {
     });
 
     it('follows a song that fell back to the Web engine', () => {
-        const route = vi.fn((_kind: 'local' | 'navidrome', songKey: string): PlaybackRoute => (songKey === 'local:b' ? 'web' : 'hifi'));
+        const route = vi.fn((kind: PlaybackKind, songKey: string): PlaybackRoute => (kind === 'online' || songKey === 'local:b' ? 'web' : 'hifi'));
         expect(gate({ playQueue: [online('a'), local('b')], currentSong: online('a') }, route)).toBe(false);
     });
 });

@@ -258,13 +258,14 @@ export function useHifiPlaybackBridge({
             if (event.trackKey !== null && event.trackKey !== track.trackKey) return;
             fail(track, event.code);
         });
-        // 关掉 HiFi（或 Navidrome 不再走 HiFi）当场生效：这一首挪到 Web 引擎上接着放，路由守卫随之停掉 mpv、放开设备。
+        // 关掉 HiFi（或 Navidrome、在线歌曲不再走 HiFi）当场生效：这一首挪到 Web 引擎上接着放，路由守卫随之停掉 mpv、放开设备。
         // 不记 forcedWeb：再打开 HiFi，这首歌下次照样走 mpv。
         const unsubscribeSettings = useHifiSettingsStore.subscribe((state, previous) => {
             const track = useHifiTrackStore.getState().current;
             if (!track || !isHifiRoute() || handedOverTrackKey === track.trackKey) return;
             const switchedOff = (previous.enabled && !state.enabled)
-                || (track.origin === 'navidrome' && previous.navidrome && !state.navidrome);
+                || (track.origin === 'navidrome' && previous.navidrome && !state.navidrome)
+                || (track.origin === 'remote' && previous.online && !state.online);
             if (!switchedOff || track.stillWanted?.() === false) return;
             handedOverTrackKey = track.trackKey;
             console.info('[HiFi] HiFi was switched off, the song moves to the Web engine', { trackKey: track.trackKey });
