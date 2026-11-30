@@ -973,7 +973,7 @@ export default {
     "localSongNotInLibrary": "Lagu lokal yang diputar sebelumnya tidak lagi ada di perpustakaan",
     "localFileReauthorize": "File lagu lokal perlu diotorisasi ulang. Silakan pilih lagi dari daftar musik lokal.",
     "localFilePlaybackError": "Tidak dapat memutar file lokal (file mungkin telah dipindahkan atau izin hilang)",
-    "localFileAccessError": "Tidak bisa mengakses file. Silakan impor ulang folder",
+    "localFileAccessError": "Berkas tidak dapat dibaca. Bila ada di drive eksternal atau NAS, sambungkan lalu coba lagi; jika tidak, impor ulang foldernya",
     "waitingNowPlayingInput": "Menunggu input Now Playing lokal",
     "localMusicLoaded": "Musik lokal dimuat",
     "navidromeSongLoaded": "Lagu Navidrome dimuat",

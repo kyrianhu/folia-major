@@ -973,7 +973,7 @@ export default {
     "localSongNotInLibrary": "The previously played local song is no longer in the library",
     "localFileReauthorize": "The local song file needs to be re-authorized. Please select it again from the local music list.",
     "localFilePlaybackError": "Cannot play local file (file may have been moved or permissions lost)",
-    "localFileAccessError": "Cannot access file. Please re-import the folder",
+    "localFileAccessError": "Cannot read the file. If it is on an external drive or a NAS, connect it and try again; otherwise re-import the folder",
     "waitingNowPlayingInput": "Waiting for local Now Playing input",
     "localMusicLoaded": "Local music loaded",
     "navidromeSongLoaded": "Navidrome song loaded",

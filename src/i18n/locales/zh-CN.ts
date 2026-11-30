@@ -973,7 +973,7 @@ export default {
     "localSongNotInLibrary": "上次播放的本地歌曲已不在曲库中",
     "localFileReauthorize": "本地歌曲文件需要重新授权访问，请从本地音乐列表重新选择播放",
     "localFilePlaybackError": "无法播放本地文件（文件可能已移动或权限丢失）",
-    "localFileAccessError": "无法访问文件，请重新导入文件夹",
+    "localFileAccessError": "读不到文件。在移动硬盘或 NAS 上的话先连上再试，否则重新导入文件夹",
     "waitingNowPlayingInput": "等待本地 Now Playing 服务输入",
     "localMusicLoaded": "本地音乐已加载",
     "navidromeSongLoaded": "Navidrome 歌曲已加载",
