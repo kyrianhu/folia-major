@@ -90,7 +90,7 @@ const DockedPlayerBar: React.FC<DockedPlayerBarProps> = ({
         <section
             aria-label={t('libraryList.expandPlayer')}
             data-docked-player
-            className="pointer-events-auto fixed bottom-0 left-0 right-0 z-[113] grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)] items-center gap-4 border-t border-[color-mix(in_srgb,var(--text-primary)_9%,transparent)] px-4"
+            className="pointer-events-auto fixed bottom-0 left-0 right-0 z-[90] grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)] items-center gap-4 border-t border-[color-mix(in_srgb,var(--text-primary)_9%,transparent)] px-4"
             style={{ height: DOCKED_PLAYER_HEIGHT, color: 'var(--text-primary)', backgroundColor: 'color-mix(in srgb, var(--text-primary) 5%, var(--bg-color))' }}
         >
             <div className="flex min-w-0 items-center gap-3">
