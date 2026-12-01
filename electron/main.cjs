@@ -13,6 +13,7 @@ const { createStageApi } = require('./stageApi.cjs');
 const { resolveStageConnectionFilePath } = require('./stageConnectionFile.cjs');
 const { isCursorInsideUnlockHotspot, createUnlockHoverRequests, resolveUnlockHotspot } = require('./mainWindowClickThrough.cjs');
 const { shouldHideToTrayOnClose, shouldRebuildBeforeMacWallpaper, shouldRebuildAfterMacWallpaper } = require('./nativeTrafficLights.cjs');
+const { buildDefaultBoolean, readBuildDefaults } = require('./buildSettingDefaults.cjs');
 const { createModSystem } = require('./modSystem/modSystem.cjs');
 const { resolveNativeFile } = require('./modSystem/nativeFiles.cjs');
 const { COMMUNITY_MODS_SETTING_KEY, migrateCommunityModsSetting } = require('./modSystem/communityMods.cjs');
@@ -719,7 +720,7 @@ async function relaunchForWallpaperModeChange(nextEnabled, expectedGeneration = 
       exitMacWallpaperMode();
       // 壁纸会话用的是无边框窗口；开着「原生红绿灯」时退出后重建一次，红绿灯才回得来。
       if (mainWindow && !mainWindow.isDestroyed() && shouldRebuildAfterMacWallpaper({
-        settingEnabled: readStoredBoolean(USE_NATIVE_MAC_TRAFFIC_LIGHTS_SETTING_KEY, false),
+        settingEnabled: readStoredBoolean(USE_NATIVE_MAC_TRAFFIC_LIGHTS_SETTING_KEY, NATIVE_MAC_TRAFFIC_LIGHTS_DEFAULT),
         nativeTrafficLights: mainWindow.__nativeTrafficLights === true,
       })) {
         await rebuildMainWindowForMacWallpaper();
@@ -2679,6 +2680,7 @@ const MAIN_WINDOW_ALWAYS_ON_TOP_SETTING_KEY = 'MAIN_WINDOW_ALWAYS_ON_TOP';
 const TRANSPARENT_PLAYER_BACKGROUND_SETTING_KEY = 'TRANSPARENT_PLAYER_BACKGROUND';
 // macOS 原生红绿灯（设置 → 桌面）：默认关，开了才把自绘的最小化/最大化/关闭换成系统红绿灯。
 const USE_NATIVE_MAC_TRAFFIC_LIGHTS_SETTING_KEY = 'USE_NATIVE_MAC_TRAFFIC_LIGHTS';
+const NATIVE_MAC_TRAFFIC_LIGHTS_DEFAULT = buildDefaultBoolean(readBuildDefaults(app.getAppPath()), USE_NATIVE_MAC_TRAFFIC_LIGHTS_SETTING_KEY, false);
 const VOICE_INPUT_PAUSE_ENABLED_SETTING_KEY = 'VOICE_INPUT_PAUSE_ENABLED';
 const PREVENT_DISPLAY_SLEEP_DURING_PLAYBACK_SETTING_KEY = 'PREVENT_DISPLAY_SLEEP_DURING_PLAYBACK';
 // Master switch for the experimental mod system. Off by default: with it off no
@@ -5897,7 +5899,7 @@ function createWindow(options = {}) {
   const useMacNativeTrafficLights = process.platform === 'darwin'
     && !isWallpaperModeEnabled()
     && !useWallpaperGeometry
-    && readStoredBoolean(USE_NATIVE_MAC_TRAFFIC_LIGHTS_SETTING_KEY, false);
+    && readStoredBoolean(USE_NATIVE_MAC_TRAFFIC_LIGHTS_SETTING_KEY, NATIVE_MAC_TRAFFIC_LIGHTS_DEFAULT);
   const enableNativeBlur = NATIVE_BLUR_SUPPORTED && store.get('enable_player_page_native_blur') === true;
   let win;
   try {
