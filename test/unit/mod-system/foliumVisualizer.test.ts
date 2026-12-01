@@ -95,7 +95,8 @@ afterEach(() => {
 
 describe('the contract\'s values', () => {
     it('are the host\'s, so every value the contract promises is one the store keeps', () => {
-        expect([...FOLIUM_LYRIC_RENDER_SCALES]).toEqual([...LYRIC_RENDER_SCALES]);
+        // The host offers more levels than the contract; every promised one is among them.
+        expect(LYRIC_RENDER_SCALES).toEqual(expect.arrayContaining([...FOLIUM_LYRIC_RENDER_SCALES]));
         expect([...FOLIUM_LYRIC_ANTIALIAS_MODES]).toEqual([...LYRIC_ANTIALIAS_MODES]);
     });
 });

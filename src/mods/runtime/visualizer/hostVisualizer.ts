@@ -27,7 +27,8 @@ import type {
     FoliumVisualizerTuning,
 } from '../../folium/contract';
 import { emitFoliumEvent, hasFoliumEventHandlers } from '../../folium/events';
-import { registerFoliumVisualizerSource, type FoliumCheckedBeatEffectPatch, type FoliumVisualizerSource } from '../../folium/visualizer/service';
+import { nearestLyricRenderScale } from '../../../utils/lyricRenderQuality';
+import { FOLIUM_LYRIC_RENDER_SCALES, registerFoliumVisualizerSource, type FoliumCheckedBeatEffectPatch, type FoliumVisualizerSource } from '../../folium/visualizer/service';
 import { readFoliumAnimationIntensity, writeFoliumAnimationIntensity } from './hostAnimationIntensity';
 
 // src/mods/runtime/visualizer/hostVisualizer.ts
@@ -38,9 +39,8 @@ import { readFoliumAnimationIntensity, writeFoliumAnimationIntensity } from './h
 // Installed in the main window only (mainWindowStart.ts). Folium 1.9 adds the background type, a store value
 // as the rest, and the animation intensity, which the theme carries (hostAnimationIntensity.ts).
 //
-// The host's LyricRenderScale / LyricAntialias and the contract's FoliumLyricRenderScale / FoliumLyricAntialias
-// are the same lists: the store's value is handed to mods as it is, and a mod's checked value to the store,
-// so a value either side gains and the other lacks fails to compile here. The tuning keys a mod may set are
+// The host offers more resolution levels than the contract promises (FoliumLyricRenderScale): mods read the nearest
+// promised one, and a mod's checked value is one the store knows. LyricAntialias is the same list on both sides. The tuning keys a mod may set are
 // the ones each style's tuning.ts declares (`modKeys`); the beat effects the ones the modes' entries offer.
 
 type VisualizerSettingsState = ReturnType<typeof useVisualizerSettingsStore.getState>;
@@ -56,7 +56,7 @@ export const buildFoliumRenderQuality = (): FoliumLyricRenderQuality => {
     const quality = useVisualizerSettingsStore.getState().lyricRenderQuality;
     if (quality !== frozenFor || !frozenQuality) {
         frozenFor = quality;
-        frozenQuality = Object.freeze({ scale: quality.scale, antialias: quality.antialias });
+        frozenQuality = Object.freeze({ scale: nearestLyricRenderScale(quality.scale, FOLIUM_LYRIC_RENDER_SCALES), antialias: quality.antialias });
     }
     return frozenQuality;
 };

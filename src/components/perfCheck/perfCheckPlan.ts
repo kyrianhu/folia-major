@@ -1,3 +1,4 @@
+import { effectiveFrameIntervalMs } from '../../utils/frameRateLimiter';
 import type { PerfCheckFrames, PerfCheckInference, PerfCheckSettings, PerfCheckStepResult } from './perfCheckTypes';
 
 // src/components/perfCheck/perfCheckPlan.ts
@@ -11,11 +12,7 @@ import type { PerfCheckFrames, PerfCheckInference, PerfCheckSettings, PerfCheckS
  * on a display whose refresh does not divide the cap the cadence is a whole number of refreshes -
  * 60 on 144 Hz draws every third refresh, 48 fps.
  */
-export const targetIntervalMs = (frameRate: PerfCheckSettings['frameRate'], refreshMs: number): number => {
-    if (frameRate === 'off') return refreshMs;
-    const refreshes = Math.max(1, Math.ceil((1000 / frameRate - 1) / refreshMs - 1e-6));
-    return refreshes * refreshMs;
-};
+export const targetIntervalMs = effectiveFrameIntervalMs;
 
 /** What the ladder needs to know of the display and the reference style to leave out steps that change nothing. */
 export interface PerfCheckLadderContext {

@@ -1,5 +1,6 @@
 import type { Variants } from 'framer-motion';
 import { colorWithAlpha } from '../../utils/colorMix';
+import { glowFactor } from '../../utils/glowLevel';
 import { isGlowBlurQuantized } from '../../utils/glowBlurQuantize';
 
 // src/components/visualizer/wordGlow.ts
@@ -58,9 +59,11 @@ const dropShadowAt = (color: string, inner: number, outer: number) => (
 );
 
 /** text-shadow halo radii per reveal mode: [inner, outer]. */
-const glowRadii = (wordRevealMode?: string | null): [number, number] => (
-    wordRevealMode === 'instant' ? [14, 24] : wordRevealMode === 'fast' ? [18, 32] : [20, 40]
-);
+const glowRadii = (wordRevealMode?: string | null): [number, number] => {
+    const [inner, outer] = wordRevealMode === 'instant' ? [14, 24] : wordRevealMode === 'fast' ? [18, 32] : [20, 40];
+    const factor = glowFactor();
+    return factor === 1 ? [inner, outer] : [Math.round(inner * factor), Math.round(outer * factor)];
+};
 
 /**
  * One glow ramp as framer keyframes: from nothing to the halo (or back), with `peaks[i]` in 0..1.
@@ -71,7 +74,10 @@ const glowRadii = (wordRevealMode?: string | null): [number, number] => (
  * At the peak it is pixel-identical; on the way up the halo is full size and faint rather than small
  * and bright. drop-shadow: the same radii ramp on the filter, opacity again carrying the alpha.
  */
-const glowKeyframes = (color: string, inner: number, outer: number, peaks: number[]) => {
+const glowKeyframes = (color: string, inner: number, outer: number, wholePeaks: number[]) => {
+    // 画质细项的「辉光」：压低时光晕小一圈、淡一些，关掉就不亮。
+    const strength = Math.min(1, glowFactor());
+    const peaks = strength === 1 ? wholePeaks : wholePeaks.map(peak => peak * strength);
     if (!isGlowBlurQuantized()) {
         return {
             color: 'transparent',

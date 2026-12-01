@@ -41,7 +41,7 @@ describe('nebbia render override', () => {
     });
 
     it('falls back to global for values it does not know', () => {
-        expect(normalizeNebbiaTuning({ render: { scale: 1.25, antialias: 'auto' } }).render).toEqual(GLOBAL);
+        expect(normalizeNebbiaTuning({ render: { scale: 1.3, antialias: 'auto' } }).render).toEqual(GLOBAL);
         expect(normalizeNebbiaTuning({ render: 'sharp' }).render).toEqual(GLOBAL);
     });
 

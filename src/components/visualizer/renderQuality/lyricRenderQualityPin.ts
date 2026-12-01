@@ -1,4 +1,5 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useMemo } from 'react';
+import { useGraphicsSettingsStore } from '../../../stores/useGraphicsSettingsStore';
 import { useVisualizerSettingsStore } from '../../../stores/useVisualizerSettingsStore';
 import type { LyricRenderQuality } from '../../../types';
 
@@ -22,5 +23,11 @@ export const useGlobalLyricRenderQuality = (): LyricRenderQuality => {
     const pinned = useLyricRenderQualityPin();
     const provided = useContext(LyricRenderQualityGlobalContext);
     const global = useVisualizerSettingsStore(state => state.lyricRenderQuality);
-    return pinned ?? provided ?? global;
+    // 动态分辨率压着的时候，按压到的那一档画；钉住的（导出）、外面给的（OBS）不看它。
+    const adaptiveScale = useGraphicsSettingsStore(state => state.adaptiveScale);
+    const own = useMemo(
+        () => (adaptiveScale !== null && adaptiveScale < global.scale ? { ...global, scale: adaptiveScale } : global),
+        [adaptiveScale, global],
+    );
+    return pinned ?? provided ?? own;
 };

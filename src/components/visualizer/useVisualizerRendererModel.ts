@@ -10,6 +10,7 @@ import { useThemeSettingsStore } from '../../stores/useThemeSettingsStore';
 import { useTypographySettingsStore } from '../../stores/useTypographySettingsStore';
 import { usePlayerChromeSettingsStore } from '../../stores/usePlayerChromeSettingsStore';
 import { useVisualizerSettingsStore } from '../../stores/useVisualizerSettingsStore';
+import { useGraphicsSettingsStore } from '../../stores/useGraphicsSettingsStore';
 import { useStageSettingsStore } from '../../stores/useStageSettingsStore';
 import { resolveMainWindowVisualizerMode } from '../../utils/obsBrowserSource';
 import {
@@ -22,6 +23,7 @@ import {
     usePlaybackStore,
 } from '../../stores/usePlaybackStore';
 import { getSongAlbumLabel, getSongArtistLabel } from '../../services/onlineMusic/songMetadata';
+import { applyGraphicsToBackground, applyGraphicsToTunings } from './graphics/applyGraphics';
 import { getVisualizerRegistryEntry } from './registry';
 import { getVisualizerTuning } from './tuningRegistry';
 import { useVisualizerBackgroundConfig } from './useVisualizerBackgroundConfig';
@@ -123,7 +125,10 @@ export const useVisualizerRendererModel = ({
     // A blend's incoming song, for the style that draws the hand-off; the others switch at the settle.
     const songHandoff = useVisualizerSongHandoff(getVisualizerRegistryEntry(visualizerMode).followsSongHandoff === true, liveThemes);
     const backgroundConfig = useVisualizerBackgroundConfig();
-    const visualizerTunings = useVisualizerTunings();
+    // 画质细项压在样式自己的参数上，只在主窗口画的时候（设置里的样张、导出、OBS 都是原样）。
+    const graphicsDetail = useGraphicsSettingsStore(state => state.detail);
+    const ownTunings = useVisualizerTunings();
+    const visualizerTunings = useMemo(() => applyGraphicsToTunings(ownTunings, graphicsDetail), [graphicsDetail, ownTunings]);
 
     const songArtist = useMemo(
         () => (displaySong ? getSongArtistLabel(displaySong) || null : null),
@@ -134,7 +139,7 @@ export const useVisualizerRendererModel = ({
         [displaySong],
     );
 
-    const background = useMemo<VisualizerBackgroundConfig>(() => ({
+    const background = useMemo<VisualizerBackgroundConfig>(() => applyGraphicsToBackground({
         ...backgroundConfig,
         transparent: isPlayerPageTransparent,
         common: {
@@ -143,7 +148,7 @@ export const useVisualizerRendererModel = ({
             // is the one place the cost buys nothing.
             disableGeometricBackground: disableGeometricBackground || isSettingsSubviewOpen,
         },
-    }), [backgroundConfig, isPlayerPageTransparent, disableGeometricBackground, isSettingsSubviewOpen]);
+    }, graphicsDetail), [backgroundConfig, graphicsDetail, isPlayerPageTransparent, disableGeometricBackground, isSettingsSubviewOpen]);
 
     const mode: VisualizerMode = resolveMainWindowVisualizerMode(visualizerMode, isObsBrowserSourceRendering, obsKeepMainWindowAnimation);
 
@@ -167,6 +172,7 @@ export const useVisualizerRendererModel = ({
         songHandoff,
         staticMode,
         backgroundStaticMode: shouldPauseVisualizerBackground
+            || graphicsDetail.background !== 'style'
             || (
                 background.mode === 'latent'
                 && background.latent?.tuning?.dynamicOnlyInPlayer

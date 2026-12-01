@@ -26,6 +26,8 @@ import { usePreviewClock } from '../../visualizer/preview/usePreviewClock';
 import { backgroundTuningActions, getVisualizerTuning } from '../../visualizer/tuningRegistry';
 import type { VisualizerTuningSettings } from '../../visualizer/tuningDefinition';
 import { useVisualizerBackgroundConfig } from '../../visualizer/useVisualizerBackgroundConfig';
+import { GRAPHICS_PRESET_IDS } from '../../../utils/graphicsQuality';
+import { useGraphicsPreset } from '../../modal/settings/pages/graphics/useGraphicsPreset';
 import { useVisualizerTunings } from '../../visualizer/useVisualizerTunings';
 import { useTypographySettingsStore } from '../../../stores/useTypographySettingsStore';
 import { useVisualizerSettingsStore } from '../../../stores/useVisualizerSettingsStore';
@@ -154,6 +156,12 @@ const AppearanceSection: React.FC<AppearanceSectionProps> = ({
 
     const openVisualizerSettings = () => {
         openSettings('options', 'visualizer', 'visualizer');
+        onClosePanel?.();
+    };
+
+    const { preset, choose: choosePreset } = useGraphicsPreset();
+    const openGraphicsSettings = () => {
+        openSettings('options', 'graphics');
         onClosePanel?.();
     };
 
@@ -304,6 +312,17 @@ const AppearanceSection: React.FC<AppearanceSectionProps> = ({
                         params={backgroundQuickControls}
                     />
                 </LyricPreviewProvider>
+            </div>
+
+            {/* 画质总档位：边看边换；细项在设置里。 */}
+            <div className="flex min-h-11 items-center gap-2 py-1.5">
+                <span className="min-w-0 flex-1 text-sm leading-5">{t('options.graphicsPreset')}</span>
+                <QuickControlChip
+                    label={t(`options.graphicsPreset_${preset}`)}
+                    title={`${t('options.graphicsPreset')}: ${t(`options.graphicsPreset_${preset}`)}`}
+                    onClick={() => choosePreset(GRAPHICS_PRESET_IDS[(GRAPHICS_PRESET_IDS.findIndex(id => id === preset) + 1) % GRAPHICS_PRESET_IDS.length])}
+                />
+                <QuickControlChip label={t('options.graphicsFineTune')} title={t('options.settingsPageGraphics')} onClick={openGraphicsSettings} />
             </div>
 
             {/* Only the switch turns it; the text names it for a screen reader. */}

@@ -1,5 +1,5 @@
 import type { LyricRenderOverride, LyricRenderScale } from '../../../types';
-import { LYRIC_RENDER_SCALES, normalizeLyricRenderOverride } from '../../../utils/lyricRenderQuality';
+import { normalizeLyricRenderOverride } from '../../../utils/lyricRenderQuality';
 import { defineVisualizerTuning, modNumber, MOD_SWITCH, modChoice, numberWithin, type StoredTuningFields } from '../tuningDefinition';
 import {
     DEFAULT_NEBBIA_TUNING,
@@ -18,6 +18,9 @@ import {
 
 // src/components/visualizer/nebbia/tuning.ts
 // 雾笺的 tuning：默认值、在设置 store 里的字段、存在哪。渲染器经 read() 从 tuning 包里取（entry.tsx），没有具名 prop。
+
+/** 旧的分辨率滑块换成倍数时就有的几档：后来加的档不参与，免得同一份旧存档换出不一样的结果。 */
+const LEGACY_SCALES = [0.5, 0.75, 1, 1.5, 2] as const satisfies readonly LyricRenderScale[];
 
 declare module '../tuningDefinition' {
     interface VisualizerTuningSettings extends StoredTuningFields<'nebbiaTuning', 'handleSetNebbiaTuning', 'handleResetNebbiaTuning', NebbiaTuning> {}
@@ -44,9 +47,9 @@ const readRender = (render: unknown, legacyResolution: unknown): LyricRenderOver
     if (legacyResolution === undefined) return override;
     const resolution = numberWithin(legacyResolution, 1, 0.5, 2);
     if (resolution === 1) return override;
-    const scale = LYRIC_RENDER_SCALES.reduce<LyricRenderScale>(
+    const scale = LEGACY_SCALES.reduce<LyricRenderScale>(
         (best, next) => (Math.abs(next - resolution) <= Math.abs(best - resolution) ? next : best),
-        LYRIC_RENDER_SCALES[0],
+        LEGACY_SCALES[0],
     );
     return { ...override, scale };
 };

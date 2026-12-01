@@ -12,6 +12,7 @@ describe('frameRateLimiter', () => {
         expect(parseVisualizerFrameRate('90')).toBe(90);
         expect(parseVisualizerFrameRate('60')).toBe(60);
         expect(parseVisualizerFrameRate('30')).toBe(30);
+        expect(parseVisualizerFrameRate('240')).toBe(240);
         expect(parseVisualizerFrameRate('15')).toBe('off');
         expect(parseVisualizerFrameRate('24')).toBe('off');
     });
