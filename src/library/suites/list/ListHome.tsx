@@ -21,11 +21,13 @@ import ExploreSurface from '../../../components/app/home/explore/ExploreSurface'
 import HomeLoginPanel from '../../../components/login/HomeLoginPanel';
 import { openFoliaPlaylistDialog } from '../../../components/folia-playlists/foliaPlaylistDialogStore';
 import { openSettings } from '../../../stores/useSettingsModalStore';
+import { useSearchNavigationStore } from '../../../stores/useSearchNavigationStore';
 import ListCardGrid from './ListCardGrid';
 import ListFilterInput from './ListFilterInput';
 import { LIST_TITLEBAR_GUTTER, ListButton, ListTabs, type ListTab } from './ListPageHeader';
 import { LIST_CONTENT_STYLE } from './listLayout';
 import { useListShellStore } from './listShellStore';
+import ListMine from './mine/ListMine';
 import './list.css';
 
 // src/library/suites/list/ListHome.tsx
@@ -54,19 +56,13 @@ const matches = (card: LibraryHomeCard, query: string) => (
     card.name.toLowerCase().includes(query) || Boolean(card.description?.toLowerCase().includes(query))
 );
 
-const ListHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
+const ListBrowse: React.FC<LibraryHomeSurfaceProps> = (props) => {
     const {
         account, user, playlists, cloudPlaylist, navidromeEnabled, localSongs, localLibraryCatalog, localPlaylists,
         localMusicState, setLocalMusicState, homeResources, onOpenGridView, onPlaySong, isInteractive,
     } = props;
     const { t, i18n } = useTranslation();
     const playlistFileRef = useRef<HTMLInputElement>(null);
-
-    // 侧栏（舞台）读这一份；首页卸载时拿走。
-    useEffect(() => {
-        useListShellStore.getState().setHome(props);
-    });
-    useEffect(() => () => useListShellStore.getState().setHome(null), []);
 
     const sources = useLibraryHomeSources({ account, user, playlists, cloudPlaylist, navidromeEnabled, folia: true });
     const { tab, setTab, online, tabs, groups, group, noOnlineSources } = sources;
@@ -385,6 +381,22 @@ const ListNavidrome: React.FC<LibraryHomeSurfaceProps & { query: string; onQuery
             </div>
         </>
     );
+};
+
+/** 首页这一层：「我的音乐」总表，或者侧栏选中的那个来源。 */
+const ListHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
+    // 侧栏（舞台）读这一份；首页卸载时拿走。
+    useEffect(() => {
+        useListShellStore.getState().setHome(props);
+    });
+    useEffect(() => () => useListShellStore.getState().setHome(null), []);
+
+    // 别处（命令面板、模组）切了首页的页签：那一页在「浏览」这一面。
+    useEffect(() => useSearchNavigationStore.subscribe((state, previous) => {
+        if (state.homeViewTab !== previous.homeViewTab) useListShellStore.getState().setView('browse');
+    }), []);
+    const view = useListShellStore(state => state.view);
+    return view === 'mine' ? <ListMine {...props} /> : <ListBrowse {...props} />;
 };
 
 export default ListHome;

@@ -1,4 +1,5 @@
 import type { SongResult, UnifiedSong } from '../types';
+import { isSameSong, songKeysOf, type SongKeys } from './sameSong';
 
 // src/utils/aggregateSearch.ts
 // 「全部来源」搜索的合并规则（纯函数）：各来源的结果按名次轮流取，同一首歌（歌名、歌手、时长都对得上）只占一行，
@@ -10,40 +11,23 @@ export type AggregateSearchGroup = { song: UnifiedSong; alternates: UnifiedSong[
 /** 一个来源这一页的结果。排在前面的来源优先显示（本地、自己的服务器在最前）。 */
 export type AggregateSearchPage = { source: string; songs: readonly UnifiedSong[] };
 
-/** 两边都知道时长时，差不超过这么多才算同一首。 */
-const SAME_DURATION_MS = 3000;
-
-/**
- * 比对用的写法：全半角统一、去掉大小写、空白和标点。括号里的字留着——「(Live)」「(伴奏)」是另一个版本，
- * 全角半角括号写法不同的仍然对得上。
- */
-export const normalizeForMatch = (text: string): string => (
-    text.normalize('NFKC').toLowerCase().replace(/[\s'"`’‘“”·・.,，。!！?？:：;；\-–—_/\\&+()[\]【】（）《》]/g, '')
-);
-
 /** 认一首歌要看的那几样。 */
-type SongIdentity = Pick<SongResult, 'name' | 'artists' | 'durationMs'>;
+type SongIdentity = Pick<SongResult, 'name' | 'artists' | 'durationMs'> & { album?: { name?: string } };
 
-const artistNames = (song: SongIdentity): string[] => {
-    const names = song.artists.map(artist => artist.name);
-    // 有的来源把几位歌手写在一个名字里（「A / B」「A、B」）。
-    return names
-        .flatMap(name => name.split(/\s*(?:\/|、|,|，|;|；|&|\bfeat\.?\b|\bft\.?\b)\s*/i))
-        .map(normalizeForMatch)
-        .filter(Boolean);
-};
+/** 一首歌的比对键（规则见 sameSong.ts）。 */
+export const searchSongKeys = (song: SongIdentity): SongKeys => songKeysOf({
+    namings: [{
+        title: song.name,
+        artists: song.artists.map(artist => artist.name),
+        ...(song.album?.name ? { album: song.album.name } : {}),
+    }],
+    durationMs: song.durationMs || 0,
+});
 
-/** 是不是同一首：歌名写法一致、至少有一位歌手相同、时长（都知道时）相差不大。 */
-export const isSameSearchSong = (left: SongIdentity, right: SongIdentity): boolean => {
-    const title = normalizeForMatch(left.name);
-    if (!title || title !== normalizeForMatch(right.name)) return false;
-    const leftArtists = artistNames(left);
-    const rightArtists = new Set(artistNames(right));
-    if (!leftArtists.some(name => rightArtists.has(name))) return false;
-    const leftMs = left.durationMs || 0;
-    const rightMs = right.durationMs || 0;
-    return !leftMs || !rightMs || Math.abs(leftMs - rightMs) <= SAME_DURATION_MS;
-};
+/** 是不是同一首：歌名对得上、版本一样、至少有一位歌手相同、时长（都知道时）相差不大。 */
+export const isSameSearchSong = (left: SongIdentity, right: SongIdentity): boolean => (
+    isSameSong(searchSongKeys(left), searchSongKeys(right))
+);
 
 /**
  * 把各来源新到的一页并进已有的行：已有的行顺序不动（翻页时列表不跳），同一首记到它的 alternates，新的排在后面。
@@ -59,10 +43,12 @@ export const mergeAggregateSearch = (
     const next = groups.map(group => ({ song: group.song, alternates: [...group.alternates] }));
     const added: AggregateSearchGroup[] = [];
     const seen = new Set(next.flatMap(group => [group.song, ...group.alternates].map(keyOf)));
+    const keysOfGroup = new Map<AggregateSearchGroup, SongKeys>();
     const byTitle = new Map<string, AggregateSearchGroup[]>();
     const index = (group: AggregateSearchGroup) => {
-        const title = normalizeForMatch(group.song.name);
-        byTitle.set(title, [...(byTitle.get(title) ?? []), group]);
+        const keys = searchSongKeys(group.song);
+        keysOfGroup.set(group, keys);
+        keys.titles.forEach(title => byTitle.set(title, [...(byTitle.get(title) ?? []), group]));
     };
     next.forEach(index);
 
@@ -75,10 +61,13 @@ export const mergeAggregateSearch = (
             if (seen.has(key)) continue;
             seen.add(key);
             const source = sourceOf(song);
-            const same = byTitle.get(normalizeForMatch(song.name))?.find(group => (
-                [group.song, ...group.alternates].every(member => sourceOf(member) !== source)
-                && isSameSearchSong(group.song, song)
-            ));
+            const songKeys = searchSongKeys(song);
+            const same = [...songKeys.titles].flatMap(title => byTitle.get(title) ?? []).find(group => {
+                const groupKeys = keysOfGroup.get(group);
+                return groupKeys !== undefined
+                    && [group.song, ...group.alternates].every(member => sourceOf(member) !== source)
+                    && isSameSong(groupKeys, songKeys);
+            });
             if (same) {
                 same.alternates.push(song);
                 continue;

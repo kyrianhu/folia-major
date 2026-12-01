@@ -916,6 +916,15 @@ export interface OnlineLibraryProvider {
     getListeningRankCollections?(user: ProviderUser): Promise<ProviderCollection[]>;
 }
 
+/** How a song is written in one region. */
+export interface ProviderSongNaming {
+    title: string;
+    artists: string[];
+    album?: string;
+    /** In traditional characters where the region writes simplified ones. */
+    traditional?: boolean;
+}
+
 export interface OnlineCatalogProvider {
     canResolveSongCatalogRefs?(song: UnifiedSong): boolean;
     resolveSongCatalogRefs?(song: UnifiedSong): Promise<UnifiedSong>;
@@ -930,6 +939,10 @@ export interface OnlineCatalogProvider {
     getArtistAlbums?(id: MediaId, limit: number, offset: number): Promise<ProviderPage<ProviderCollection>>;
     getArtistDetail?(id: MediaId): Promise<ProviderCollection | null>;
     getSubscriptionStatus?(type: 'playlist' | 'album', id: MediaId, collection?: ProviderCollection): Promise<boolean>;
+    /** The region whose spelling the provider's titles already follow ('cn'); read when it is needed. */
+    readonly nameRegion?: string;
+    /** How each song is written in `region`, in their order; null where it is not known there. At most 100 songs a call. */
+    getNamesIn?(songs: UnifiedSong[], region: string): Promise<(ProviderSongNaming | null)[]>;
 }
 
 /**

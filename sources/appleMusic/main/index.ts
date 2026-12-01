@@ -1,5 +1,6 @@
 import type { FoliumSourceMainApi } from '@folia/folium';
 import { createCompanionClient } from './companionClient.cjs';
+import { createPublicNames } from './publicNames';
 
 // sources/appleMusic/main/index.ts
 // Apple Music 音源模组的 main 入口：迁之前 main.cjs 里的那一块（createCompanionClient、apple-music-request 通道、
@@ -50,6 +51,15 @@ export default function activate(api: FoliumSourceMainApi): void {
 
     api.rpc.handle('request', (operation: unknown, params: unknown) => (
         client.request(String(operation), params && typeof params === 'object' ? params as Record<string, unknown> : {})
+    ));
+    // Apple's public lookup, without the account: ids in, spellings out. It does not need the companion.
+    const readNames = createPublicNames({
+        fetch: url => api.net.fetch(url, { credentials: 'omit' }),
+        wait: ms => new Promise(resolve => { setTimeout(resolve, ms); }),
+        now: () => Date.now(),
+    });
+    api.rpc.handle('names', (ids: unknown) => readNames(
+        Array.isArray(ids) ? ids.slice(0, 200).map(id => (typeof id === 'string' ? id : '')) : [],
     ));
     // The window that followed the player went and no window took the playback over: nobody can stop it any more.
     api.onPlayersOrphaned(() => {

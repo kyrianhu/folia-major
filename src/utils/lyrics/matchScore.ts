@@ -3,11 +3,9 @@ import { normalizeLyricMatchDurationMs } from './duration';
 import { createProviderSongMetadata } from '../songMetadata';
 
 import * as wanakana from 'wanakana';
-import * as OpenCC from 'opencc-js/t2cn';
+import { toSimplifiedChinese } from '../chineseText';
 
 // src/utils/lyrics/matchScore.ts
-
-const t2sConverter = OpenCC.Converter({ from: 't', to: 'cn' });
 
 const SCORE_WEIGHTS = {
     title: 45,
@@ -37,7 +35,7 @@ export type MatchScoreDetails = {
  */
 export function normalizeLyricMatchText(value: string): string {
     const romajiValue = wanakana.toRomaji(value);
-    const simpValue = t2sConverter(romajiValue);
+    const simpValue = toSimplifiedChinese(romajiValue);
 
     return simpValue
         .toLowerCase()

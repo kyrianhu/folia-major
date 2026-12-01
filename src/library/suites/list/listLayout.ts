@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 // 搜索页、底部播放条等画在这套 suite 之外的东西按变量让位；没有这套 suite 时变量不在，它们用 0。
 
 export const LIST_RAIL_WIDTH = 236;
-export const LIST_RAIL_COMPACT_WIDTH = 64;
+export const LIST_RAIL_COMPACT_WIDTH = 76;
 /** 窗口窄于它时侧栏只留图标。 */
 const COMPACT_BELOW = 820;
 

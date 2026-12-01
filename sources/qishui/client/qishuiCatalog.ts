@@ -20,6 +20,7 @@ export function createQishuiCatalog(env: QishuiCatalogEnv): { catalog: FoliumSou
         coverUrl: await createQishuiSceneCover(RECENT_ID, ''),
     });
     const catalog: FoliumSourceCatalog = {
+        nameRegion: 'cn',
         async getPlaylistTracks(id, limit, offset, collection) {
             const page = id === RECENT_ID
                 ? await requestQishui<FoliumSourcePage<unknown>>('recent_played', { limit, offset })

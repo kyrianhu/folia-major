@@ -15,6 +15,9 @@ type ListShellState = {
     openCollection: LibraryCollectionDescriptor | null;
     /** 退回首页之后要打开的集合：弹栈走浏览器历史，是异步的，等首页重新可交互再打开。 */
     pendingCollection: LibraryCollectionDescriptor | null;
+    /** 首页这一层画什么：mine 是「我的音乐」总表，browse 是侧栏选中的那个来源。 */
+    view: 'mine' | 'browse';
+    setView: (view: 'mine' | 'browse') => void;
     /** 展开着歌单的平台。 */
     expandedProviders: Readonly<Record<string, boolean>>;
     setHome: (home: LibraryHomeSurfaceProps | null) => void;
@@ -30,6 +33,8 @@ export const useListShellStore = create<ListShellState>(set => ({
     openCollection: null,
     pendingCollection: null,
     expandedProviders: {},
+    view: 'mine',
+    setView: view => set({ view }),
     setHome: home => set({ home }),
     enterLayer: (collection, popToHome) => set({ openCollection: collection, popToHome }),
     // 嵌套的两层互相顶替时，旧的一层后卸载：只清自己放的。

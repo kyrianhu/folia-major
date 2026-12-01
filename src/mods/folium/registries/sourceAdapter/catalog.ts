@@ -1,5 +1,5 @@
 import type { UnifiedSong } from '@/types';
-import type { OnlineCatalogProvider, OnlineExploreProvider, ProviderCollection, ProviderExploreItem } from '@/types/onlineMusic';
+import type { OnlineCatalogProvider, OnlineExploreProvider, ProviderCollection, ProviderExploreItem, ProviderSongNaming } from '@/types/onlineMusic';
 import type { FoliumSourceCatalog, FoliumSourceExplore } from '../../sources/contract';
 import { toHostPage, toSourceCollection, toSourceSong } from '../sourceDtos';
 import { list, record, type SourceAdapterKit } from './kit';
@@ -7,6 +7,18 @@ import { list, record, type SourceAdapterKit } from './kit';
 // src/mods/folium/registries/sourceAdapter/catalog.ts
 // catalog@1 and explore@1 as the host's internal `catalog` and `explore`: albums, artists, playlists and their
 // songs, and the source's own recommendation page.
+
+const songNamingOf = (answer: unknown): ProviderSongNaming | null => {
+    const found = record(answer);
+    const title = typeof found?.title === 'string' ? found.title.trim() : '';
+    if (!found || !title) return null;
+    return {
+        title,
+        artists: list(found.artists).filter((name): name is string => typeof name === 'string' && name.trim() !== ''),
+        ...(typeof found.album === 'string' && found.album ? { album: found.album } : {}),
+        ...(found.traditional === true ? { traditional: true } : {}),
+    };
+};
 
 export const buildCatalog = (kit: SourceAdapterKit, catalog: FoliumSourceCatalog): OnlineCatalogProvider => {
     const of = (entry?: ProviderCollection) => (entry ? toSourceCollection(entry) : undefined);
@@ -23,7 +35,8 @@ export const buildCatalog = (kit: SourceAdapterKit, catalog: FoliumSourceCatalog
     const getArtistAlbums = catalog.getArtistAlbums?.bind(catalog);
     const getArtistDetail = catalog.getArtistDetail?.bind(catalog);
     const getSubscriptionStatus = catalog.getSubscriptionStatus?.bind(catalog);
-    return {
+    const getNamesIn = catalog.getNamesIn?.bind(catalog);
+    const built: OnlineCatalogProvider = {
         ...(canResolveSongCatalogRefs ? {
             canResolveSongCatalogRefs: kit.sync('canResolveSongCatalogRefs', (song: UnifiedSong) => canResolveSongCatalogRefs(toSourceSong(song)), () => false),
         } : {}),
@@ -64,7 +77,20 @@ export const buildCatalog = (kit: SourceAdapterKit, catalog: FoliumSourceCatalog
         ...(getSubscriptionStatus ? {
             getSubscriptionStatus: async (type, id, entry) => (await kit.run('getSubscriptionStatus', () => getSubscriptionStatus(type, String(id), of(entry)))) === true,
         } : {}),
+        ...(getNamesIn ? {
+            // Read as plain text: whatever is not a naming is no answer for that song.
+            getNamesIn: async (entries, region) => {
+                const answer = list(await kit.run('getNamesIn', () => getNamesIn(entries.map(entry => toSourceSong(entry)), region)));
+                return entries.map((_, index) => songNamingOf(answer[index]));
+            },
+        } : {}),
     };
+    // Read where the host reads it, so a getter of the source's answers for its account now.
+    Object.defineProperty(built, 'nameRegion', {
+        enumerable: true,
+        get: () => (typeof catalog.nameRegion === 'string' && /^[a-z]{2}$/.test(catalog.nameRegion) ? catalog.nameRegion : undefined),
+    });
+    return built;
 };
 
 const exploreItem = (kit: SourceAdapterKit, value: unknown): ProviderExploreItem | null => {

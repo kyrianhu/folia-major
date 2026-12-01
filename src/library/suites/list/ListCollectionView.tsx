@@ -32,6 +32,7 @@ import ListTrackTable from './ListTrackTable';
 import { LIST_TRACK_ROW_HEIGHT, type ListTrackRowProps } from './ListTrackRow';
 import { LIST_TITLEBAR_GUTTER, ListBackButton, ListButton } from './ListPageHeader';
 import { LIST_CONTENT_STYLE } from './listLayout';
+import { useDomesticTracks } from './useDomesticTracks';
 import { useListFocus } from './useListFocus';
 import { useListKeyboard } from './useListKeyboard';
 import { useListShellStore } from './listShellStore';
@@ -87,7 +88,7 @@ const ListCollectionView: React.FC<LibraryCollectionSurfaceProps> = ({
     }, [collection]);
 
     const { snapshot } = useCollectionResourceState(resource);
-    const tracks = useMemo(() => snapshot?.tracks ?? [], [snapshot?.tracks]);
+    const tracks = useDomesticTracks(snapshot?.tracks);
     const { query, setQuery } = useLibrarySessionQuery(sessionKey);
     const committedQuery = useCommittedQuery(query);
     const mutationSnapshot = useCollectionMutationSnapshot(mutations);

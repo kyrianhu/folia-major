@@ -1,5 +1,6 @@
 import type { FoliumClientApi } from '@folia/folium';
 import { connectAppleMusicTransport } from './appleMusicTransport';
+import { connectAppleMusicNames } from './appleMusicNames';
 import { connectAppleMusicLibraryName } from './appleMusicData';
 import { createAppleMusicSource } from './appleMusicProvider';
 
@@ -24,6 +25,7 @@ export default function activate(folium: FoliumClientApi): void {
         error: (code, message, details) => folium.sources.error(code, message, details),
     });
     connectAppleMusicLibraryName(() => folium.i18n.text('libraryPlaylistName'));
+    connectAppleMusicNames(ids => folium.rpc.call('names', ids));
     folium.sources.register(createAppleMusicSource({
         text: key => folium.i18n.key(key),
         platform: platformOf(),

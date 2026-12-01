@@ -1014,6 +1014,20 @@ export interface FoliumSourceLibrary {
     getListeningRankCollections?(user: FoliumSourceUser): Promise<FoliumSourceCollection[]>;
 }
 
+/**
+ * EXPERIMENTAL. Folium 2: how a song is written in one region (`catalog@1.getNamesIn`).
+ */
+export interface FoliumSourceSongNaming {
+    /** The title. */
+    title: string;
+    /** The artists' names. */
+    artists: string[];
+    /** The album's name. */
+    album?: string;
+    /** Written in traditional characters where the region writes simplified ones: the host converts it. */
+    traditional?: boolean;
+}
+
 /** Folium 2: `catalog@1`. `collection` is the entry as the host has it, where it has one. */
 export interface FoliumSourceCatalog {
     /** Whether `resolveSongCatalogRefs` can fill in where `song`'s album and artists open. Synchronous. */
@@ -1040,6 +1054,16 @@ export interface FoliumSourceCatalog {
     getArtistDetail?(id: string): Promise<FoliumSourceCollection | null>;
     /** Whether the account saved this playlist or album. */
     getSubscriptionStatus?(type: 'playlist' | 'album', id: string, collection?: FoliumSourceCollection): Promise<boolean>;
+    /**
+     * EXPERIMENTAL. The region whose spelling this source's titles and artists already follow, as an ISO 3166-1 code
+     * in lower case ('cn'). Left out: they follow the account's own region, or nothing in particular.
+     */
+    readonly nameRegion?: string;
+    /**
+     * EXPERIMENTAL. How each of `songs` is written in `region`, in their order; null where it is not known there. Asked
+     * for a whole list at once, at most 100 songs a call; it pages and paces its own requests.
+     */
+    getNamesIn?(songs: FoliumSourceSong[], region: string): Promise<(FoliumSourceSongNaming | null)[]>;
 }
 
 /** Folium 2: the modes and scenes a personal FM offers (`recommendations@1.getPersonalFmCatalog`). */

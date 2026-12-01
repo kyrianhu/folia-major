@@ -6,6 +6,7 @@ import {
     APPLE_MUSIC_LIBRARY_PLAYLIST_ID, getAppleMusicCatalogPage, getAppleMusicLibraryAlbums, getAppleMusicLibrarySongs, getAppleMusicLibraryAlbumTracks, getAppleMusicPersonalFm, canAddToAppleMusicPlaylist, updateAppleMusicPlaylistTracks, appleMusicSongLikeId, getAppleMusicLikedSongIds, setAppleMusicSongLiked, appleMusicCatalogSongId, appleMusicPlaybackSongId, isAppleMusicLibraryPlaybackId, isAppleMusicSongPlayable, getAppleMusicPlaylists, getAppleMusicPlaylistTracks, getAppleMusicTtml, searchAppleMusic,
 } from './appleMusicData';
 import { appleMusicLiveStationId, getAppleMusicLiveStations, getAppleMusicLiveStationTracks } from './appleMusicRadio';
+import { getAppleMusicNamesIn } from './appleMusicNames';
 import { getAppleMusicLyricSearchAlias } from './appleMusicOriginal';
 import { normalizeAppleMusicUser } from './appleMusicNormalize';
 import { appleMusicAvailability, appleMusicCauseOf, appleMusicCodeOf, appleMusicError, requestAppleMusic } from './appleMusicTransport';
@@ -462,6 +463,7 @@ export function createAppleMusicSource(env: AppleMusicSourceEnv): FoliumSourceDe
                 getUserPlaylists: (_userId: string, limit: number, offset: number) => getAppleMusicPlaylists(limit, offset),
             },
             'catalog@1': {
+                getNamesIn: getAppleMusicNamesIn,
                 canResolveSongCatalogRefs: (song: FoliumSourceSong) => { try { appleMusicCatalogSongId(song); return true; } catch { return false; } },
                 async resolveSongCatalogRefs(song: FoliumSourceSong) {
                     const page = await getAppleMusicCatalogPage('catalogSong', appleMusicCatalogSongId(song), 1, 0);
