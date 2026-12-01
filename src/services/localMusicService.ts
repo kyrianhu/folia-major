@@ -38,7 +38,7 @@ import { isLocalFolderIgnored, normalizeLocalFolderPath, runLocalFolderMutation,
 
 type EmbeddedMetadata = EmbeddedMetadataResult;
 
-export const EMBEDDED_METADATA_VERSION = 7;
+export const EMBEDDED_METADATA_VERSION = 8;
 
 interface ImportPreparationMetrics {
     getFileMs: number;
@@ -2023,6 +2023,19 @@ const announceUnavailableFolders = (errors: readonly LocalFolderUnavailableError
     const key = errors.some(error => error.reason === 'unreadable') ? 'localMusic.folderUnreadable' : 'localMusic.folderScanEmpty';
     setStatusMessage({ type: 'error', text: i18n.t(key, { folder }), note: i18n.t('localMusic.folderUnavailableNote') });
 };
+
+/**
+ * Roots holding songs whose tags were read by an older EMBEDDED_METADATA_VERSION. A song with no version
+ * yet is still being imported and is not counted.
+ */
+export async function getRootsWithOutdatedMetadata(): Promise<string[]> {
+    const roots = new Set<string>();
+    (await getLocalSongs()).forEach(song => {
+        const root = getRootFolderName(song);
+        if (root && song.embeddedMetadataVersion !== undefined && song.embeddedMetadataVersion < EMBEDDED_METADATA_VERSION) roots.add(root);
+    });
+    return Array.from(roots);
+}
 
 /** Whether an imported root can still be reached through its saved handle. */
 export type LocalRootAccess = 'ok' | 'dead' | 'missing';
