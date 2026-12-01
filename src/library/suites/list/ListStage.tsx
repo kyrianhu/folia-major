@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, HardDrive, ListMusic, Search, Server, Settings } from 'lucide-react';
+import { ChevronRight, HardDrive, Library, ListMusic, Search, Server, Settings } from 'lucide-react';
 import type { ProviderAccountSummary } from '../../../types/onlineMusic';
 import type { LibraryHomeSurfaceProps, LibrarySuiteStageProps } from '../../core/suite/suite.contract';
 import { buildOnlinePlaylistCards } from '../../core/home/homeCards';
@@ -118,6 +118,7 @@ const ProviderSection: React.FC<{
         const search = useSearchNavigationStore.getState();
         search.hideSearchOverlay();
         search.setHomeViewTab('playlist');
+        useListShellStore.getState().setView('browse');
         leaveToHome();
     };
 
@@ -170,19 +171,31 @@ const Sidebar: React.FC<{ home: LibraryHomeSurfaceProps; compact: boolean }> = (
     const folia = useLibraryHomeFolia({ playlists: home.localPlaylists, localSongs: home.localSongs });
     const group = homeGroupOfTab(tab);
     const openKey = openCollection ? collectionKey(openCollection) : '';
-    const isHome = !openKey && !isSearchOpen;
+    const view = useListShellStore(state => state.view);
+    const isHome = !openKey && !isSearchOpen && view === 'browse';
+    const isMine = !openKey && !isSearchOpen && view === 'mine';
+    const goMine = () => {
+        home.onNativeTabSelected?.();
+        useSearchNavigationStore.getState().hideSearchOverlay();
+        useListShellStore.getState().setView('mine');
+        leaveToHome();
+    };
 
     const go = (next: 'folia' | 'local' | 'navidrome') => {
         home.onNativeTabSelected?.();
         const search = useSearchNavigationStore.getState();
         search.hideSearchOverlay();
         search.setHomeViewTab(next);
+        useListShellStore.getState().setView('browse');
         leaveToHome();
     };
     const rows = orderRows(providers, null);
 
     return (
         <nav aria-label={t('libraryList.sidebar')} className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+            <div className="pt-2">
+                <Row compact={compact} active={isMine} name="mine" label={t('libraryList.myMusic')} icon={<Library size={18} />} onClick={goMine} />
+            </div>
             <Heading compact={compact}>{t('libraryList.mine')}</Heading>
             <Row
                 compact={compact}

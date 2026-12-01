@@ -29,6 +29,8 @@ Folia 内置的 Apple Music 音源模组（Folium 2.0，模组 id `apple-music`�
   （以前是 main.cjs `pauseExternalPlayersNobodyFollows` 里直接调）。
 - **Windows 隐藏宿主只在启播时保持可见**（PR #1080）和**大陆 storefront 在页面里改 `storefrontId` / `playbackMode`**
   （PR #1169）都在原样搬来的 `main/nativeSpawn.cjs`、`main/companionRequests.cjs`、`main/companionStorefront.cjs` 里，没有改。
+- **国区叫法**（`catalog@1.getNamesIn`）：不经伴侣程序、不带账号，main 入口（`main/publicNames.ts`）拿目录 id 问苹果公开的
+  `https://itunes.apple.com/lookup`（台区，再港区；每分钟约 20 次，一次 100 首）。国区商店不答歌曲，所以不问它。
 - **播放**：`playback.external@1`（伴侣程序播放，宿主驱动它并跟随它的时钟；主窗口重建后经 `adopt` 接手仍在响的
   播放器）。没有 `mount`、没有 `playback.surface@1`：伴侣程序的播放器不是应用里的画面，有 `mount` 的音源会被当成
   画面歌重新播放而不是接手。没有 `routeOf`（只走外部播放）。

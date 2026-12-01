@@ -34,6 +34,10 @@ export type ListTrackRowProps = {
     /** 整个专辑同一张封面时不必逐行重复。 */
     showCover: boolean;
     removeLabel: string;
+    /** 总表：一行不止一处，来源那一格由它画。 */
+    renderSource?: (displayIndex: number) => React.ReactNode;
+    /** 总表：这一行各处的身份，放的是哪一处都算在放这一行。 */
+    rowSongKeys?: (displayIndex: number) => readonly string[];
     onFocusRow: (row: number) => void;
     onPlayRow: (row: number) => void;
     onTogglePlayback?: () => void;
@@ -81,6 +85,8 @@ const ListTrackRow = ({
     showSource,
     showCover,
     removeLabel,
+    renderSource,
+    rowSongKeys,
     onFocusRow,
     onPlayRow,
     onTogglePlayback,
@@ -99,7 +105,9 @@ const ListTrackRow = ({
     // 只有「是不是正在放的这首」变了的两行重渲染，不是整张表。
     const isCurrent = usePlaybackStore(state => {
         const playing = selectDisplaySong(state);
-        return Boolean(playing && trackKey && getPlaybackSongKey(playing) === trackKey);
+        if (!playing || !trackKey) return false;
+        const playingKey = getPlaybackSongKey(playing);
+        return rowSongKeys ? rowSongKeys(displayIndex).includes(playingKey) : playingKey === trackKey;
     });
     const isPaused = usePlaybackStore(state => isCurrent && selectDisplayPlayerState(state) !== PlayerState.PLAYING);
     if (!track) return null;
@@ -198,7 +206,7 @@ const ListTrackRow = ({
                         </button>
                     ) : albumName}
                 </span>
-                <span className="truncate">{showSource ? <ListSourceMark track={track} /> : null}</span>
+                <span className="truncate">{renderSource ? renderSource(displayIndex) : showSource ? <ListSourceMark track={track} /> : null}</span>
                 <span className="text-right tabular-nums opacity-50">{track.durationMs ? formatTime(track.durationMs / 1000) : ''}</span>
                 <span className="invisible flex justify-end group-focus-within:visible group-hover:visible">
                     {canMatch && (

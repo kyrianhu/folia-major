@@ -763,6 +763,7 @@ export const createNeteaseSource = (): FoliumSourceDef => {
                 },
             },
             'catalog@1': {
+                nameRegion: 'cn',
                 async getPlaylistTracks(id, limit, offset) {
                     const response = await neteaseApi.getPlaylistTracks(toNeteaseId(id), limit, offset);
                     if (isRefusedNeteaseAnswer(response)) throw neteaseAnswerError(response, 'the playlist tracks');

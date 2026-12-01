@@ -47,6 +47,7 @@ const VALUES: Record<string, unknown> = {
     metadataMatch: true,
     songsPerRequest: 10,
     counterpartSources: ['other'],
+    nameRegion: 'cn',
     audioQualityLevels: ['standard', 'high'],
     audioQualityNotice: 'set elsewhere',
     previewNotice: 'a clip',
@@ -148,7 +149,8 @@ describe('every member of the internal contract has a place for a Folium 2.0 sou
         // And the two of songs@1 that name a counterpart of another source's song (counterpartSources, getCounterparts),
         // and the words in place of the quality pick list (audioQualityNoticeKey, playback.audio@1.audioQualityNotice).
         // 外加安卓移植加进内部契约的两个成员（requiresSameOriginAudio、confirmSessionLoss），两者都不由音源提供。
-        expect(count).toBe(165 + 3 + 2 + 1 + 2);
+        // And the two of catalog@1 on a region's spelling of songs (nameRegion, getNamesIn).
+        expect(count).toBe(165 + 3 + 2 + 1 + 2 + 2);
         // No sub-interface of the provider is left out of the table.
         const slots = Object.entries(FOLIUM_SOURCE_MEMBER_DESTINATIONS.OnlineMusicProvider)
             .filter(([slot, destination]) => slot !== 'capabilities' && (destination.startsWith('derived from') || destination === 'dto'))

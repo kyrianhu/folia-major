@@ -58,7 +58,7 @@ export const FOLIUM_SOURCE_CAPABILITY_MEMBERS: Readonly<Record<FoliumStandardCap
     catalog: [
         'canResolveSongCatalogRefs', 'resolveSongCatalogRefs', 'getPlaylistTracks', 'getPlaylistDetail', 'getCloudTracks',
         'getListeningRankTracks', 'getAlbumTracks', 'getAlbumDetail', 'getArtistSongs', 'getArtistAlbums',
-        'getArtistDetail', 'getSubscriptionStatus',
+        'getArtistDetail', 'getSubscriptionStatus', 'nameRegion', 'getNamesIn',
     ],
     recommendations: [
         'personalFmModes', 'getPersonalFmCatalog', 'getDailySongs', 'getPersonalFm', 'getRecommendedCollections',

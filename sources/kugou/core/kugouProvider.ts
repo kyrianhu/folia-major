@@ -1776,6 +1776,7 @@ export const createKugouSource = (env: KugouSourceTexts, transport: KugouTranspo
                 },
             },
             'catalog@1': {
+                nameRegion: 'cn',
                 canResolveSongCatalogRefs: song => Boolean(getKugouCatalogLookupId(song)),
                 resolveSongCatalogRefs: resolveKugouSongCatalogRefs,
                 async getPlaylistTracks(id, limit, offset, collection) {

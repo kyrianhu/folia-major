@@ -39,3 +39,17 @@
 .list-scroll {
     scrollbar-gutter: stable;
 }
+
+/* 「我的喜欢」：横着滚，不画滚动条（有箭头和滚轮）；封面没有图时底色在彩色面板上要看得见。 */
+.list-shelf-scroll {
+    scrollbar-width: none;
+}
+
+.list-shelf-scroll::-webkit-scrollbar {
+    display: none;
+}
+
+.list-shelf-cover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+}

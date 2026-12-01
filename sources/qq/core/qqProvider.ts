@@ -1240,6 +1240,7 @@ export const createQqSource = (): FoliumSourceDef => ({
             getListeningRankCollections: user => getQqListeningRankCollections(user),
         },
         'catalog@1': {
+            nameRegion: 'cn',
             // 只要拿得到 songmid 就补得回 mid，所以能否导航等同于这首歌是不是 QQ 的歌。
             canResolveSongCatalogRefs: song => Boolean(qqSongMidOf(song)),
             resolveSongCatalogRefs: resolveQqSongCatalogRefs,

@@ -176,6 +176,8 @@ export const FOLIUM_SOURCE_MEMBER_DESTINATIONS = Object.freeze({
         getArtistAlbums: 'catalog@1.getArtistAlbums',
         getArtistDetail: 'catalog@1.getArtistDetail',
         getSubscriptionStatus: 'catalog@1.getSubscriptionStatus',
+        nameRegion: 'catalog@1.nameRegion',
+        getNamesIn: 'catalog@1.getNamesIn',
     } satisfies Destinations<OnlineCatalogProvider>,
     OnlineRecommendationProvider: {
         getPersonalFmCatalog: 'recommendations@1.getPersonalFmCatalog',

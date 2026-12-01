@@ -132,6 +132,12 @@ export function activate(folium) {
 - 歌以外的条目（视频之类）在 `itemKinds` 里声明种类和特性（有没有歌词、能不能红心、上不上报），歌用 `kind` 指明。没声明的种类按歌对待：
   会去取歌词、跨源匹配、上报、红心可点。
 
+### 国区叫法（`catalog@1.nameRegion` / `getNamesIn`，实验）
+
+同一首歌在不同地区的目录里写法不一样。`nameRegion` 说这个音源的歌名、歌手本来就是哪个地区的写法（小写的两位地区码，如 `cn`）；
+`getNamesIn(songs, region)` 按顺序答每首歌在那个地区怎么写，答不出的是 `null`，一次最多 100 首，自己分页、自己守住频率。写的是繁体、
+而那个地区用简体的，标 `traditional: true`，由宿主转。宿主用它认跨平台的同一首歌、按国区叫法显示；只改显示，不写回平台。
+
 ### 对应歌曲（`songs@1.counterpartSources` / `getCounterparts`）
 
 有的音源能只凭 id 说出「别家的这首歌，在我这里是哪一首」（同一个平台上的同一条录音，只是经不同的音源去播）。用户把一张平台歌单

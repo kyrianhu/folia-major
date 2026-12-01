@@ -13,6 +13,7 @@ export async function bodianSongPage(operation: BodianOperation, id: string, lim
 }
 
 export const bodianCatalog: FoliumSourceCatalog = {
+    nameRegion: 'cn',
     // The host asks only of Bodian's own songs, which carry their album's and artists' ids already.
     canResolveSongCatalogRefs: () => true,
     resolveSongCatalogRefs: async song => song,

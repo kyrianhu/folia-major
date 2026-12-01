@@ -56,6 +56,7 @@ import type {
     RecommendationPreferenceEntry,
     RecommendationPreferences,
     RecommendationPreferencesSaveResult,
+    ProviderSongNaming,
 } from '../../types/onlineMusic';
 import { resolveProviderLyricsChorus } from '../../utils/lyrics/chorusResolver';
 import { OnlineProviderError } from '../../types/onlineMusic';
@@ -1615,6 +1616,21 @@ export const omni = {
     async getSongReplacement(song: SongResult): Promise<OmniSongReplacement | null> {
         const provider = providerForSong(song);
         return runRequest(provider, 'audio', async () => await (provider.playback?.getReplacement?.(song) ?? null));
+    },
+
+    // The region whose spelling a provider's titles already follow; undefined for one that says none.
+    getNameRegion(providerId: OmniProviderId): string | undefined {
+        return getOnlineMusicProvider(providerId)?.catalog?.nameRegion;
+    },
+
+    // How a provider's own songs are written in `region`; null for all where it cannot say.
+    async getSongNamesIn(providerId: OmniProviderId, songs: UnifiedSong[], region: string): Promise<(ProviderSongNaming | null)[]> {
+        const provider = requireOnlineMusicProvider(providerId);
+        return await provider.catalog?.getNamesIn?.(songs, region) ?? songs.map(() => null);
+    },
+
+    canNameSongsIn(providerId: OmniProviderId): boolean {
+        return typeof getOnlineMusicProvider(providerId)?.catalog?.getNamesIn === 'function';
     },
 
     async getCollectionTracks(collection: OmniCollection, page: PageInput): Promise<OmniPage<UnifiedSong>> {

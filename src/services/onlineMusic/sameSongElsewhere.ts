@@ -4,6 +4,7 @@ import { useAudioSettingsStore } from '../../stores/useAudioSettingsStore';
 import { useOnlineProviderAccountStore } from '../../stores/useOnlineProviderAccountStore';
 import { getOnlineProviderIdForSong, getPlaybackSourceRef } from '../../utils/appPlaybackGuards';
 import { participants } from './crossSource';
+import { knownVersionsOf } from './knownVersions';
 import { omni } from './omni';
 import { isSongUnavailable } from './songAvailability';
 
@@ -20,6 +21,8 @@ type ElsewhereDeps = {
     search: (sourceId: string, query: string) => Promise<readonly UnifiedSong[]>;
     /** 现在真能整首放出来：有地址且不是试听；由平台自己的播放器放的，看那边登没登录。 */
     canPlay: (song: UnifiedSong) => Promise<boolean>;
+    /** 已经认定的同一首（总表里的），按该先放哪一处排好。 */
+    known: (song: SongResult) => readonly UnifiedSong[];
     timeoutMs: number;
 };
 
@@ -38,6 +41,7 @@ const defaultDeps: ElsewhereDeps = {
         const audio = await omni.getAudioSource(song, useAudioSettingsStore.getState().audioQuality);
         return Boolean(audio?.url) && !audio?.preview;
     },
+    known: knownVersionsOf,
     timeoutMs: ELSEWHERE_TIMEOUT_MS,
 };
 
@@ -58,7 +62,14 @@ const canBeElsewhere = (song: SongResult): boolean => {
 export const findSameSongElsewhere = async (song: SongResult, overrides: Partial<ElsewhereDeps> = {}): Promise<UnifiedSong | null> => {
     const deps = { ...defaultDeps, ...overrides };
     const ref = getPlaybackSourceRef(song);
-    if (ref.kind !== 'online' || !canBeElsewhere(song)) return null;
+    if (ref.kind !== 'online') return null;
+    for (const version of deps.known(song)) {
+        // 本地和自己服务器上的不必问谁。
+        if (getPlaybackSourceRef(version).kind !== 'online') return version;
+        const playable = await within(deps.canPlay(version), deps.timeoutMs).catch(() => false);
+        if (playable) return version;
+    }
+    if (!canBeElsewhere(song)) return null;
     const query = `${song.name} ${song.artists[0].name}`.trim();
     const asked = deps.sources().filter(sourceId => sourceId !== ref.providerId);
     const answers = await Promise.all(asked.map(async (sourceId) => {

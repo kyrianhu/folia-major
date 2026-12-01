@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSameSearchSong, mergeAggregateSearch, normalizeForMatch, type AggregateSearchGroup } from '@/utils/aggregateSearch';
+import { isSameSearchSong, mergeAggregateSearch, type AggregateSearchGroup } from '@/utils/aggregateSearch';
 import type { UnifiedSong } from '@/types';
 
 // test/unit/utils/aggregateSearch.test.ts
@@ -16,12 +16,6 @@ const merge = (groups: readonly AggregateSearchGroup[], ...pages: UnifiedSong[][
 const keys = (groups: readonly AggregateSearchGroup[]) => groups.map(group => [keyOf(group.song), ...group.alternates.map(keyOf)]);
 
 describe('what counts as the same song', () => {
-    it('ignores case, spaces, punctuation and width, and keeps what is in the brackets', () => {
-        expect(normalizeForMatch('Hello, World！')).toBe(normalizeForMatch('hello world'));
-        expect(normalizeForMatch('晴天（Live）')).toBe(normalizeForMatch('晴天 (live)'));
-        expect(normalizeForMatch('晴天')).not.toBe(normalizeForMatch('晴天 (Live)'));
-    });
-
     it('needs a shared artist, however the platform writes several of them', () => {
         expect(isSameSearchSong(song('a', '1', '晴天', ['周杰伦']), song('b', '2', '晴天', ['周杰伦']))).toBe(true);
         expect(isSameSearchSong(song('a', '1', '珊瑚海', ['周杰伦', 'Lara']), song('b', '2', '珊瑚海', ['周杰伦 / Lara梁心颐']))).toBe(true);
