@@ -60,7 +60,7 @@ const SMAA_SAMPLES = 4;
 const LEVEL_DOWN: Record<MachiDetailLevel, MachiDetailLevel> = { high: 'low', low: 'off', off: 'off' };
 const POST_AA_DOWN: Partial<Record<MachiAntialias, MachiAntialias>> = { smaa: 'fxaa', fxaa: 'off' };
 /** 不超采样的分辨率往下退一格（到 0.5 为止）；超采样的倍数（大于 1）一格就退回 1，和「超采样」抗锯齿一样。 */
-const SCALE_DOWN: Partial<Record<LyricRenderScale, LyricRenderScale>> = { 1: 0.75, 0.75: 0.5 };
+const SCALE_DOWN: Partial<Record<LyricRenderScale, LyricRenderScale>> = { 1: 0.75, 0.85: 0.67, 0.75: 0.5, 0.67: 0.5 };
 
 /** 跟随全局展开以后的一套具体设置。 */
 interface Settled {

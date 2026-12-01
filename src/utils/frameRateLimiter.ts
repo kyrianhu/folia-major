@@ -19,15 +19,12 @@ type WindowWithVisualizerFrameRateLimiter = Window & {
     __foliaNativeCancelAnimationFrame?: CancelAnimationFrameFn;
 };
 
-export const VISUALIZER_FRAME_RATE_OPTIONS = [60, 90, 120] as const satisfies VisualizerFrameRate[];
+export const VISUALIZER_FRAME_RATE_OPTIONS = [30, 40, 48, 60, 75, 90, 100, 120, 144, 165, 240] as const satisfies VisualizerFrameRate[];
 export const VISUALIZER_FRAME_RATE_STORAGE_KEY = 'visualizer_frame_rate';
 const FRAME_INTERVAL_TOLERANCE_MS = 1;
 
 export const isVisualizerFrameRate = (value: unknown): value is VisualizerFrameRate => (
-    value === 'off'
-    || value === 120
-    || value === 90
-    || value === 60
+    value === 'off' || (VISUALIZER_FRAME_RATE_OPTIONS as readonly unknown[]).includes(value)
 );
 
 export const parseVisualizerFrameRate = (value: string | null): VisualizerFrameRate => {
@@ -37,6 +34,17 @@ export const parseVisualizerFrameRate = (value: string | null): VisualizerFrameR
 
     const parsed = Number(value);
     return isVisualizerFrameRate(parsed) ? parsed : 'off';
+};
+
+/**
+ * The frame interval a cap really draws at on a display of `refreshMs`, ms: a frame goes once at least
+ * 1000/cap - 1 ms have passed, so where the refresh does not divide the cap the cadence is a whole number of
+ * refreshes - 60 on 144 Hz draws every third one, 48 fps. Uncapped it is the refresh itself.
+ */
+export const effectiveFrameIntervalMs = (frameRate: VisualizerFrameRate, refreshMs: number): number => {
+    if (frameRate === 'off') return refreshMs;
+    const refreshes = Math.max(1, Math.ceil((1000 / frameRate - FRAME_INTERVAL_TOLERANCE_MS) / refreshMs - 1e-6));
+    return refreshes * refreshMs;
 };
 
 // Decides whether a RAF tick should run under the configured FPS cap.

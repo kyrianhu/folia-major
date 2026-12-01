@@ -5,6 +5,7 @@ import { buildLineGraphemeTimeline, splitLyricGraphemes } from '../../../utils/l
 import { resolveThemeFontStack, resolveThemeFontWeight } from '../../../utils/fontStacks';
 import { colorWithAlpha, mixColors } from '../../../utils/colorMix';
 import { isGlowBlurQuantized, quantizeShadowBlur } from '../../../utils/glowBlurQuantize';
+import { glowFactor } from '../../../utils/glowLevel';
 import { cancelUncappedAnimationFrame, requestUncappedAnimationFrame } from '../../../utils/frameRateLimiter';
 import { buildWordColorRanges } from '../wordColoring';
 import {
@@ -475,7 +476,7 @@ export const RingLine: React.FC<RingLineProps> = ({
                 // the glyph cache. Off, the text-shadow radius is still rounded to whole pixels.
                 // See utils/glowBlurQuantize.ts and docs/linux-glyph-cache-fd-leak.md.
                 const glowAsFilter = isGlowBlurQuantized();
-                const currentGlowRadius = baseGlow * (1.0 + flashPop);
+                const currentGlowRadius = baseGlow * (1.0 + flashPop) * glowFactor();
 
                 let textShadow = 'none';
 

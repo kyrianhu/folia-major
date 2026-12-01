@@ -152,13 +152,13 @@ export type ThemeMode = 'default' | 'ai' | 'custom';
 
 export type BuiltinVisualizerMode = 'classic' | 'cadenza' | 'partita' | 'fume' | 'monet';
 export type VisualizerMode = BuiltinVisualizerMode | (string & {});
-export type VisualizerFrameRate = 'off' | 120 | 90 | 60;
+export type VisualizerFrameRate = 'off' | 240 | 165 | 144 | 120 | 100 | 90 | 75 | 60 | 48 | 40 | 30;
 
 /**
  * 用 canvas / WebGL 画的歌词样式的渲染分辨率：相对样式自己默认像素密度（大多是屏幕的 devicePixelRatio，钳到 2）的倍数，
  * 大于 1 是超采样（utils/lyricRenderQuality.ts）。
  */
-export type LyricRenderScale = 0.5 | 0.75 | 1 | 1.5 | 2;
+export type LyricRenderScale = 0.35 | 0.5 | 0.67 | 0.75 | 0.85 | 1 | 1.25 | 1.5 | 1.75 | 2;
 /** 歌词画布的抗锯齿：auto 是各样式自己的默认（有的开 MSAA，有的靠后处理）。 */
 export type LyricAntialias = 'auto' | 'on' | 'off';
 /** 「动画与性能」里的全局挡位：各样式默认跟随它。 */

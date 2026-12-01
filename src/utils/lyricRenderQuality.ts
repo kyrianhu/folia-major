@@ -7,7 +7,7 @@ import type { LyricAntialias, LyricRenderOverride, LyricRenderQuality, LyricRend
 
 export const LYRIC_RENDER_QUALITY_STORAGE_KEY = 'lyric_render_quality';
 
-export const LYRIC_RENDER_SCALES = [0.5, 0.75, 1, 1.5, 2] as const satisfies readonly LyricRenderScale[];
+export const LYRIC_RENDER_SCALES = [0.35, 0.5, 0.67, 0.75, 0.85, 1, 1.25, 1.5, 1.75, 2] as const satisfies readonly LyricRenderScale[];
 export const LYRIC_ANTIALIAS_MODES = ['auto', 'on', 'off'] as const satisfies readonly LyricAntialias[];
 /** 样式覆盖里抗锯齿的取值（「自动」只在全局挡位里有：就是跟着样式自己的默认）。 */
 export const LYRIC_ANTIALIAS_OVERRIDES = ['global', 'on', 'off'] as const satisfies readonly LyricRenderOverride['antialias'][];
@@ -62,3 +62,8 @@ export const resolveLyricAntialias = (antialias: LyricAntialias, styleDefault: b
 
 /** 面板和命令面板里显示的分辨率倍数（“1.5×”）。 */
 export const formatLyricRenderScale = (scale: LyricRenderScale) => `${scale}×`;
+
+/** 模组接口（folium.visualizer）承诺的几档比应用里的少：读的时候给最近的那一档。 */
+export const nearestLyricRenderScale = <T extends LyricRenderScale>(scale: LyricRenderScale, offered: readonly T[]): T => (
+    offered.reduce((best, candidate) => (Math.abs(candidate - scale) < Math.abs(best - scale) ? candidate : best))
+);
