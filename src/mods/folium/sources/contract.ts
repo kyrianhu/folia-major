@@ -436,6 +436,8 @@ export interface FoliumSourceCollection {
     tracksUpdatedAt?: number;
     /** The account saved or liked it. */
     isLiked?: boolean;
+    /** EXPERIMENTAL. Every song of the account's library as one list, for a source whose library is more than its liked songs. */
+    isWholeLibrary?: boolean;
     /** For `listening_rank`: the span it counts. */
     listeningRank?: 'week' | 'all';
     /** For `radio`: what selecting it starts. */

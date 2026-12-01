@@ -38,6 +38,9 @@ import UnifiedOptionsDialog from './UnifiedOptionsDialog';
 // 怎么合、放哪一处、歌名怎么写都在 services/unifiedLibrary，这里只画和接键。
 
 const SESSION_KEY = 'list:mine';
+/** 没读到的过这么久再读，最多这么多次；之后等手动刷新。 */
+const READ_RETRY_MS = 15_000;
+const READ_RETRIES = 3;
 const SORTS = ['recent', 'title', 'artist'] as const;
 type Sort = typeof SORTS[number];
 
@@ -68,7 +71,7 @@ const useMineEntries = (): MineEntry[] => {
 const useSignedInKey = (): string => useOnlineProviderAccountStore(state => (
     Object.entries(state.accounts)
         .filter(([, account]) => account.status === 'authenticated')
-        .map(([id, account]) => `${id}:${String(account.user?.id ?? '')}:${account.collections.length}`)
+        .map(([id, account]) => `${id}:${String(account.user?.id ?? '')}:${account.collections.filter(list => list.isLiked || list.isWholeLibrary).map(list => String(list.id)).join(',')}:${account.collections.length}`)
         .sort()
         .join('|')
 ));
@@ -96,7 +99,21 @@ const ListMine: React.FC<LibraryHomeSurfaceProps> = ({ account, localSongs, loca
     const naming = useUnifiedLibraryStore(state => state.naming);
     const matching = useUnifiedLibraryStore(state => state.matching);
     const isReading = Object.values(sourceStates).some(source => source.status === 'loading');
-    const failed = Object.entries(sourceStates).filter(([, source]) => source.status === 'error').map(([id]) => labelOf(id));
+    const failedStates = Object.entries(sourceStates).filter(([, source]) => source.status === 'error');
+    const failed = failedStates.filter(([, source]) => source.versions.length === 0).map(([id]) => labelOf(id));
+    const partial = failedStates.filter(([, source]) => source.versions.length > 0).map(([id]) => labelOf(id));
+    // 平台一时不通（刚启动、刚连上网）：过一会自己再读，读成了就停。
+    const retries = useRef({ signedIn, left: READ_RETRIES });
+    if (failedStates.length === 0 || retries.current.signedIn !== signedIn) retries.current = { signedIn, left: READ_RETRIES };
+    const failedKey = isReading ? '' : failedStates.map(([id]) => id).join(' ');
+    useEffect(() => {
+        if (!failedKey || retries.current.left <= 0) return undefined;
+        const timer = window.setTimeout(() => {
+            retries.current.left -= 1;
+            void refreshUnifiedLibrary();
+        }, READ_RETRY_MS);
+        return () => window.clearTimeout(timer);
+    }, [failedKey]);
 
     const entries = useMineEntries();
     const { query, setQuery } = useLibrarySessionQuery(SESSION_KEY);
@@ -130,7 +147,9 @@ const ListMine: React.FC<LibraryHomeSurfaceProps> = ({ account, localSongs, loca
             id: entry.row.id, song, keys: entry.keys, matches: wanted => rowMatches(entry.row, wanted, song.name),
         });
         if (shownShelf === ALL_LIKED) {
-            return entries.filter(entry => entry.row.liked.size > 0).map(entry => item(entry, entry.song));
+            // 哪个平台都没有点过喜欢的：整张总表就是。
+            const liked = entries.filter(entry => entry.row.liked.size > 0);
+            return (liked.length > 0 ? liked : entries).map(entry => item(entry, entry.song));
         }
         // 一个平台：照它自己的先后，没有「喜欢」的（本地、没有这张歌单的平台）就是它的全部。
         const state = sourceStates[shownShelf];
@@ -240,10 +259,13 @@ const ListMine: React.FC<LibraryHomeSurfaceProps> = ({ account, localSongs, loca
         naming ? t('libraryList.namingProgress', { done: naming.done, total: naming.total }) : '',
         matching ? t('libraryList.matchingProgress', { done: matching.done, total: matching.total }) : '',
         failed.length > 0 ? t('libraryList.readFailed', { names: failed.join('、') }) : '',
+        partial.length > 0 ? t('libraryList.readPartly', { names: partial.join('、') }) : '',
     ].filter(Boolean).join(' · ');
     const emptyText = committedQuery.trim()
         ? t('home.gridSearchNoResults')
-        : isReading ? t('playlist.loading') : t('libraryList.mineEmpty');
+        : isReading ? t('playlist.loading')
+            : failed.length > 0 ? t('libraryList.mineFailed', { names: failed.join('、') })
+                : t(signedIn ? 'libraryList.mineNoSongs' : 'libraryList.mineEmpty');
     const canPlay = songs.length > 0;
 
     return (

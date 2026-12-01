@@ -2708,6 +2708,7 @@ Folium 2: a playlist, an album, an artist, or a list the source makes (`radio`, 
 | `updatedAt?` | `number` | Last change, milliseconds since the epoch. |
 | `tracksUpdatedAt?` | `number` | Last change of its songs, milliseconds since the epoch. |
 | `isLiked?` | `boolean` | The account saved or liked it. |
+| `isWholeLibrary?` | `boolean` | EXPERIMENTAL. Every song of the account's library as one list, for a source whose library is more than its liked songs. |
 | `listeningRank?` | `'week' \| 'all'` | For `listening_rank`: the span it counts. |
 | `personalFm?` | `FoliumSourceFmLaunch` | For `radio`: what selecting it starts. |
 | `data?` | `Record<string, FoliumJsonValue>` | The source's own data, handed back with it: plain JSON of at most 16 KB, as a song's `data` (not kept otherwise). |

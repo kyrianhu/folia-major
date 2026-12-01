@@ -180,7 +180,7 @@ export async function getAppleMusicPlaylists(limit: number, offset: number, incl
         // This read-only virtual playlist opens all library songs, not the favorites list.
         result.items.unshift({
             id: APPLE_MUSIC_LIBRARY_PLAYLIST_ID, type: 'playlist',
-            name: libraryPlaylistName(), isOwned: true,
+            name: libraryPlaylistName(), isOwned: true, isWholeLibrary: true,
         });
     }
     if (!includeCounts) return result;

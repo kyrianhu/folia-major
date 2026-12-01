@@ -138,6 +138,11 @@ export function activate(folium) {
 `getNamesIn(songs, region)` 按顺序答每首歌在那个地区怎么写，答不出的是 `null`，一次最多 100 首，自己分页、自己守住频率。写的是繁体、
 而那个地区用简体的，标 `traditional: true`，由宿主转。宿主用它认跨平台的同一首歌、按国区叫法显示；只改显示，不写回平台。
 
+### 整个资料库（`FoliumSourceCollection.isWholeLibrary`，实验）
+
+有的平台收歌不靠点喜欢，账号另有一份资料库。这样的音源在 `library@1.getUserPlaylists` 里给一张装着全部歌曲的歌单，标 `isWholeLibrary: true`
+（`isLiked` 仍只给「喜欢」那张）。宿主的「我的音乐」把它和「喜欢」一起读进去。
+
 ### 对应歌曲（`songs@1.counterpartSources` / `getCounterparts`）
 
 有的音源能只凭 id 说出「别家的这首歌，在我这里是哪一首」（同一个平台上的同一条录音，只是经不同的音源去播）。用户把一张平台歌单

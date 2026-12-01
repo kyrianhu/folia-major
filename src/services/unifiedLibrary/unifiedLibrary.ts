@@ -220,7 +220,18 @@ const readSource = ({ source, accountId, stamp, read }: SourceTask): Promise<voi
         try {
             const result = await read(stillWanted);
             if (!stillWanted()) return;
-            store().setSource(source, { ...result, status: 'ready', readAt: Date.now(), stamp: startedFor });
+            if (result.incomplete) {
+                // 没读全：读到的换上，没读到的先留着上一次的；不存，下次进来再读。
+                const before = mine();
+                const read = new Set(result.versions.map(version => version.key));
+                store().setSource(source, {
+                    versions: [...result.versions, ...(before?.versions ?? []).filter(version => !read.has(version.key))],
+                    liked: new Set([...result.liked, ...(before?.liked ?? [])]),
+                    status: 'error', readAt: before?.readAt ?? 0, stamp: startedFor,
+                });
+                return;
+            }
+            store().setSource(source, { versions: result.versions, liked: result.liked, status: 'ready', readAt: Date.now(), stamp: startedFor });
             if (key) void saveToCache(key, { songs: result.versions.map(version => version.song), liked: [...result.liked] });
         } catch (error) {
             console.warn('[UnifiedLibrary] a source could not be read', source, error);

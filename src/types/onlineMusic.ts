@@ -250,6 +250,8 @@ export interface ProviderCollection {
     updatedAt?: number;
     tracksUpdatedAt?: number;
     isLiked?: boolean;
+    /** Every song of the account's library, as one list (the account has it besides its liked songs). */
+    isWholeLibrary?: boolean;
     providerData?: Record<string, JsonValue>;
 }
 

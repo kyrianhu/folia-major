@@ -447,7 +447,29 @@ async function readFromPage(request, controlQueue, updateFavorite, addPlaylistTr
         } else {
             path = base + '/songs/' + encodeURIComponent(p.songId) + '/syllable-lyrics';
         }
-        const result = request.operation === 'personalFm' ? await readPersonalStation(call, store) : await call(path, options);
+        const ofPlaylist = request.operation === 'playlistTracks' || request.operation === 'playlistTrackCount';
+        let result;
+        try {
+            result = request.operation === 'personalFm' ? await readPersonalStation(call, store) : await call(path, options);
+        } catch (error) {
+            // MusicKit's own API throws what the webpage's wrapper answers with a status.
+            if (!ofPlaylist || p.offset !== 0) throw error;
+            const thrown = Number(error?.status ?? error?.data?.status ?? error?.response?.status);
+            result = { status: thrown || (error?.errorCode === 'NOT_FOUND' ? 404 : 0), thrown: error };
+        }
+        if (ofPlaylist && p.offset === 0 && (result?.thrown || Number(result?.status) >= 400 || result?.data?.errors?.length)) {
+            // Apple answers 404 for the tracks of a playlist with none in it (an untouched favorites list). Only the
+            // playlist itself tells that from one that is gone: it must answer, and show no track.
+            let empty = false;
+            try {
+                const own = await call('v1/me/library/playlists/' + encodeURIComponent(p.playlistId), { include: 'tracks' });
+                const item = own?.data?.data?.[0];
+                const rows = item?.relationships?.tracks?.data;
+                empty = item?.id === p.playlistId && (Array.isArray(rows) ? rows.length === 0 : Number(result?.status) === 404);
+            } catch { /* The first answer stands. */ }
+            if (empty) result = { status: 200, data: { data: [], meta: { total: 0 } } };
+            else if (result?.thrown && Number(result.status) < 400) throw result.thrown;
+        }
         const status = Number(result?.status) || 0;
         if (status >= 400 || result?.data?.errors?.length) {
             if (request.operation === 'lyrics' && status === 404) return { ok: false, error: 'lyrics-unavailable', httpStatus: 404 };
