@@ -197,6 +197,38 @@ describe('Apple Music companion requests', () => {
         expect(result).toMatchObject({ ok: false, error: 'invalid-response' });
     });
 
+    // Apple answers 404 for the tracks of a playlist that has none (an untouched favorites list).
+    const readEmpty = async (operation: string, tracks: () => unknown, playlist: () => unknown, offset = 0) => {
+        const request = validateRequest({ id: '3', operation, params: { playlistId: 'p.fav', limit: 5, offset } });
+        const call = vi.fn(async (path: string, options?: { include?: string }) => {
+            if (path === 'v1/me/storefront') return { status: 200, data: { data: [{ id: 'jp' }] } };
+            if (path.endsWith('/tracks')) return tracks();
+            expect([path, options]).toEqual(['v1/me/library/playlists/p.fav', { include: 'tracks' }]);
+            return playlist();
+        });
+        return runInNewContext(requestExpression(request), { window: { MusicKit: { getInstance: () => ({ api: { music: call } }) } }, URL });
+    };
+    const notFound = () => ({ status: 404, data: { errors: [{ code: '40403' }] } });
+    const there = (rows?: unknown[]) => () => ({ status: 200, data: { data: [{ id: 'p.fav', relationships: rows ? { tracks: { data: rows } } : {} }] } });
+    const gone = () => { throw Object.assign(new Error('x'), { errorCode: 'NOT_FOUND' }); };
+
+    it.each([['an answer', notFound], ['a thrown one', gone]])('reads a playlist with no track as empty, given %s of not found', async (_name, tracks) => {
+        for (const playlist of [there([]), there()]) {
+            expect(await readEmpty('playlistTracks', tracks, playlist)).toEqual({ ok: true, data: { items: [], hasMore: false, nextOffset: 0 } });
+            expect(await readEmpty('playlistTrackCount', tracks, playlist)).toEqual({ ok: true, data: { total: 0 } });
+        }
+    });
+
+    it('does not take a failed read for an empty playlist', async () => {
+        const offline = () => { throw new Error('offline'); };
+        expect(await readEmpty('playlistTracks', notFound, there([{ id: 'i.1' }]))).toMatchObject({ ok: false, error: 'upstream-error', httpStatus: 404 });
+        expect(await readEmpty('playlistTracks', notFound, notFound)).toMatchObject({ ok: false, httpStatus: 404 });
+        expect(await readEmpty('playlistTracks', notFound, offline)).toMatchObject({ ok: false, httpStatus: 404 });
+        expect(await readEmpty('playlistTracks', offline, there())).toMatchObject({ ok: false, error: 'request-failed' });
+        expect(await readEmpty('playlistTracks', () => ({ status: 500, data: {} }), there())).toMatchObject({ ok: false, httpStatus: 500 });
+        expect(await readEmpty('playlistTracks', notFound, there([]), 5)).toMatchObject({ ok: false, httpStatus: 404 });
+    });
+
     it('uses the server pagination offset instead of guessing from the number of rows', async () => {
         const request = validateRequest({ id: '3', operation: 'playlists', params: { limit: 5, offset: 0 } });
         const call = vi.fn(async (path: string) => path === 'v1/me/storefront'

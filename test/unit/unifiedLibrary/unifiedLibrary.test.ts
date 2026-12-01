@@ -14,6 +14,7 @@ let searchResults: Record<string, SongResult[] | Error> = {};
 let namesAnswer: (id: string) => ProviderSongNaming | null = () => null;
 const namesAsked: string[][] = [];
 let failRead = false;
+const failLists = new Set<string>();
 
 vi.mock('@/services/db', () => ({
     getFromCache: async (key: string) => cache.get(key) ?? null,
@@ -39,7 +40,7 @@ vi.mock('@/services/onlineMusic/omni', () => ({
         resolveAudioQuality: (_id: string, level: string) => level,
         getProviderCapabilities: () => ({ playback: true }),
         getCollectionTracks: async (collection: ProviderCollection, page: { limit: number; offset: number }) => {
-            if (failRead) throw new Error('offline');
+            if (failRead || failLists.has(String(collection.id))) throw new Error('offline');
             const songs = SONGS[String(collection.id)] ?? [];
             const items = songs.slice(page.offset, page.offset + page.limit);
             return { items, hasMore: page.offset + items.length < songs.length, nextOffset: page.offset + items.length };
@@ -87,6 +88,7 @@ beforeEach(() => {
     searchResults = {};
     namesAnswer = () => null;
     failRead = false;
+    failLists.clear();
     for (const key of Object.keys(SONGS)) delete SONGS[key];
     SONGS['us-liked'] = [song('us', '1', '失物招领', 'Tanya Chua', 246232), song('us', '2', 'Only here', 'Someone', 200000)];
     SONGS['us-own'] = [song('us', '3', 'In my list', 'Someone', 190000)];
@@ -109,6 +111,33 @@ describe('reading the sources', () => {
         app.accounts.getState().updateAccount('us', { collections: [list('us', 'us-own', { isOwned: true }), list('us', 'us-liked', { isOwned: true })] });
         await app.refreshUnifiedLibrary();
         expect(shape(app.unifiedRows()).flat()).toContain('us:3');
+    });
+
+    it('reads the whole library of a platform that has one, with or without liked songs', async () => {
+        const app = await load();
+        SONGS['us-liked'] = [];
+        app.accounts.getState().updateAccount('us', { collections: [
+            list('us', 'us-own', { isOwned: true, isWholeLibrary: true }), list('us', 'us-liked', { isLiked: true }), list('us', 'us-other', { isOwned: true }),
+        ] });
+        await app.refreshUnifiedLibrary();
+        expect(app.store.getState().sources.us).toMatchObject({ status: 'ready', liked: new Set() });
+        expect(shape(app.unifiedRows()).flat()).toContain('us:3');
+    });
+
+    it('takes the library in when the liked list cannot be read, keeps what it read before, and reads again next time', async () => {
+        const app = await load();
+        const collections = [list('us', 'us-own', { isOwned: true, isWholeLibrary: true }), list('us', 'us-liked', { isLiked: true })];
+        app.accounts.getState().updateAccount('us', { collections });
+        failLists.add('us-liked');
+        await app.refreshUnifiedLibrary();
+        expect(app.store.getState().sources.us).toMatchObject({ status: 'error' });
+        expect(shape(app.unifiedRows()).flat().sort()).toEqual(['cn:8', 'us:3']);
+        failLists.clear();
+        await app.refreshUnifiedLibrary();
+        expect(app.store.getState().sources.us).toMatchObject({ status: 'ready' });
+        failLists.add('us-own');
+        await app.refreshUnifiedLibrary(true);
+        expect(shape(app.unifiedRows()).flat().sort()).toEqual(['cn:8', 'us:1', 'us:2', 'us:3']);
     });
 
     it('keeps what it has when a platform does not answer, and drops a platform that signed out', async () => {
