@@ -1,6 +1,6 @@
 import { parseBlob } from 'music-metadata';
 import { repairFlacMetadata } from '../utils/flacMetadataRepair';
-import { hasLegacyId3Tags, repairLatin1DecodedGbkText } from '../utils/legacyTagTextRepair';
+import { hasLatin1FallbackTags, repairLatin1DecodedText } from '../utils/legacyTagTextRepair';
 import { formatLrcTimestamp } from '../utils/lyrics/lrcTimestamp';
 import { withMetadataParserTypeHint } from '../utils/metadataParserTypeHint';
 
@@ -228,8 +228,8 @@ async function extractEmbeddedMetadata(file: File, includeCover = false): Promis
         : undefined;
     const coverAssetId = picture ? await hashCoverBytes(Uint8Array.from(picture.data)) : undefined;
 
-    const repairTagText = hasLegacyId3Tags(parsed.format.tagTypes)
-        ? (text: string | undefined) => (text ? repairLatin1DecodedGbkText(text) : text)
+    const repairTagText = hasLatin1FallbackTags(parsed.format.tagTypes)
+        ? (text: string | undefined) => (text ? repairLatin1DecodedText(text) : text)
         : (text: string | undefined) => text;
 
     return {

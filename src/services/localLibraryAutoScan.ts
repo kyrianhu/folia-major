@@ -1,5 +1,5 @@
 import { getDirHandles } from './db';
-import { LOCAL_MUSIC_UPDATED_EVENT, LocalFolderUnavailableError, querySavedHandlePermission, resyncFolder } from './localMusicService';
+import { LOCAL_MUSIC_UPDATED_EVENT, LocalFolderUnavailableError, getRootsWithOutdatedMetadata, querySavedHandlePermission, resyncFolder } from './localMusicService';
 import { summarizeLocalLibraryChanges } from '../utils/localLibraryWatchRecords';
 import { useLocalLibrarySettingsStore } from '../stores/useLocalLibrarySettingsStore';
 import type {
@@ -286,6 +286,19 @@ let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 /** Mount count for the runtime; see startLocalLibraryAutoScan. Zero means nothing should be observed. */
 let startCount = 0;
 
+/** The startup check below runs once per start, so it never races an import made later in the session. */
+let outdatedRootsQueued = false;
+
+/** After an update that reads tags differently, rereads the watched roots instead of waiting for a file to change. */
+const queueOutdatedRoots = async (roots: readonly LocalLibraryAutoScanRootState[]): Promise<void> => {
+    const outdated = new Set(await getRootsWithOutdatedMetadata());
+    if (startCount === 0 || !state.enabled) return;
+    roots.forEach(root => {
+        if (root.watching && outdated.has(root.rootFolderName)) pendingScanRoots.add(root.rootFolderName);
+    });
+    if (pendingScanRoots.size > 0) void drainScanQueue();
+};
+
 const runRefresh = async (): Promise<void> => {
     // A refresh already in flight when the runtime was torn down must not re-attach observers.
     if (startCount === 0) {
@@ -358,6 +371,10 @@ const runRefresh = async (): Promise<void> => {
         }
 
         patchState({ roots, attaching: false });
+        if (!outdatedRootsQueued) {
+            outdatedRootsQueued = true;
+            await queueOutdatedRoots(roots);
+        }
     } catch (error) {
         console.error('[LocalLibraryWatch] Failed to refresh the watched roots:', error);
         patchState({ attaching: false, lastError: (error as Error)?.message || 'refresh-failed' });
@@ -445,6 +462,7 @@ export const stopLocalLibraryAutoScan = (): void => {
     }
 
     pendingScanRoots.clear();
+    outdatedRootsQueued = false;
     detachAllWatches();
     patchState({ roots: [], attaching: false });
 };

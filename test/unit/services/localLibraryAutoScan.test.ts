@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDirHandles } from '@/services/db';
-import { resyncFolder } from '@/services/localMusicService';
+import { getRootsWithOutdatedMetadata, resyncFolder } from '@/services/localMusicService';
 import {
     getLocalLibraryAutoScanState,
     refreshLocalLibraryAutoScanRoots,
@@ -28,6 +28,7 @@ vi.mock('@/services/localMusicService', () => {
         LocalFolderUnavailableError,
         querySavedHandlePermission: (handle: { queryPermission: (descriptor: { mode: 'read' }) => Promise<PermissionState> }) => handle.queryPermission({ mode: 'read' }),
         resyncFolder: vi.fn(),
+        getRootsWithOutdatedMetadata: vi.fn(),
     };
 });
 
@@ -57,6 +58,7 @@ describe('local library auto scan', () => {
         observers.length = 0;
         vi.mocked(resyncFolder).mockReset();
         vi.mocked(getDirHandles).mockReset();
+        vi.mocked(getRootsWithOutdatedMetadata).mockReset().mockResolvedValue([]);
         vi.stubGlobal('window', { FileSystemObserver: FakeFileSystemObserver, addEventListener: vi.fn(), removeEventListener: vi.fn() });
         useLocalLibrarySettingsStore.setState({ autoScanEnabled: true });
         vi.mocked(getDirHandles).mockResolvedValue({
@@ -93,5 +95,29 @@ describe('local library auto scan', () => {
 
         expect(resyncFolder).toHaveBeenCalledWith('Other', { announceUnavailable: false, reauthorizeIfLost: false });
         expect(getLocalLibraryAutoScanState()).toMatchObject({ lastError: null, lastScanRootFolderName: 'Other' });
+    });
+
+    it('rereads a root whose tags an older version read, once per start', async () => {
+        stopLocalLibraryAutoScan();
+        vi.mocked(resyncFolder).mockResolvedValue([]);
+        vi.mocked(getRootsWithOutdatedMetadata).mockResolvedValue(['Other', 'Unwatched']);
+
+        startLocalLibraryAutoScan();
+        await refreshLocalLibraryAutoScanRoots();
+        await refreshLocalLibraryAutoScanRoots();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(vi.mocked(resyncFolder).mock.calls).toEqual([['Other', { announceUnavailable: false, reauthorizeIfLost: false }]]);
+    });
+
+    it('rereads nothing on start while automatic scanning is off', async () => {
+        stopLocalLibraryAutoScan();
+        useLocalLibrarySettingsStore.setState({ autoScanEnabled: false });
+        vi.mocked(getRootsWithOutdatedMetadata).mockResolvedValue(['Other']);
+
+        startLocalLibraryAutoScan();
+        await refreshLocalLibraryAutoScanRoots();
+
+        expect(resyncFolder).not.toHaveBeenCalled();
     });
 });
