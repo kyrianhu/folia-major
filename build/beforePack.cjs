@@ -37,6 +37,11 @@ exports.default = async (context) => {
     const { prepareWindowsCompanion } = require('../sources/appleMusic/native/windows/prepareBundle.cjs');
     prepareWindowsCompanion({ arch, projectRoot: context.packager.projectDir });
   }
+  if (context.electronPlatformName === 'win32') {
+    // The sound of Folia's own players for the visuals (issue #1326), a small native helper.
+    const { prepareWindowsSelfAudioTap } = await import('../packaging/windows/build-self-audio-tap.mjs');
+    await prepareWindowsSelfAudioTap({ arch, projectRoot: context.packager.projectDir });
+  }
   if (context.electronPlatformName === 'darwin') {
     if (withAppleMusic) {
       const { prepareMacCompanion } = require('../sources/appleMusic/native/macos/prepareBundle.cjs');

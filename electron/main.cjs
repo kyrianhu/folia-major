@@ -361,14 +361,16 @@ hifiIpc = registerHifiIpc({
   getApprovedMpvPath: () => hifiApprovedMpvPath.get(),
   setApprovedMpvPath: value => hifiApprovedMpvPath.set(value),
 });
-// macOS: the sound of Folia's own players that does not pass through the page (issue #1326), for the visuals.
-// Packaged: Resources/FoliaAudioTap; a development run takes the one packaging/macos/build-self-audio-tap.mjs built.
+// macOS and Windows: the sound of Folia's own players that does not pass through the page (issue #1326), for the
+// visuals. Packaged: in the resources; a development run takes the one packaging/{macos,windows}/build-self-audio-tap.mjs built.
+const SELF_AUDIO_TAP_FILE = process.platform === 'win32' ? 'FoliaAudioTap.exe' : 'FoliaAudioTap';
+const SELF_AUDIO_TAP_DEV_DIR = process.platform === 'win32' ? 'win-helper' : 'mac-helper';
 const selfAudioTap = registerSelfAudioTap({
   ipcMain,
   isTrustedSender: event => isTrustedMainWindowContents(event.sender),
   executablePath: () => (app.isPackaged
-    ? path.join(process.resourcesPath, 'FoliaAudioTap')
-    : path.join(__dirname, '..', 'build', 'mac-helper', `darwin-${process.arch}`, 'FoliaAudioTap')),
+    ? path.join(process.resourcesPath, SELF_AUDIO_TAP_FILE)
+    : path.join(__dirname, '..', 'build', SELF_AUDIO_TAP_DEV_DIR, `${process.platform}-${process.arch}`, SELF_AUDIO_TAP_FILE)),
   getMainWindow: () => mainWindow,
 });
 // Linux: while HiFi plays, main registers MPRIS on the session bus itself. A silent keep-alive in

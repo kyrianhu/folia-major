@@ -230,6 +230,10 @@
           "filter": [
             "folia-wallpaper-helper.exe"
           ]
+        },
+        {
+          "from": "build/win-helper/win32-${arch}",
+          "to": "."
         }
       ]
     },

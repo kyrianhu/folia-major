@@ -253,7 +253,7 @@ export function usePlaybackVisualizerBridge({
         // a visible stutter at exactly the moment meant to be seamless.
         const hasAudibleSignal = isActuallyPlaying || isTransitionAudible();
 
-        // A player outside the page has no analyser; on macOS its sound may be heard through the tap (selfAudioTap).
+        // A player outside the page has no analyser; on the desktop its sound may be heard through the tap (selfAudioTap).
         const tappedSpectrum = !backgroundHold && (isHifiActive || isExternalActive) ? readSelfAudioSpectrum() : null;
 
         if (backgroundHold) {

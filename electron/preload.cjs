@@ -532,7 +532,7 @@ contextBridge.exposeInMainWorld('electron', {
             return () => ipcRenderer.removeListener('hifi:read', listener);
         },
     },
-    // macOS：采集 Folia 自己的播放器（外部播放器、HiFi）出的声音，驱动画面（electron/selfAudioTap/）。
+    // macOS、Windows：采集 Folia 自己的播放器（外部播放器、HiFi）出的声音，驱动画面（electron/selfAudioTap/）。
     selfAudioTap: {
         getStatus: () => ipcRenderer.invoke('self-audio-tap-status'),
         setActive: (active) => ipcRenderer.invoke('self-audio-tap-set-active', active),

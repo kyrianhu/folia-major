@@ -1089,7 +1089,7 @@ declare global {
         onModRpcMessage: (callback: (message: ModRpcMessage) => void) => () => void;
         onModSecretChanged: (callback: (change: ModSecretChange) => void) => () => void;
       };
-      /** 采集 Folia 自己的播放器出的声音，驱动画面；旧的 preload 没有它，只有 macOS 用得上。 */
+      /** 采集 Folia 自己的播放器出的声音，驱动画面；旧的 preload 没有它，macOS 和 Windows 用得上。 */
       selfAudioTap?: {
         getStatus: () => Promise<SelfAudioTapBridgeState & { supported: boolean }>;
         setActive: (active: boolean) => Promise<SelfAudioTapBridgeState>;

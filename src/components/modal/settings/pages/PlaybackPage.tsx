@@ -226,8 +226,10 @@ const PlaybackPage: React.FC = () => {
                 {tap.supported && (
                     <Row
                         option={O.selfAudioTap}
-                        note={t('options.selfAudioTapDesc')}
-                        hint={audio.selfAudioTap && tap.state === 'failed' ? t('options.selfAudioTapFailed') : undefined}
+                        note={t(runsOnWindows() ? 'options.selfAudioTapDescWindows' : 'options.selfAudioTapDesc')}
+                        hint={audio.selfAudioTap && tap.state === 'failed'
+                            ? t(runsOnWindows() ? 'options.selfAudioTapFailedWindows' : 'options.selfAudioTapFailed')
+                            : undefined}
                     >
                         <Toggle checked={audio.selfAudioTap} onChange={audio.setSelfAudioTap} />
                     </Row>

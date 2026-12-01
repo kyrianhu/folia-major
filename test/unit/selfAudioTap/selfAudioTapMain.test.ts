@@ -33,6 +33,7 @@ const setup = ({ platform = 'darwin', exists = true } = {}) => {
         executablePath: () => '/app/FoliaAudioTap',
         getMainWindow: () => ({ isDestroyed: () => false, webContents: { isDestroyed: () => false, send: (channel: string, payload: unknown) => sent.push([channel, payload]) } }),
         platform,
+        ownPid: 4321,
         existsSync: () => exists,
         spawn,
         logInfo: () => {},
@@ -97,8 +98,21 @@ describe('registerSelfAudioTap', () => {
         expect(spawn).toHaveBeenCalledTimes(1);
     });
 
+    it('tells the Windows helper whose sound it is to hear, and opens no console window', () => {
+        const { call, spawn } = setup({ platform: 'win32' });
+        expect(call('self-audio-tap-status')).toMatchObject({ supported: true });
+        call('self-audio-tap-set-active', true);
+        expect(spawn).toHaveBeenCalledWith('/app/FoliaAudioTap', ['4321'], expect.objectContaining({ windowsHide: true }));
+    });
+
+    it('gives the macOS helper no arguments: it finds its own processes', () => {
+        const { call, spawn } = setup();
+        call('self-audio-tap-set-active', true);
+        expect(spawn).toHaveBeenCalledWith('/app/FoliaAudioTap', [], expect.anything());
+    });
+
     it('starts nothing on another system, or without the helper', () => {
-        for (const options of [{ platform: 'win32' }, { exists: false }]) {
+        for (const options of [{ platform: 'linux' }, { exists: false }, { platform: 'win32', exists: false }]) {
             const { call, spawn } = setup(options);
             expect(call('self-audio-tap-status')).toMatchObject({ supported: false });
             expect(call('self-audio-tap-set-active', true)).toMatchObject({ state: 'unsupported' });

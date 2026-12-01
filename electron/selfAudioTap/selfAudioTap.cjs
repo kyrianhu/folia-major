@@ -5,11 +5,13 @@ const { spawn: childSpawn } = require('child_process');
 const { createSenderGuardedHandler } = require('../ipcAccessGuard.cjs');
 
 // electron/selfAudioTap/selfAudioTap.cjs
-// 采集助手 FoliaAudioTap（packaging/macos/self-audio-tap/）的主进程这一半：主窗口说要就起它，把它交来的单声道 PCM 转给主窗口
-// 分析，画面据此律动（声音不经过 Folia 的播放：外部播放器、HiFi 的 mpv）。助手只采 Folia 自己这组进程的声音；
+// 采集助手 FoliaAudioTap（packaging/macos/self-audio-tap/、packaging/windows/self-audio-tap/）的主进程这一半：主窗口说要
+// 就起它，把它交来的单声道 PCM 转给主窗口分析，画面据此律动（声音不经过 Folia 的播放：外部播放器、HiFi 的 mpv）。助手只采
+// Folia 自己这组进程的声音（macOS 上它自己认；Windows 上把主进程的 pid 交给它，采这个进程和它的子进程）；
 // 字节只转给主窗口，不写盘。窗口没了、关掉设置、退出时停掉它。它自己退了（没授权、系统太旧）就报状态，不反复重启。
 
 const MAX_FRAME_BYTES = 256 * 1024;
+const SUPPORTED_PLATFORMS = new Set(['darwin', 'win32']);
 const PUSH_CHANNELS = Object.freeze({ chunk: 'self-audio-tap:chunk', state: 'self-audio-tap:state' });
 
 /** 把 stdout 的字节流拆成一帧帧（4 字节小端长度 + 1 字节类型 + 内容）；长度不像话时为 false，这条流不能再用。 */
@@ -50,6 +52,7 @@ function registerSelfAudioTap({
     executablePath,
     getMainWindow,
     platform = process.platform,
+    ownPid = process.pid,
     existsSync = fs.existsSync,
     spawn = childSpawn,
     logInfo = (...args) => console.info(...args),
@@ -77,7 +80,7 @@ function registerSelfAudioTap({
     };
     const simple = state => ({ state, sampleRate: null, stage: null, code: null });
 
-    const isSupported = () => platform === 'darwin' && existsSync(executablePath());
+    const isSupported = () => SUPPORTED_PLATFORMS.has(platform) && existsSync(executablePath());
 
     const stop = () => {
         const instance = child;
@@ -96,7 +99,10 @@ function registerSelfAudioTap({
         if (!isSupported()) { setState(simple('unsupported')); return; }
         let instance;
         try {
-            instance = spawn(executablePath(), [], { stdio: ['pipe', 'pipe', 'ignore'] });
+            instance = spawn(executablePath(), platform === 'win32' ? [String(ownPid)] : [], {
+                stdio: ['pipe', 'pipe', 'ignore'],
+                windowsHide: true,
+            });
         } catch (error) {
             logWarn('[SelfAudioTap] could not start', error);
             setState(simple('unsupported'));
