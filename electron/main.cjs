@@ -3,6 +3,8 @@ const { app, BrowserWindow, globalShortcut, ipcMain, session, screen, dialog, sh
 for (const repair of require('./tempDirEnvironment.cjs').repairTempDirEnvironment()) {
   console.warn(`[TempDir] expanded ${repair.key}: ${repair.from} -> ${repair.to}`);
 }
+// 便携版的资料夹也要赶在任何读 userData 的模块之前定下来。
+const IS_PORTABLE = require('./portableData.cjs').applyPortableData(app);
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
@@ -4061,6 +4063,8 @@ function getDevUpdatePreviewVersion() {
 function isAutoUpdaterSupported() {
   return (
     process.platform === 'win32' &&
+    // The updater runs the official installer, which would leave a portable copy where it is and install beside it.
+    !IS_PORTABLE &&
     isUpdateCheckSupported() &&
     app.isPackaged &&
     process.env.ELECTRON_DEV !== 'true' &&
