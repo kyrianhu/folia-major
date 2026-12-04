@@ -145,6 +145,9 @@ export const createFrameRateLimitedRaf = (
 
 let installedLimiter: FrameRateLimitedRaf | null = null;
 
+/** 当前生效的全局上限；没有装限幅器时是 'off'（不限制）。 */
+export const getGlobalVisualizerFrameRate = (): VisualizerFrameRate => installedLimiter?.getFrameRate() ?? 'off';
+
 export const setGlobalVisualizerFrameRate = (frameRate: VisualizerFrameRate) => {
     if (typeof window === 'undefined') {
         return;
@@ -199,13 +202,17 @@ export const installGlobalVisualizerFrameRateLimiter = (overrideFrameRate?: Visu
 
     const initialFrameRate = overrideFrameRate
         ?? parseVisualizerFrameRate(window.localStorage.getItem(VISUALIZER_FRAME_RATE_STORAGE_KEY));
-    if (initialFrameRate === 'off') {
+    // 没设置过就按桌面一致的不限制来：帧率上限是用户自己主动选的省电手段（30/60/90/120），
+    // 不是默认值。以前安卓未设置时默认 30，把滚动、转场、歌词动画一起压到 30fps，
+    // 用的人只会觉得「锁帧」。
+    const effectiveFrameRate = initialFrameRate;
+    if (effectiveFrameRate === 'off') {
         restoreGlobalVisualizerFrameRateLimiter();
         return;
     }
 
     if (installedLimiter) {
-        installedLimiter.setFrameRate(initialFrameRate);
+        installedLimiter.setFrameRate(effectiveFrameRate);
         return;
     }
 
@@ -218,7 +225,7 @@ export const installGlobalVisualizerFrameRateLimiter = (overrideFrameRate?: Visu
     const nativeCancelAnimationFrame: CancelAnimationFrameFn = (handle) => {
         frameWindow.__foliaNativeCancelAnimationFrame?.call(window, handle);
     };
-    installedLimiter = createFrameRateLimitedRaf(nativeRequestAnimationFrame, nativeCancelAnimationFrame, initialFrameRate);
+    installedLimiter = createFrameRateLimitedRaf(nativeRequestAnimationFrame, nativeCancelAnimationFrame, effectiveFrameRate);
 
     window.requestAnimationFrame = installedLimiter.requestAnimationFrame;
     window.cancelAnimationFrame = installedLimiter.cancelAnimationFrame;

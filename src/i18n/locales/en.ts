@@ -989,6 +989,7 @@ export default {
     "songPreviewOnly": "This account can only play a preview",
     "songSubscriptionRequired": "Paid {{provider}} account required",
     "songRegionRestricted": "Plays on mainland China networks only",
+    "lookingElsewhere": "Looking for the song on other sources…",
     "songRetrying": "Connection failed. Retrying…",
     "songServiceNotConfigured": "This music source isn't available here (not set up, or the desktop app is required).",
     "songRateLimited": "Too many requests. Try again in {{seconds}}s.",
@@ -2545,6 +2546,10 @@ export default {
       "settings-toggle-auto-skip-unplayable": {
         "title": "Skip unplayable songs",
         "description": "Toggle counting down to a skip when a song is restricted or fails for an unknown reason"
+      },
+      "settings-toggle-play-elsewhere": {
+        "title": "Play elsewhere when unplayable",
+        "description": "Toggle playing the same song from another source when its own platform cannot play it"
       },
       "settings-toggle-shuffle-round-no-repeat": {
         "title": "Shuffle in rounds",
@@ -5538,6 +5543,8 @@ export default {
     "transcodeFallbackDesc": "Converts tracks that cannot be decoded with FFmpeg. The file is not changed.",
     "playbackFade": "Fade on pause and resume",
     "playbackFadeDesc": "Fades out before pausing and back in on resume.",
+    "playElsewhere": "Play elsewhere when a song can't be played",
+    "playElsewhereDesc": "When a song needs a membership or purchase, is preview-only, taken down or has no audio, look for the same song on the other sources you can play from; found, it takes the song's place in the queue.",
     "autoSkipUnplayable": "Skip songs that can't be played",
     "autoSkipUnplayableDesc": "When a song needs a membership or purchase, is preview-only, is blocked in your region or fails for an unknown reason, count down and skip to the next one, as with a taken-down song. Songs that need you to sign in, and network problems, are never skipped.",
     "shuffleRoundNoRepeat": "Shuffle in rounds",

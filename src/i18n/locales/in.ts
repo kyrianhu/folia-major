@@ -989,6 +989,7 @@ export default {
     "songPreviewOnly": "Akun ini hanya dapat memutar pratinjau",
     "songSubscriptionRequired": "Perlu akun {{provider}} berbayar",
     "songRegionRestricted": "Hanya dapat diputar dari jaringan Tiongkok daratan",
+    "lookingElsewhere": "Mencari lagu di sumber lain…",
     "songRetrying": "Koneksi gagal. Mencoba lagi…",
     "songServiceNotConfigured": "Sumber musik ini tidak tersedia di sini (belum dikonfigurasi atau memerlukan aplikasi desktop).",
     "songRateLimited": "Terlalu banyak permintaan. Coba lagi dalam {{seconds}} detik.",
@@ -2545,6 +2546,10 @@ export default {
       "settings-toggle-auto-skip-unplayable": {
         "title": "Lewati lagu yang tidak dapat diputar",
         "description": "Alihkan hitung mundur untuk melewati lagu yang dibatasi atau gagal diputar tanpa alasan yang jelas"
+      },
+      "settings-toggle-play-elsewhere": {
+        "title": "Putar dari sumber lain bila tidak bisa diputar",
+        "description": "Alihkan pemutaran lagu yang sama dari sumber lain bila platformnya tidak bisa memutarnya"
       },
       "settings-toggle-shuffle-round-no-repeat": {
         "title": "Acak per putaran",
@@ -5538,6 +5543,8 @@ export default {
     "transcodeFallbackDesc": "Mengonversi trek yang tidak dapat didekode dengan FFmpeg. Berkas tidak diubah.",
     "playbackFade": "Fade saat jeda dan lanjut",
     "playbackFadeDesc": "Fade keluar sebelum jeda dan masuk kembali saat lanjut.",
+    "playElsewhere": "Putar dari sumber lain bila tidak bisa diputar",
+    "playElsewhereDesc": "Bila lagu memerlukan langganan atau pembelian, hanya pratinjau, sudah dihapus, atau tanpa audio, cari lagu yang sama di sumber lain yang bisa diputar; bila ketemu, lagu itu menggantikannya di antrean.",
     "autoSkipUnplayable": "Lewati lagu yang tidak dapat diputar",
     "autoSkipUnplayableDesc": "Bila lagu memerlukan langganan atau pembelian, hanya tersedia pratinjau, diblokir di wilayah Anda, atau gagal diputar tanpa alasan yang jelas, hitung mundur lalu lewati ke lagu berikutnya, seperti lagu yang telah dihapus. Lagu yang memerlukan login dan masalah jaringan tidak pernah dilewati.",
     "shuffleRoundNoRepeat": "Acak per putaran",

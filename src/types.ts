@@ -1137,6 +1137,8 @@ export type VisualizerBackgroundMode = BuiltinVisualizerBackgroundMode | (string
 
 export interface UrlBackgroundItem {
   id: string;
+  /** 'url'（默认）是网页；'image' 是本地静态图片的 data URL。 */
+  kind?: 'url' | 'image';
   url: string;
   note: string;
 }
@@ -1396,6 +1398,8 @@ export interface StatusMessage {
   cancelLabel?: string;
   onCancel?: () => void;
   persistent?: boolean;
+  /** A failure skip prompt owns the status channel until its action or cancel clears it. */
+  sticky?: boolean;
 }
 
 // Search API Types
@@ -1513,6 +1517,9 @@ export interface LocalSong {
   id: string; // UUID for local file
   fileName: string;
   filePath: string; // File path for reference
+  /** Android 移植：MediaStore / 导入文件的系统媒体 ID，播放时用它向本地音频服务要流；不持久化 URL。 */
+  nativeAudioUrl?: string; // Android MediaStore-backed stream URL
+  nativeAudioRef?: string;
   fileHandle?: FileSystemFileHandle; // For re-accessing the file (not persisted, stored in memory)
   duration: number; // milliseconds
   fileSize: number; // bytes

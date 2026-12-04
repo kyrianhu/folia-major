@@ -989,6 +989,7 @@ export default {
     "songPreviewOnly": "Chỉ có thể nghe thử. Đăng nhập tài khoản có quyền phát toàn bộ bài hát.",
     "songSubscriptionRequired": "Cần tài khoản {{provider}} trả phí để phát",
     "songRegionRestricted": "Chỉ phát tại Trung Quốc đại lục. Kiểm tra kết nối mạng.",
+    "lookingElsewhere": "Đang tìm bài hát ở nguồn khác…",
     "songRetrying": "Kết nối thất bại. Đang thử lại…",
     "songServiceNotConfigured": "Nguồn nhạc này chưa được cấu hình hoặc cần ứng dụng máy tính để phát.",
     "songRateLimited": "Yêu cầu quá nhanh. Vui lòng thử lại sau {{seconds}}s.",
@@ -2546,6 +2547,10 @@ export default {
         "title": "Tự động bỏ qua bài hát không thể phát",
         "description": "Bật/tắt đếm ngược bỏ qua khi bài hát bị giới hạn hoặc lỗi không rõ nguyên nhân"
       },
+      "settings-toggle-play-elsewhere": {
+        "title": "Phát từ nơi khác khi không phát được",
+        "description": "Bật/tắt phát cùng bài hát từ nguồn khác khi nền tảng của nó không phát được"
+      },
       "settings-toggle-shuffle-round-no-repeat": {
         "title": "Trộn theo vòng",
         "description": "Bật hoặc tắt: khi trộn, các bài đã nghe trong vòng này xếp ở sau, và vòng đã nghe hết sẽ tự trộn lại khi lặp danh sách"
@@ -2938,8 +2943,8 @@ export default {
       "update": "Cập nhật",
       "updateTo": "Cập nhật lên v{{version}}",
       "uninstall": "Gỡ cài đặt",
-       "uninstallConfirmTitle": "Gỡ cài đặt mod?",
-       "uninstallConfirmDesc": "Thư mục của “{{id}}” sẽ bị xóa vĩnh viễn. Không thể khôi phục.",
+      "uninstallConfirmTitle": "Gỡ cài đặt mod?",
+      "uninstallConfirmDesc": "Thư mục của “{{id}}” sẽ bị xóa vĩnh viễn. Không thể khôi phục.",
       "enable": "Bật",
       "disable": "Tắt",
       "tryLoad": "Vẫn thử tải",
@@ -2952,7 +2957,7 @@ export default {
       "installed": "Đã cài “{{name}}”",
       "updated": "Đã cập nhật “{{name}}”",
       "uninstalled": "Đã gỡ {{id}}; thư mục của nó nằm trong thùng rác",
-       "uninstalledPermanently": "Đã gỡ {{id}} (các tệp đã bị xóa)",
+      "uninstalledPermanently": "Đã gỡ {{id}} (các tệp đã bị xóa)",
       "phase": {
         "download": "Đang tải…",
         "verify": "Đang kiểm tra…",
@@ -3174,7 +3179,7 @@ export default {
       "no-expired-range": "Không có mod hết phạm vi phiên bản nào để cho phép",
       "range-override-failed": "Không cho phép được: {{value}}",
       "uninstall-not-user-mod": "Chỉ gỡ được ở đây các mod trong thư mục mod của người dùng",
-       "uninstall-ambiguous": "Có nhiều mod cùng có id kê khai “{{value}}”, không xác định được cần gỡ cái nào. Hãy xóa thủ công trong thư mục mod",
+      "uninstall-ambiguous": "Có nhiều mod cùng có id kê khai “{{value}}”, không xác định được cần gỡ cái nào. Hãy xóa thủ công trong thư mục mod",
       "uninstall-trash-failed": "Không chuyển được thư mục mod vào thùng rác. Mod đã dừng; bạn có thể xóa nó trong thư mục mod",
       "uninstall-failed": "Gỡ cài đặt thất bại: {{value}}",
       "market-mod-not-found": "Chợ mod không có mod này",
@@ -5538,6 +5543,8 @@ export default {
     "transcodeFallbackDesc": "Trong ứng dụng Electron, dùng FFmpeg để khôi phục bài hát nội bộ và Navidrome mà Chromium không giải mã được. Tệp gốc không bị thay đổi.",
     "playbackFade": "Làm mờ khi tạm dừng và tiếp tục",
     "playbackFadeDesc": "Giảm âm dần trước khi tạm dừng và tăng dần khi tiếp tục thay vì ngắt âm đột ngột. Bỏ qua nếu âm thanh không đi qua bộ xử lý âm thanh.",
+    "playElsewhere": "Phát từ nơi khác khi không phát được",
+    "playElsewhereDesc": "Khi bài hát cần hội viên hoặc mua, chỉ nghe thử, đã bị gỡ hoặc không có âm thanh, tìm cùng bài đó ở các nguồn khác phát được; nếu thấy, nó thế chỗ bài hát trong hàng đợi.",
     "autoSkipUnplayable": "Tự động bỏ qua bài hát không thể phát",
     "autoSkipUnplayableDesc": "Khi một bài hát cần tài khoản hội viên/mua bản quyền, chỉ cho nghe thử, bị giới hạn khu vực hoặc gặp lỗi không rõ nguyên nhân, ứng dụng sẽ đếm ngược và chuyển sang bài tiếp theo như bài hát đã bị gỡ. Các bài hát yêu cầu đăng nhập và lỗi kết nối mạng sẽ không bị bỏ qua.",
     "shuffleRoundNoRepeat": "Trộn theo vòng",

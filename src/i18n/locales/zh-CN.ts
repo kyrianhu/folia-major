@@ -989,6 +989,7 @@ export default {
     "songPreviewOnly": "当前账号仅可试听此歌曲",
     "songSubscriptionRequired": "{{provider}}需要会员才能播放",
     "songRegionRestricted": "仅限中国大陆网络播放",
+    "lookingElsewhere": "正在别的平台找这首歌…",
     "songRetrying": "连接失败，正在重试…",
     "songServiceNotConfigured": "当前环境无法使用这个音源（未配置或需要桌面版）",
     "songRateLimited": "请求过于频繁，请在 {{seconds}} 秒后重试",
@@ -2545,6 +2546,10 @@ export default {
       "settings-toggle-auto-skip-unplayable": {
         "title": "无法播放时自动跳过",
         "description": "切换歌曲受限或原因不明无法播放时是否倒计时跳到下一首"
+      },
+      "settings-toggle-play-elsewhere": {
+        "title": "放不了时换个平台",
+        "description": "切换歌曲在自己的平台放不了时是否改播别的音源里的同一首"
       },
       "settings-toggle-shuffle-round-no-repeat": {
         "title": "一轮不重复洗牌",
@@ -5538,6 +5543,8 @@ export default {
     "transcodeFallbackDesc": "遇到无法解码的歌曲时用 FFmpeg 转换，不修改原文件。",
     "playbackFade": "暂停/播放淡入淡出",
     "playbackFadeDesc": "暂停前淡出，恢复时淡入。",
+    "playElsewhere": "放不了时换个平台",
+    "playElsewhereDesc": "歌曲需要会员或购买、只能试听、已下架或没有音频时，到别的能播放的音源里找同一首；找到就顶替它在队列里的位置。",
     "autoSkipUnplayable": "无法播放时自动跳过",
     "autoSkipUnplayableDesc": "歌曲需要会员或购买、只能试听、所在地区不可播放，或原因不明无法播放时，像已下架的歌曲一样倒计时后跳到下一首。需要登录的歌曲和网络问题不会跳过。",
     "shuffleRoundNoRepeat": "一轮不重复",
