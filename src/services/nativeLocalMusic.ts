@@ -3,6 +3,7 @@ import { saveLocalSongs } from './db';
 import { buildImportedMetadataSnapshot } from '../utils/localSongMetadata';
 import { parseEmbeddedMetadataAsync } from '../utils/localMetadataWorkerClient';
 import { noteLibraryStep } from '../nativeBridge/api/libraryTrace.js';
+import { repairLatin1DecodedText } from '../utils/legacyTagTextRepair';
 
 // src/services/nativeLocalMusic.ts
 /**
@@ -74,6 +75,19 @@ type NativePlugin = {
         ref?: string;
         error?: string;
     }>;
+};
+
+
+/**
+ * 系统媒体库给的 WAV、MP3 标签字：RIFF INFO 与 ID3 没写编码时按 Latin-1 读，里面其实是 UTF-8 / GBK 中文的会读成乱码
+ * （导入那条路由 metadataParser.worker 还原，这里是设备扫描那条）。别的格式的标签本来就是 UTF-8 / UTF-16，不动。
+ */
+const LATIN1_TAGGED = /\.(wav|wave|mp3)$/i;
+const mediaStoreTagText = (fileName: string, mimeType: string | undefined) => (text: string | undefined): string => {
+    // 媒体库读不到歌手、专辑时填的是字面的 <unknown>：当作没有。
+    if (!text || text === '<unknown>') return '';
+    const latin1Tagged = LATIN1_TAGGED.test(fileName) || /^audio\/(x-)?(wav|wave|mpeg)$/i.test(mimeType ?? '');
+    return latin1Tagged ? repairLatin1DecodedText(text) : text;
 };
 
 export const ANDROID_MEDIA_FOLDER_NAME = 'Android 本地音乐';
@@ -213,7 +227,8 @@ export const scanAndroidDeviceMusic = async (): Promise<LocalSong[]> => {
         const now = Date.now();
         const songs = (response.tracks || []).map((track): LocalSong => {
             const fileName = track.fileName || `track-${track.id}`;
-            const title = track.title || titleFromFileName(fileName);
+            const tagText = mediaStoreTagText(fileName, track.mimeType);
+            const title = tagText(track.title) || titleFromFileName(fileName);
             return {
                 id: `android-media-${track.id}`,
                 fileName,
@@ -230,8 +245,8 @@ export const scanAndroidDeviceMusic = async (): Promise<LocalSong[]> => {
                 importedMetadata: buildImportedMetadataSnapshot({
                     fileName,
                     fallbackTitle: title,
-                    fallbackArtist: track.artist || '',
-                    fallbackAlbum: track.album || '',
+                    fallbackArtist: tagText(track.artist),
+                    fallbackAlbum: tagText(track.album),
                 }),
                 folderName: ANDROID_MEDIA_FOLDER_NAME,
                 hasManualLyricSelection: false,

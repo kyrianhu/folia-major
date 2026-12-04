@@ -299,13 +299,13 @@ const ListCollectionView: React.FC<LibraryCollectionSurfaceProps> = ({
             className={`fixed right-0 top-0 z-[110] flex flex-col overflow-hidden ${LIST_TITLEBAR_GUTTER}`}
             style={LIST_CONTENT_STYLE}
         >
-            <header className="shrink-0 px-5 pb-3">
-                <div className="flex items-end gap-5">
+            <header className="shrink-0 px-5 pb-3 max-sm:px-4">
+                <div className="flex items-end gap-5 max-sm:gap-3">
                     <ListBackButton onClick={onDone} />
-                    <ListCover url={coverUrl} size={112} kind={isLocalFolder ? 'folder' : 'collection'} className="h-28 w-28 shadow-lg" />
+                    <ListCover url={coverUrl} size={112} kind={isLocalFolder ? 'folder' : 'collection'} className="h-28 w-28 shadow-lg max-sm:h-20 max-sm:w-20" />
                     <div className="min-w-0 flex-1 pb-1">
                         <p className="text-[12px] opacity-55">{sourceName}</p>
-                        <h1 className="mt-0.5 truncate text-[26px] font-bold leading-tight" data-list-title>{displayTitle}</h1>
+                        <h1 className="mt-0.5 truncate text-[26px] font-bold leading-tight max-sm:text-[20px]" data-list-title>{displayTitle}</h1>
                         <p className="mt-1 truncate text-[13px] opacity-60">
                             {byline ? `${byline} · ` : ''}
                             {counts ? t('libraryTui.loadedOfTotal', counts) : t('libraryTui.loaded', { loaded: tracks.length.toLocaleString() })}
@@ -318,7 +318,7 @@ const ListCollectionView: React.FC<LibraryCollectionSurfaceProps> = ({
                         )}
                     </div>
                 </div>
-                <div className="mt-4 flex items-center gap-2">
+                <div className="mt-4 flex items-center gap-2 max-sm:flex-wrap max-sm:gap-y-2">
                     <ListButton name="play" primary icon={<Play size={16} fill="currentColor" />} disabled={!actions.capabilities.scope.enabled} onClick={actions.playScope}>
                         {t('libraryList.playAll')}
                     </ListButton>
@@ -348,7 +348,7 @@ const ListCollectionView: React.FC<LibraryCollectionSurfaceProps> = ({
                         />
                     )}
                     <ListMenu items={menu} />
-                    <span className="min-w-2 flex-1" />
+                    <span className="min-w-2 flex-1 max-sm:hidden" />
                     {supportsLocalTrackSorting && (
                         <span className="flex shrink-0 items-center">
                             <LocalTrackSortMenu field={sortField} onFieldChange={setSortField} />

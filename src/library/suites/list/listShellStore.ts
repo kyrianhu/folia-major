@@ -20,6 +20,15 @@ type ListShellState = {
     setView: (view: 'mine' | 'browse') => void;
     /** 展开着歌单的平台。 */
     expandedProviders: Readonly<Record<string, boolean>>;
+    /** 手机排法里拉起的那一页（资料库或搜索，内容都是侧栏）；没拉起时为 null。 */
+    phoneSheet: 'library' | 'search' | null;
+    setPhoneSheet: (sheet: 'library' | 'search' | null) => void;
+    /**
+     * 侧栏要回首页时从集合里退出来：退栈是浏览器后退，落地时宿主照那一格历史恢复搜索页（集合是从搜索结果里打开的就会）。
+     * 侧栏的去处都不要搜索页，退到首页后舞台再把它收起。
+     */
+    hideSearchAfterPop: boolean;
+    setHideSearchAfterPop: (hide: boolean) => void;
     setHome: (home: LibraryHomeSurfaceProps | null) => void;
     enterLayer: (collection: LibraryCollectionDescriptor, popToHome: () => void) => void;
     leaveLayer: (popToHome: () => void) => void;
@@ -33,6 +42,10 @@ export const useListShellStore = create<ListShellState>(set => ({
     openCollection: null,
     pendingCollection: null,
     expandedProviders: {},
+    phoneSheet: null,
+    setPhoneSheet: phoneSheet => set({ phoneSheet }),
+    hideSearchAfterPop: false,
+    setHideSearchAfterPop: hideSearchAfterPop => set({ hideSearchAfterPop }),
     view: 'mine',
     setView: view => set({ view }),
     setHome: home => set({ home }),
@@ -47,9 +60,10 @@ export const useListShellStore = create<ListShellState>(set => ({
 
 /** 从侧栏打开一个集合：在首页直接打开；在别的集合里先退回首页，退到了再打开（不在旧集合上再叠一层）。 */
 export const openFromSidebar = (collection: LibraryCollectionDescriptor): void => {
-    const { home, popToHome, setPendingCollection } = useListShellStore.getState();
+    const { home, popToHome, setPendingCollection, setHideSearchAfterPop } = useListShellStore.getState();
     if (popToHome) {
         setPendingCollection(collection);
+        setHideSearchAfterPop(true);
         popToHome();
         return;
     }
@@ -58,7 +72,9 @@ export const openFromSidebar = (collection: LibraryCollectionDescriptor): void =
 
 /** 侧栏切到首页的某一页：在集合里先退回首页。 */
 export const leaveToHome = (): void => {
-    const { popToHome, setPendingCollection } = useListShellStore.getState();
+    const { popToHome, setPendingCollection, setHideSearchAfterPop } = useListShellStore.getState();
     setPendingCollection(null);
-    popToHome?.();
+    if (!popToHome) return;
+    setHideSearchAfterPop(true);
+    popToHome();
 };

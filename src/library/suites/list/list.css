@@ -53,3 +53,25 @@
     background: rgba(255, 255, 255, 0.14);
     color: #fff;
 }
+
+/* 手机排法（窄于 640px，和 Tailwind 的 sm 断点同一个数）：资料库那一页的行、歌曲行尾的键要够手指点。 */
+@media (max-width: 639.98px) {
+    [data-list-phone-sheet] [data-list-nav] {
+        height: 46px;
+        font-size: 15px;
+    }
+
+    [data-list-phone-sheet] [data-list-expand] {
+        width: 40px;
+        height: 40px;
+    }
+
+    [data-list-phone-sheet] [data-list-search] {
+        font-size: 16px;
+    }
+
+    [data-list-row] [data-list-row-action] {
+        width: 40px;
+        height: 40px;
+    }
+}

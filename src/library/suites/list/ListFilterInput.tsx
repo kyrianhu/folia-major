@@ -10,7 +10,7 @@ type ListFilterInputProps = { value: string; onChange: (value: string) => void; 
 const ListFilterInput: React.FC<ListFilterInputProps> = ({ value, onChange, inputRef, placeholder }) => {
     const { t } = useTranslation();
     return (
-        <label className="flex h-9 w-56 min-w-0 shrink items-center gap-2 rounded-full bg-[color-mix(in_srgb,var(--text-primary)_7%,transparent)] px-3 focus-within:ring-1 focus-within:ring-[color-mix(in_srgb,var(--text-primary)_30%,transparent)]">
+        <label className="flex h-9 w-56 min-w-0 shrink items-center max-sm:w-full max-sm:basis-full gap-2 rounded-full bg-[color-mix(in_srgb,var(--text-primary)_7%,transparent)] px-3 focus-within:ring-1 focus-within:ring-[color-mix(in_srgb,var(--text-primary)_30%,transparent)]">
             <Search size={15} className="shrink-0 opacity-50" aria-hidden />
             <input
                 ref={inputRef}

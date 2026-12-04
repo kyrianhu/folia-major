@@ -172,7 +172,7 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
                         color: theme.primaryColor,
                         // 有固定侧栏、停靠播放条的资料库界面（列表）：搜索页只占内容区。没有时变量不在，铺满。
                         left: 'var(--library-rail-left, 0px)',
-                        bottom: 'var(--docked-player-height, 0px)',
+                        bottom: 'calc(var(--docked-player-height, 0px) + var(--list-tabbar-height, 0px))',
                         backgroundColor: paperColor,
                         backdropFilter: 'blur(24px)',
                         '--search-ink': theme.primaryColor,

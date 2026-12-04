@@ -19,7 +19,8 @@ import { providerDisplayName } from '../../../i18n/providerName';
 import { openSettings } from '../../../stores/useSettingsModalStore';
 import { ALL_SEARCH_SOURCES, useSearchNavigationStore } from '../../../stores/useSearchNavigationStore';
 import ListCover from './ListCover';
-import { LIST_RAIL_COMPACT_WIDTH, LIST_RAIL_WIDTH, useListRailCompact, useListRailVariable } from './listLayout';
+import { LIST_RAIL_COMPACT_WIDTH, LIST_RAIL_WIDTH, useListPhone, useListRailCompact, useListRailVariable, useListTabbarVariable } from './listLayout';
+import ListPhoneNav from './ListPhoneNav';
 import { leaveToHome, openFromSidebar, useListShellStore } from './listShellStore';
 import './list.css';
 
@@ -27,6 +28,7 @@ import './list.css';
 // 列表界面的常驻舞台：左边的侧栏。首页、集合、歌手页换来换去，它不重挂。从上到下是搜索框、我的（Folia 歌单、本地、
 // Navidrome）、平台（每家一行，点开就是它的歌单，所有已登录的平台同时看得到，不用先切平台），最下面是设置。
 // 平台的登录、切换都走账户 controller 与共用的登录窗口；打开歌单交给宿主（在集合里先退回首页再打开）。
+// 手机上不画侧栏：同样的搜索框与导航放进底部页签拉起的一整页（ListPhoneNav）。
 
 const STATUS_KEYS: Partial<Record<RowStatus, string>> = {
     'ran-out': 'libraryList.statusRanOut',
@@ -269,6 +271,8 @@ const SidebarSearch: React.FC<{ home: LibraryHomeSurfaceProps; compact: boolean 
         const source = store.searchSourceTab || ALL_SEARCH_SOURCES;
         store.setSearchQuery(query);
         leaveToHome();
+        // 这一处要的就是搜索页：退回首页后别把它收起来。
+        useListShellStore.getState().setHideSearchAfterPop(false);
         const didSearch = await store.submitSearch({
             query,
             sourceTab: source,
@@ -322,12 +326,28 @@ const ListStage: React.FC<LibrarySuiteStageProps> = ({ theme, isDaylight, naviga
     const { t } = useTranslation();
     const home = useListShellStore(state => state.home);
     const pending = useListShellStore(state => state.pendingCollection);
-    const compact = useListRailCompact();
-    const width = compact ? LIST_RAIL_COMPACT_WIDTH : LIST_RAIL_WIDTH;
+    const narrow = useListRailCompact();
+    const phone = useListPhone();
+    // 手机上侧栏的内容在拉起的一整页里，要完整的一行一行，不是只有图标的窄条。
+    const compact = narrow && !phone;
+    const width = phone ? 0 : compact ? LIST_RAIL_COMPACT_WIDTH : LIST_RAIL_WIDTH;
     useListRailVariable(width);
+    useListTabbarVariable(phone);
+    const setPhoneSheet = useListShellStore(state => state.setPhoneSheet);
+    useEffect(() => {
+        if (!phone) setPhoneSheet(null);
+    }, [phone, setPhoneSheet]);
 
     // 列表界面是实色的，完全盖住播放页：下面的歌词动画不必再跑。
     useEffect(() => reportPlayerOcclusion(true), [reportPlayerOcclusion]);
+
+    // 从集合退回首页时宿主照历史把搜索页恢复了出来：侧栏的去处不要它（要在打开下一个集合之前收起）。
+    const hideSearchAfterPop = useListShellStore(state => state.hideSearchAfterPop);
+    useEffect(() => {
+        if (!hideSearchAfterPop || navigation.depth > 0) return;
+        useListShellStore.getState().setHideSearchAfterPop(false);
+        useSearchNavigationStore.getState().hideSearchOverlay();
+    }, [hideSearchAfterPop, navigation.depth]);
 
     // 侧栏在集合里换位置：先退回首页（弹栈是异步的），退到了再打开新的。
     useEffect(() => {
@@ -335,6 +355,30 @@ const ListStage: React.FC<LibrarySuiteStageProps> = ({ theme, isDaylight, naviga
         useListShellStore.getState().setPendingCollection(null);
         home.onOpenGridView(pending);
     }, [home, navigation.depth, pending]);
+
+    const surfaceStyle = {
+        ...settingsTokens(isDaylight, theme),
+        '--login-edge': 'var(--bg-color)',
+        color: 'var(--text-primary)',
+        backgroundColor: 'color-mix(in srgb, var(--text-primary) 4%, var(--bg-color))',
+    } as React.CSSProperties;
+
+    if (phone) {
+        return (
+            <div data-library-stage="list" data-list-phone>
+                <ListPhoneNav
+                    home={home}
+                    style={surfaceStyle}
+                    sheet={home ? (
+                        <>
+                            <SidebarSearch home={home} compact={false} />
+                            <Sidebar home={home} compact={false} />
+                        </>
+                    ) : null}
+                />
+            </div>
+        );
+    }
 
     return (
         <aside

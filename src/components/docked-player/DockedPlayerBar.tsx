@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
+import { motion, useTransform } from 'framer-motion';
 import { ChevronUp, Disc3, Heart, ListMusic, Loader2, Pause, Play, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-react';
 import type FloatingPlayerControls from '../FloatingPlayerControls';
 import { PlayerState } from '../../types';
@@ -12,11 +13,12 @@ import { getSizedCoverUrl } from '../../utils/coverUrl';
 import { formatSongName } from '../../utils/songNameFormatter';
 import { selectDisplayCoverUrl, selectDisplayPlayerState, selectDisplaySong, usePlaybackStore } from '../../stores/usePlaybackStore';
 import { useAudioSettingsStore } from '../../stores/useAudioSettingsStore';
-import { DOCKED_PLAYER_HEIGHT, DOCKED_PLAYER_HEIGHT_VAR } from './dockedPlayerLayout';
+import { DOCKED_PLAYER_BOTTOM, DOCKED_PLAYER_HEIGHT, DOCKED_PLAYER_HEIGHT_VAR, DOCKED_PLAYER_PHONE_HEIGHT, useDockedPlayerPhone } from './dockedPlayerLayout';
 
 // src/components/docked-player/DockedPlayerBar.tsx
 // 停靠在窗口底边的播放条：左边是歌，中间是控制和进度，右边是音量、队列、进播放页。和浮动胶囊收同一份 props
 // （buildAppOverlaysModel 的 floatingControls），按钮的规则也是同一套；没有歌时不画。高度写进 CSS 变量，内容区让位。
+// 手机上是一行的迷你条：封面与歌名（点开播放页，进度、循环、洗牌都在那里）、喜欢、播放、下一首、队列，顶边一道细进度。
 
 type DockedPlayerBarProps = React.ComponentProps<typeof FloatingPlayerControls>;
 
@@ -60,6 +62,12 @@ const VolumeControl: React.FC = () => {
     );
 };
 
+/** 迷你条顶边的细进度：跟着播放位置走，不让整条播放条每帧重渲染。 */
+const PhoneProgress: React.FC<{ currentTime: DockedPlayerBarProps['currentTime']; duration: number }> = ({ currentTime, duration }) => {
+    const width = useTransform(currentTime, time => `${duration > 0 ? Math.min(100, Math.max(0, (time / duration) * 100)) : 0}%`);
+    return <motion.span className="block h-full" style={{ width, backgroundColor: 'var(--text-accent)' }} />;
+};
+
 const DockedPlayerBar: React.FC<DockedPlayerBarProps> = ({
     currentTime, duration, loopMode, canTogglePlay, onSeek, onTogglePlay, onToggleLoop, onNavigateToPlayer,
     isDaylight, controlsDisabled = false, trackNavigation, slotContext,
@@ -69,14 +77,16 @@ const DockedPlayerBar: React.FC<DockedPlayerBarProps> = ({
     const coverUrl = usePlaybackStore(selectDisplayCoverUrl);
     const playerState = usePlaybackStore(selectDisplayPlayerState);
     const isLoading = usePlaybackStore(state => state.isLoadingToPlay);
+    const phone = useDockedPlayerPhone();
+    const height = phone ? DOCKED_PLAYER_PHONE_HEIGHT : DOCKED_PLAYER_HEIGHT;
 
     useEffect(() => {
         const root = document.documentElement;
-        root.style.setProperty(DOCKED_PLAYER_HEIGHT_VAR, `${DOCKED_PLAYER_HEIGHT}px`);
+        root.style.setProperty(DOCKED_PLAYER_HEIGHT_VAR, `${height}px`);
         return () => {
             root.style.removeProperty(DOCKED_PLAYER_HEIGHT_VAR);
         };
-    }, []);
+    }, [height]);
 
     if (!song) return null;
     const isPlaying = playerState === PlayerState.PLAYING;
@@ -85,13 +95,73 @@ const DockedPlayerBar: React.FC<DockedPlayerBarProps> = ({
     const cover = coverUrl ? getSizedCoverUrl(coverUrl, 120) : null;
     const canShuffle = slotContext.canShuffle && !controlsDisabled;
     const canOpenQueue = slotContext.canInvokeCommandById('queue');
+    const toggleIcon = isLoading && !canTogglePlay
+        ? <Loader2 size={18} className="animate-spin" />
+        : isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" className="translate-x-px" />;
+
+    if (phone) {
+        return (
+            <section
+                aria-label={t('libraryList.expandPlayer')}
+                data-docked-player
+                data-docked-player-phone
+                className="pointer-events-auto fixed left-0 right-0 z-[90] flex items-center gap-1 border-t border-[color-mix(in_srgb,var(--text-primary)_9%,transparent)] pl-2 pr-1"
+                style={{ height, bottom: DOCKED_PLAYER_BOTTOM, color: 'var(--text-primary)', backgroundColor: 'color-mix(in srgb, var(--text-primary) 6%, var(--bg-color))' }}
+            >
+                <span aria-hidden className="absolute inset-x-0 top-0 h-[2px] bg-[color-mix(in_srgb,var(--text-primary)_12%,transparent)]">
+                    <PhoneProgress currentTime={currentTime} duration={duration} />
+                </span>
+                <button
+                    type="button"
+                    onClick={onNavigateToPlayer}
+                    aria-label={t('libraryList.expandPlayer')}
+                    data-docked-player-expand
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                >
+                    <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-md bg-[color-mix(in_srgb,var(--text-primary)_8%,transparent)]">
+                        {cover ? <img src={cover} alt="" draggable={false} className="h-full w-full object-cover" /> : <Disc3 size={20} className="opacity-40" />}
+                    </span>
+                    <span className="min-w-0">
+                        <span className="block truncate text-[14px] font-medium">{formatSongName(song)}</span>
+                        <span className="block truncate text-[12px] opacity-55">{getSongArtistLabel(song)}</span>
+                    </span>
+                </button>
+                <button
+                    type="button"
+                    className={iconButton}
+                    onClick={slotContext.onLike}
+                    disabled={slotContext.likeDisabled}
+                    aria-pressed={slotContext.isLiked}
+                    aria-label={t('options.playerControlSlotAction_like')}
+                >
+                    <Heart size={18} fill={slotContext.isLiked ? 'currentColor' : 'none'} style={{ color: slotContext.isLiked ? 'var(--text-accent)' : undefined }} />
+                </button>
+                <button
+                    type="button"
+                    onClick={onTogglePlay}
+                    disabled={!canTogglePlay || controlsDisabled}
+                    aria-label={t(isPlaying ? 'ui.pause' : 'ui.play')}
+                    data-docked-player-toggle
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full transition disabled:opacity-40"
+                >
+                    {toggleIcon}
+                </button>
+                <button type="button" className={iconButton} onClick={trackNavigation?.onNext} disabled={!trackNavigation?.canNext} aria-label={t('options.playerControlSlotAction_next')}>
+                    <SkipForward size={19} fill="currentColor" />
+                </button>
+                <button type="button" className={iconButton} onClick={() => slotContext.invokeCommandById('queue')} disabled={!canOpenQueue} aria-label={t('libraryList.queue')}>
+                    <ListMusic size={19} />
+                </button>
+            </section>
+        );
+    }
 
     return (
         <section
             aria-label={t('libraryList.expandPlayer')}
             data-docked-player
-            className="pointer-events-auto fixed bottom-0 left-0 right-0 z-[90] grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)] items-center gap-4 border-t border-[color-mix(in_srgb,var(--text-primary)_9%,transparent)] px-4"
-            style={{ height: DOCKED_PLAYER_HEIGHT, color: 'var(--text-primary)', backgroundColor: 'color-mix(in srgb, var(--text-primary) 5%, var(--bg-color))' }}
+            className="pointer-events-auto fixed left-0 right-0 z-[90] grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)] items-center gap-4 border-t border-[color-mix(in_srgb,var(--text-primary)_9%,transparent)] px-4"
+            style={{ height, bottom: DOCKED_PLAYER_BOTTOM, color: 'var(--text-primary)', backgroundColor: 'color-mix(in srgb, var(--text-primary) 5%, var(--bg-color))' }}
         >
             <div className="flex min-w-0 items-center gap-3">
                 <button
@@ -138,7 +208,7 @@ const DockedPlayerBar: React.FC<DockedPlayerBarProps> = ({
                         data-docked-player-toggle
                         className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--text-primary)] text-[color:var(--bg-color)] transition enabled:hover:scale-105 disabled:opacity-40"
                     >
-                        {isLoading && !canTogglePlay ? <Loader2 size={18} className="animate-spin" /> : isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" className="translate-x-px" />}
+                        {toggleIcon}
                     </button>
                     <button type="button" className={iconButton} onClick={trackNavigation?.onNext} disabled={!trackNavigation?.canNext} aria-label={t('options.playerControlSlotAction_next')} title={trackNavigation?.nextTitle ?? t('options.playerControlSlotAction_next')}>
                         <SkipForward size={19} fill="currentColor" />

@@ -278,7 +278,7 @@ const ListMine: React.FC<LibraryHomeSurfaceProps> = ({ account, localSongs, loca
             className={`fixed right-0 top-0 flex flex-col overflow-hidden ${LIST_TITLEBAR_GUTTER}`}
             style={LIST_CONTENT_STYLE}
         >
-            <header className="flex shrink-0 items-end gap-3 px-5 pb-3">
+            <header className="flex shrink-0 items-end gap-3 px-5 pb-3 max-sm:gap-2 max-sm:px-4">
                 <div className="min-w-0 flex-1">
                     <h1 className="truncate text-[26px] font-bold leading-tight" data-list-title>{t('libraryList.myMusic')}</h1>
                     <p className="mt-0.5 flex items-center gap-1.5 truncate text-[12px] opacity-55" data-list-mine-status>
@@ -294,7 +294,7 @@ const ListMine: React.FC<LibraryHomeSurfaceProps> = ({ account, localSongs, loca
                     onClick={() => setShelfOpen(open => !open)}
                 />
                 <ListButton name="refresh-mine" icon={<RefreshCw size={15} className={isReading ? 'animate-spin' : ''} />} title={t('options.refresh')} disabled={isReading} onClick={() => void refreshUnifiedLibrary(true)} />
-                <ListButton name="mine-options" icon={<SlidersHorizontal size={16} />} onClick={() => setOptionsOpen(true)}>{t('libraryList.optionsButton')}</ListButton>
+                <ListButton name="mine-options" iconOnlyOnPhone icon={<SlidersHorizontal size={16} />} onClick={() => setOptionsOpen(true)}>{t('libraryList.optionsButton')}</ListButton>
             </header>
             {shelfOpen && (
                 <ListLikedShelf
@@ -308,11 +308,11 @@ const ListMine: React.FC<LibraryHomeSurfaceProps> = ({ account, localSongs, loca
                     onPlay={playShelf}
                 />
             )}
-            <div className="flex shrink-0 items-center gap-2 px-5 pb-3 pt-4">
+            <div className="flex shrink-0 items-center gap-2 px-5 pb-3 pt-4 max-sm:flex-wrap max-sm:gap-y-2 max-sm:px-4">
                 <ListButton name="play" primary icon={<Play size={16} fill="currentColor" />} disabled={!canPlay} onClick={() => playback.playAll(songs)}>{t('libraryList.playAll')}</ListButton>
                 <ListButton name="shuffle" icon={<Shuffle size={16} />} disabled={!canPlay} onClick={() => playback.playAll(songs, { shuffle: true })}>{t('libraryList.shuffle')}</ListButton>
                 <ListButton name="enqueue" icon={<ListPlus size={17} />} title={t('libraryList.enqueueAll')} disabled={!canPlay} onClick={() => playback.enqueueAll(songs)} />
-                <span className="min-w-2 flex-1" />
+                <span className="min-w-2 flex-1 max-sm:hidden" />
                 <ListTabs
                     label={t('libraryList.sort')}
                     tabs={SORTS.map(key => ({ key, label: t(`libraryList.sort_${key}`), active: key === sort }))}

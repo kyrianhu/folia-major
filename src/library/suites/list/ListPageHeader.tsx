@@ -5,8 +5,11 @@ import { useTranslation } from 'react-i18next';
 // src/library/suites/list/ListPageHeader.tsx
 // 列表界面里各页共用的零件：页顶的拖拽留白、返回键、按钮、分段页签。
 
-/** 桌面版自绘标题栏的拖拽区盖在窗口最上面 32px：各页的内容从它下面开始。 */
-export const LIST_TITLEBAR_GUTTER = 'pt-10';
+/**
+ * 桌面版自绘标题栏的拖拽区盖在窗口最上面 32px：各页的内容从它下面开始。手机上没有标题栏，
+ * 让开系统状态栏（安卓的 WebView 画到状态栏底下）就够了。
+ */
+export const LIST_TITLEBAR_GUTTER = 'pt-10 max-sm:pt-[max(12px,env(safe-area-inset-top))]';
 
 export const ListBackButton: React.FC<{ onClick: () => void }> = ({ onClick }) => {
     const { t } = useTranslation();
@@ -33,25 +36,27 @@ type ListButtonProps = {
     title?: string;
     pressed?: boolean;
     name?: string;
+    /** 手机上只留图标（字收进 title 与读屏的名字）：页头放不下一排带字的按钮。 */
+    iconOnlyOnPhone?: boolean;
 };
 
-export const ListButton: React.FC<ListButtonProps> = ({ icon, children, onClick, primary, disabled, title, pressed, name }) => (
+export const ListButton: React.FC<ListButtonProps> = ({ icon, children, onClick, primary, disabled, title, pressed, name, iconOnlyOnPhone }) => (
     <button
         type="button"
         onClick={onClick}
         disabled={disabled}
-        title={title}
-        aria-label={children ? undefined : title}
+        title={title ?? (iconOnlyOnPhone && typeof children === 'string' ? children : undefined)}
+        aria-label={children && !iconOnlyOnPhone ? undefined : title ?? (typeof children === 'string' ? children : undefined)}
         aria-pressed={pressed}
         data-list-action={name}
-        className={`inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-full text-[13px] font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${children ? 'px-4' : 'w-9'} ${
+        className={`inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-full text-[13px] font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${children ? 'px-4' : 'w-9'} ${children && iconOnlyOnPhone ? 'max-sm:w-9 max-sm:px-0' : ''} ${
             primary
                 ? 'bg-[var(--text-accent)] text-[color:var(--text-on-accent)] enabled:hover:opacity-90'
                 : 'bg-[color-mix(in_srgb,var(--text-primary)_8%,transparent)] enabled:hover:bg-[color-mix(in_srgb,var(--text-primary)_14%,transparent)]'
         }`}
     >
         {icon}
-        {children}
+        {children && iconOnlyOnPhone ? <span className="max-sm:hidden">{children}</span> : children}
     </button>
 );
 

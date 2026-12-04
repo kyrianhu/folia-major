@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FileUp, FolderPlus, ListMusic, ListPlus, Loader2, RefreshCw } from 'lucide-react';
+import { FileUp, FolderPlus, ListMusic, ListPlus, Loader2, RefreshCw, Smartphone } from 'lucide-react';
 import type { LocalLibraryGroup } from '../../../types';
 import type { LibraryHomeSurfaceProps } from '../../core/suite/suite.contract';
 import type { LibraryHomeCard, LibraryHomeTabKey } from '../../core/home/homeModel.contract';
@@ -22,6 +22,7 @@ import HomeLoginPanel from '../../../components/login/HomeLoginPanel';
 import { openFoliaPlaylistDialog } from '../../../components/folia-playlists/foliaPlaylistDialogStore';
 import { openSettings } from '../../../stores/useSettingsModalStore';
 import { useSearchNavigationStore } from '../../../stores/useSearchNavigationStore';
+import { IS_ANDROID_WEBVIEW } from '../../../utils/platform';
 import ListCardGrid from './ListCardGrid';
 import ListFilterInput from './ListFilterInput';
 import { LIST_TITLEBAR_GUTTER, ListButton, ListTabs, type ListTab } from './ListPageHeader';
@@ -110,6 +111,19 @@ const ListBrowse: React.FC<LibraryHomeSurfaceProps> = (props) => {
             {actionState.scan?.active ? `${t('options.scanProgress')} ${scanPercent}%` : t('localMusic.importFolder')}
         </ListButton>
     );
+    // 安卓：系统媒体库里的歌一键收进来（导入文件夹走系统的文件选择）。桌面没有这一颗。
+    const scanDevice = actionState.deviceScanAvailable ? (
+        <ListButton
+            name="scan-device-music"
+            primary={localSongs.length === 0}
+            iconOnlyOnPhone={localSongs.length > 0}
+            icon={actionState.scanningDevice ? <Loader2 size={16} className="animate-spin" /> : <Smartphone size={16} />}
+            disabled={importBusy && !actionState.scanningDevice}
+            onClick={() => void homeResources.actions.scanDeviceMusic()}
+        >
+            {actionState.scanningDevice ? t('options.scanning') : t('localMusic.scanDeviceMusic')}
+        </ListButton>
+    ) : null;
 
     // 「全部歌曲」已经是最前面的页签，不再重复摆一张卡。
     const localCards = useMemo(() => (local.activeSection.key === 'folders'
@@ -161,6 +175,7 @@ const ListBrowse: React.FC<LibraryHomeSurfaceProps> = (props) => {
             actions: (
                 <>
                     {importFolder}
+                    {scanDevice}
                     <ListButton
                         name="refresh-folders"
                         icon={<RefreshCw size={16} className={actionState.refreshingFolders ? 'animate-spin' : ''} />}
@@ -276,8 +291,8 @@ const ListBrowse: React.FC<LibraryHomeSurfaceProps> = (props) => {
                             <Placeholder text={normalizedQuery ? t('home.gridSearchNoResults') : isOnline && accountView === 'resolving' ? t('playlist.loading') : section.emptyText}>
                                 {group === 'local' && localSongs.length === 0 ? (
                                     <>
-                                        {importFolder}
-                                        <p className="max-w-md text-center text-[12px] leading-5 opacity-55">{t('libraryList.nasHint')}</p>
+                                        <span className="flex flex-wrap justify-center gap-2">{importFolder}{scanDevice}</span>
+                                        <p className="max-w-md text-center text-[12px] leading-5 opacity-55">{t(IS_ANDROID_WEBVIEW ? 'libraryList.nasHintAndroid' : 'libraryList.nasHint')}</p>
                                     </>
                                 ) : null}
                             </Placeholder>
@@ -292,12 +307,12 @@ const ListBrowse: React.FC<LibraryHomeSurfaceProps> = (props) => {
 };
 
 const HomeHeader: React.FC<{ title: string; tabs: ListTab[]; onSelectTab: (key: string) => void; actions: React.ReactNode; filter: React.ReactNode }> = ({ title, tabs, onSelectTab, actions, filter }) => (
-    <header className="shrink-0 px-5 pb-4">
+    <header className="shrink-0 px-5 pb-4 max-sm:px-4">
         <h1 className="truncate text-[26px] font-bold leading-tight" data-list-title>{title}</h1>
-        <div className="mt-3 flex items-center gap-2">
+        <div className="mt-3 flex items-center gap-2 max-sm:flex-wrap max-sm:gap-y-2">
             {tabs.length > 0 && <ListTabs tabs={tabs} label={title} onSelect={onSelectTab} />}
             {actions}
-            <span className="min-w-2 flex-1" />
+            <span className="min-w-2 flex-1 max-sm:hidden" />
             {filter}
         </div>
     </header>

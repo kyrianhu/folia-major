@@ -18,8 +18,10 @@ import ListSourceMark from './ListSourceMark';
 // src/library/suites/list/ListTrackRow.tsx
 // 歌曲表格的一行：序号（悬停变播放键，正在放的那首是跳动的柱子）、封面与歌名、歌手、专辑、来源、时长，
 // 行尾悬停出现的操作（收藏到歌单、加入队列、匹配信息、删除）。双击播放。歌手名、专辑名能打开时是链接。
+// 手机上一行两层字：封面、歌名，下面是来源记号与歌手 · 专辑；点一下就放，行尾常驻加入队列（没有悬停）。
 
 export const LIST_TRACK_ROW_HEIGHT = 52;
+export const LIST_TRACK_PHONE_ROW_HEIGHT = 62;
 
 /** 表格的列：有没有专辑、来源两列由外面按集合与宽度决定，所以用 CSS 变量给。 */
 export const LIST_TRACK_GRID = 'grid grid-cols-[40px_minmax(0,5fr)_minmax(0,3fr)_minmax(0,3fr)_var(--list-source-col,0px)_56px_128px] items-center gap-x-3 px-5';
@@ -48,6 +50,8 @@ export type ListTrackRowProps = {
     onRemoveRow?: (row: number) => void;
     onOpenAlbumRow?: (row: number) => void;
     onOpenArtistRow?: (row: number, link: TrackArtistLink) => void;
+    /** 手机排法（表格按窗口宽度给）。 */
+    phone?: boolean;
 };
 
 const ActionButton: React.FC<{ label: string; onClick: () => void; children: React.ReactNode; name: string }> = ({ label, onClick, children, name }) => (
@@ -97,6 +101,7 @@ const ListTrackRow = ({
     onRemoveRow,
     onOpenAlbumRow,
     onOpenArtistRow,
+    phone,
 }: RowComponentProps<ListTrackRowProps>): React.ReactElement | null => {
     const { t } = useTranslation();
     const displayIndex = rowDisplayIndexes[index];
@@ -123,6 +128,56 @@ const ListTrackRow = ({
     const canOpenAlbum = Boolean(onOpenAlbumRow && albumName && resolveTrackAlbumLink(track, canResolveSongCatalogRef));
     const tag = unavailable ? t('status.songUnavailableTag') : track.isVideo ? t('status.songVideoTag') : '';
     const playOrToggle = () => (isCurrent && onTogglePlayback ? onTogglePlayback() : onPlayRow(index));
+
+    if (phone) {
+        const source = renderSource ? renderSource(displayIndex) : showSource ? <ListSourceMark track={track} /> : null;
+        const subtitle = [getSongArtistLabel(track), albumName].filter(Boolean).join(' · ');
+        return (
+            <div
+                role="option"
+                aria-selected={isFocused}
+                aria-busy={isPending || undefined}
+                data-list-row={index}
+                data-library-entry={entryKey}
+                data-list-current={isCurrent || undefined}
+                onClick={() => {
+                    onFocusRow(index);
+                    if (!unavailable) playOrToggle();
+                }}
+                style={{ ...style, opacity: unavailable || isPending ? 0.4 : undefined }}
+                className="px-2"
+            >
+                <div className="flex h-full cursor-default select-none items-center gap-3 rounded-lg px-2 active:bg-[color-mix(in_srgb,var(--text-primary)_8%,transparent)]">
+                    <span className="relative grid h-11 w-11 shrink-0 place-items-center">
+                        {showCover
+                            ? <ListCover url={getSongCoverUrl(track)} size={44} className="h-11 w-11" />
+                            : <span className="tabular-nums text-[13px] opacity-45">{displayIndex + 1}</span>}
+                        {(isCurrent || isPending) && (
+                            <span className={`absolute inset-0 grid place-items-center rounded-md ${showCover ? 'bg-black/45 text-white' : ''}`}>
+                                {isPending ? <Loader2 size={16} className="animate-spin" /> : <PlayingBars paused={isPaused} />}
+                            </span>
+                        )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                        <span className="flex min-w-0 items-center gap-2 text-[15px]" style={{ color: isCurrent ? 'var(--text-accent)' : undefined }}>
+                            <span className="truncate font-medium">{formatSongName(track)}</span>
+                            {tag ? <span className="shrink-0 rounded border border-current/20 px-1 text-[10px] opacity-60">{tag}</span> : null}
+                        </span>
+                        <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px]">
+                            {source ? <span className="flex shrink-0 items-center">{source}</span> : null}
+                            <span className="truncate opacity-60">{subtitle}</span>
+                        </span>
+                    </span>
+                    {!unavailable && (
+                        <ActionButton name="enqueue" label={t('libraryTui.enqueue')} onClick={() => onEnqueueRow(index)}><ListPlus size={17} /></ActionButton>
+                    )}
+                    {onRemoveRow && (
+                        <ActionButton name="remove" label={removeLabel} onClick={() => onRemoveRow(index)}><Trash2 size={16} /></ActionButton>
+                    )}
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div

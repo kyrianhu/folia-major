@@ -117,17 +117,17 @@ const ListArtistView: React.FC<LibraryArtistSurfaceProps> = ({
             style={LIST_CONTENT_STYLE}
         >
             <div className="custom-scrollbar list-scroll min-h-0 flex-1 overflow-y-auto">
-                <header className="flex items-end gap-5 px-5 pb-4">
+                <header className="flex items-end gap-5 px-5 pb-4 max-sm:gap-3 max-sm:px-4">
                     <ListBackButton onClick={onDone} />
-                    <ListCover url={detail?.coverUrl ?? collection.coverUrl} size={128} kind="artist" className="h-32 w-32 shadow-lg" />
+                    <ListCover url={detail?.coverUrl ?? collection.coverUrl} size={128} kind="artist" className="h-32 w-32 shadow-lg max-sm:h-20 max-sm:w-20" />
                     <div className="min-w-0 flex-1 pb-1">
-                        <h1 className="truncate text-[28px] font-bold leading-tight" data-list-title>{detail?.name ?? collection.name}</h1>
+                        <h1 className="truncate text-[28px] font-bold leading-tight max-sm:text-[20px]" data-list-title>{detail?.name ?? collection.name}</h1>
                         {detail?.description && (
                             <button type="button" onClick={() => setBioOpen(open => !open)} aria-expanded={bioOpen} className={`mt-1 max-w-3xl text-left text-[13px] leading-5 opacity-60 ${bioOpen ? '' : 'line-clamp-2'}`}>
                                 {detail.description}
                             </button>
                         )}
-                        <div className="mt-3 flex items-center gap-2">
+                        <div className="mt-3 flex items-center gap-2 max-sm:flex-wrap max-sm:gap-y-2">
                             <ListButton name="play" primary icon={<Play size={16} fill="currentColor" />} disabled={!offers('play-scope')} onClick={actions.playScope}>{t('libraryList.playTopSongs')}</ListButton>
                             <ListButton name="shuffle" icon={<Shuffle size={16} />} title={t('libraryList.shuffle')} disabled={!offers('shuffle-scope')} onClick={actions.shuffleScope} />
                             {offers('open-all-songs') && <ListButton name="all-songs" icon={<Disc3 size={16} />} onClick={actions.openAllSongs}>{t('libraryList.allSongs')}</ListButton>}
