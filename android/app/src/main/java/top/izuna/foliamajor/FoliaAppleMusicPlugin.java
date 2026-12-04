@@ -171,6 +171,7 @@ public class FoliaAppleMusicPlugin extends Plugin {
                 view.onResume();
                 view.resumeTimers();
                 note("page loaded " + lastPageUrl);
+                if (windowShown()) fitPageZoomSoon();
                 injectBridge();
                 tryMoveToStorefront();
             }
@@ -457,22 +458,61 @@ public class FoliaAppleMusicPlugin extends Plugin {
         return Math.round(value * density);
     }
 
-    /** A page opened by hand is the listener's to leave: one tap goes back to the app. */
+    /**
+     * A strip above Apple's page with the way back to the app: the sign-in flow and a page opened by
+     * hand both need it, and the hardware Back goes to the app's own page. It sits under the status bar
+     * and pushes the page down, so it never covers Apple's own buttons (Sign In is top right).
+     */
     private void showCloseButton(Activity activity) {
-        if (container == null || closeButton != null) return;
-        TextView button = new TextView(activity);
-        button.setText("×");
-        button.setTextSize(22f);
-        button.setTextColor(Color.WHITE);
-        button.setGravity(Gravity.CENTER);
-        button.setBackgroundColor(0x99000000);
-        button.setContentDescription("close");
-        button.setOnClickListener(view -> hideWindowNow());
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.END);
-        params.topMargin = dp(28);
-        params.rightMargin = dp(16);
-        container.addView(button, params);
-        closeButton = button;
+        if (container == null || webView == null || closeButton != null) return;
+        int statusBar = 0;
+        int statusBarId = activity.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        if (statusBarId > 0) statusBar = activity.getResources().getDimensionPixelSize(statusBarId);
+        int height = statusBar + dp(48);
+        TextView bar = new TextView(activity);
+        bar.setText("\u2715   Folia");
+        bar.setTextSize(17f);
+        bar.setTextColor(Color.WHITE);
+        bar.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        bar.setPadding(dp(20), statusBar, dp(20), 0);
+        bar.setBackgroundColor(0xFF09090B);
+        bar.setContentDescription("close");
+        bar.setOnClickListener(view -> hideWindowNow());
+        container.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height, Gravity.TOP));
+        FrameLayout.LayoutParams page = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        page.topMargin = height;
+        webView.setLayoutParams(page);
+        closeButton = bar;
+    }
+
+    /** Shown on screen right now (not the 1x1 keep-alive). UI thread only. */
+    private boolean windowShown() {
+        return container != null && container.getAlpha() > 0.5f && container.getWidth() > 1;
+    }
+
+    /**
+     * The WebView lives at 1x1 while hidden, and Chromium keeps the page zoom it settled on there
+     * once the view grows: Apple's page came up at 4x, too big to sign in. Once the full-size layout
+     * has happened, zoom back to the page's own scale. Pinch zoom stays off, so nothing else zooms it.
+     */
+    private void fitPageZoomSoon() {
+        handler.postDelayed(this::fitPageZoom, 200);
+        handler.postDelayed(this::fitPageZoom, 900);
+    }
+
+    private void fitPageZoom() {
+        if (webView == null || !windowShown()) return;
+        webView.evaluateJavascript("(window.visualViewport && visualViewport.scale) || 1", value -> {
+            float scale;
+            try {
+                scale = Float.parseFloat(value);
+            } catch (RuntimeException ignored) {
+                return;
+            }
+            if (webView == null || !(scale > 1.05f)) return;
+            note("page zoom " + scale + " fitted back to 1");
+            webView.zoomBy(Math.max(0.02f, 1f / scale));
+        });
     }
 
     private void hideWindowNow() {
@@ -482,6 +522,10 @@ public class FoliaAppleMusicPlugin extends Plugin {
         if (closeButton != null) {
             container.removeView(closeButton);
             closeButton = null;
+            if (webView != null) {
+                webView.setLayoutParams(new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
         }
     }
 
@@ -489,7 +533,6 @@ public class FoliaAppleMusicPlugin extends Plugin {
     public void showWindow(PluginCall call) {
         Activity activity = activity();
         if (activity == null) { call.reject("no activity"); return; }
-        boolean manual = Boolean.TRUE.equals(call.getBoolean("manual", false));
         activity.runOnUiThread(() -> {
             ensureWebView();
             if (container != null) {
@@ -498,7 +541,9 @@ public class FoliaAppleMusicPlugin extends Plugin {
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 container.setVisibility(ViewGroup.VISIBLE);
                 container.bringToFront();
-                if (manual) showCloseButton(activity);
+                // The sign-in flow needs a way out too: the hardware Back goes to the app's page, not this one.
+                showCloseButton(activity);
+                fitPageZoomSoon();
             }
             if (webView != null && !bridgeInjected) loadHome();
             call.resolve();
