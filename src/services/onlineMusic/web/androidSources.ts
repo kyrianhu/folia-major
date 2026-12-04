@@ -1,4 +1,5 @@
 import md5 from 'blueimp-md5';
+import { CapacitorHttp } from '@capacitor/core';
 import appleMusicPackage from 'virtual:folia-source/appleMusic';
 import bodianPackage from 'virtual:folia-source/bodian';
 import fnmusicPackage from 'virtual:folia-source/fnmusic';
@@ -13,6 +14,8 @@ import { createSource as createNeteaseSource } from '../../../../sources/netease
 import { PROXIED_COVER_HOSTS, createSource as createQqSource } from '../../../../sources/qq/core';
 import { connectAppleMusicTransport } from '../../../../sources/appleMusic/client/appleMusicTransport';
 import { connectAppleMusicLibraryName } from '../../../../sources/appleMusic/client/appleMusicData';
+import { connectAppleMusicNames } from '../../../../sources/appleMusic/client/appleMusicNames';
+import { createPublicNames } from '../../../../sources/appleMusic/core/publicNames';
 import { createAppleMusicSource } from '../../../../sources/appleMusic/client/appleMusicProvider';
 import { connectBodianTransport } from '../../../../sources/bodian/client/bodianTransport';
 import { createBodianSource } from '../../../../sources/bodian/client/bodianProvider';
@@ -140,6 +143,24 @@ const registerQq = (): string[] => registerFoliumWebSource({
     proxiedCoverHosts: PROXIED_COVER_HOSTS,
 });
 
+/**
+ * Apple Music 的国区叫法：桌面上是 main 入口（sources/appleMusic/core/publicNames.ts）问苹果公开的 iTunes 查询接口，
+ * 安卓没有 main 入口，同一个查询器在这里跑，出口换成原生 CapacitorHttp（WebView 里直接 fetch 会被 CORS 挡）。
+ * 只发目录歌曲的数字 id，不带 cookie、不带账号。
+ */
+const readPublicNames = createPublicNames({
+    fetch: async url => {
+        const response = await CapacitorHttp.get({ url, connectTimeout: 15_000, readTimeout: 15_000 });
+        const ok = response.status >= 200 && response.status < 300;
+        const body: unknown = typeof response.data === 'string' ? JSON.parse(response.data || '{}') : response.data;
+        return { ok, json: () => Promise.resolve(body) };
+    },
+    wait: ms => new Promise(resolve => { setTimeout(resolve, ms); }),
+    now: () => Date.now(),
+});
+
+const readAppleMusicPublicNames = (ids: string[]): Promise<unknown> => readPublicNames(ids.slice(0, 200));
+
 /** Apple Music：伴侣程序在原生 WebView 里（FoliaAppleMusic 插件），不是 rpc。 */
 const registerAppleMusic = (): string[] => registerFoliumWebSource({
     package: appleMusicPackage,
@@ -147,6 +168,7 @@ const registerAppleMusic = (): string[] => registerFoliumWebSource({
     create: env => {
         connectAppleMusicTransport({ call: pluginCall('appleMusic', () => nativeWindow()?.foliaAppleMusicRequest ?? null), error: env.error });
         connectAppleMusicLibraryName(() => env.translate('libraryPlaylistName'));
+        connectAppleMusicNames(readAppleMusicPublicNames);
         return createAppleMusicSource({ text: key => env.text(key), platform: 'android' });
     },
 });

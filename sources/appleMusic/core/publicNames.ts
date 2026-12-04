@@ -1,4 +1,4 @@
-// sources/appleMusic/main/publicNames.ts
+// sources/appleMusic/core/publicNames.ts（main 入口与安卓的 adapter 共用：只靠注入的 fetch，不碰 Electron）
 // 一批歌在国区怎么写。走苹果公开的 iTunes 查询接口（https://itunes.apple.com/lookup），不带登录、不带账号的任何东西，
 // 只发目录歌曲的数字 id。国区的商店不答歌曲，所以问台区、再拿没答出来的问港区：华语歌在那里写的就是中文原名（繁体），
 // 宿主再换成简体。日本、欧美的歌那里照原名写，不换字形——「夜に駆ける」「紅蓮華」不能被改写。分类笼统看不出来的

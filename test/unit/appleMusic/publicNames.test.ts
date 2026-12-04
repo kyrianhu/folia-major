@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createPublicNames } from '../../../sources/appleMusic/main/publicNames';
+import { createPublicNames } from '../../../sources/appleMusic/core/publicNames';
 
 // test/unit/appleMusic/publicNames.test.ts
 // 国区叫法的查询：先台区再港区、一次最多 100 首、两次之间隔 3.2 秒、只给华语歌标繁体、答不出的是 null、不带账号。

@@ -1,6 +1,6 @@
 import type { FoliumSourceMainApi } from '@folia/folium';
 import { createCompanionClient } from './companionClient.cjs';
-import { createPublicNames } from './publicNames';
+import { createPublicNames } from '../core/publicNames';
 
 // sources/appleMusic/main/index.ts
 // Apple Music 音源模组的 main 入口：迁之前 main.cjs 里的那一块（createCompanionClient、apple-music-request 通道、
