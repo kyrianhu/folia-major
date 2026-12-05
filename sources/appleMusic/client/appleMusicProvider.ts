@@ -33,13 +33,17 @@ const isEndedState = (state: number | null): boolean => state === 5 || state ===
 // this instead of ended (#1142, macOS WKWebView): read as the end only when the song was last heard
 // this close to its end.
 const STOPPED_STATE = 4;
-const STOPPED_AT_END_SLACK_MS = 3000;
+const STOPPED_AT_END_SLACK_MS = 3500;
 // MusicKit keeps saying it plays while the element under it sits in waiting and its clock stops (Apple's
 // Android WebView has, mid-song on DRM). An answer that does not move is a stalled stream, not listening
 // time: read as listening it pushes a later answer to the end of the song, and the track is skipped with
 // nothing said about why.
 const STALL_MOVE_SLACK_MS = 50;
 const STALL_AFTER_MS = 6000;
+// Near the very end of a song (catalog duration often overshoots actual audio frames by 1-3.5s on HLS/AAC),
+// stopping movement is natural completion rather than a mid-track DRM stall that should rewind and replay.
+const NEAR_END_STALL_AFTER_MS = 2500;
+const NEAR_END_STALL_SLACK_MS = 4000;
 // The player moved on to the prepared successor: that is this song's end only if it was heard up to its
 // end. A song it could not play is left behind exactly the same way (2026-11-20: a song that stalls at
 // 148 s, MusicKit goes on to the next one), and taken for an end it is skipped with nothing said.
@@ -331,30 +335,77 @@ export function createAppleMusicSource(env: AppleMusicSourceEnv): FoliumSourceDe
                     /** The player went on to the next song with this one unheard to its end. */
                     let movedOn = false;
                     if (attempt && playback === attempt && attempt.catalogId === (appleMusicLiveStationId(song) || appleMusicPlaybackSongId(song))) {
+                        const rawRepeatMode = (data as { repeatMode?: unknown } | null)?.repeatMode;
+                        const isRepeatingOne = rawRepeatMode === REPEAT_ONE_MODE;
                         if (status.mediaId === attempt.catalogId) {
                             attempt.hasPlayed ||= status.isPlaying;
                             if (status.durationMs > 0) attempt.durationMs = status.durationMs;
-                            // At its end MusicKit seeks back to 0 just before it clears the item: a stopped
-                            // answer at 0 right after the song was heard at its end keeps where it was heard.
-                            const wentBackAtEnd = !status.isPlaying && status.positionMs === 0 && attempt.heardPlaying
-                                && attempt.durationMs > 0 && attempt.positionMs >= attempt.durationMs - STOPPED_AT_END_SLACK_MS;
-                            if (!wentBackAtEnd) {
-                                // A position that does not move while MusicKit says it plays is a stuck stream.
+                            // At its end MusicKit often rewinds positionMs to 0 and stops BEFORE clearing nowPlayingItem,
+                            // or transitions to state=4 (stopped) while keeping itemId. Read both as natural completion
+                            // (unless single-track repeat is active) instead of leaving the player paused at 0:00.
+                            const gapMs = attempt.heardPlaying && attempt.heardAtMs > 0 ? answeredAtMs - attempt.heardAtMs : 0;
+                            const estimatedPositionMs = attempt.heardPlaying && gapMs > 0 && gapMs <= HEARD_GAP_LIMIT_MS
+                                ? (attempt.durationMs > 0 ? Math.min(attempt.durationMs, attempt.positionMs + gapMs) : attempt.positionMs + gapMs)
+                                : attempt.positionMs;
+                            const nearEndBefore = attempt.durationMs > 0
+                                && estimatedPositionMs >= attempt.durationMs - STOPPED_AT_END_SLACK_MS;
+                            const wentBackAtEnd = !status.isPlaying && status.positionMs <= 1000 && attempt.heardPlaying
+                                && nearEndBefore;
+                            const stoppedWhileHoldingItem = !status.isPlaying && attempt.hasPlayed
+                                && stoppedAtEnd(data, { durationMs: attempt.durationMs, positionMs: Math.max(status.positionMs, estimatedPositionMs) });
+                            if (!isRepeatingOne && (wentBackAtEnd || stoppedWhileHoldingItem)) {
+                                attempt.heardPlaying = false;
+                                attempt.stalled = false;
+                                attempt.stalledSinceMs = 0;
+                                status = {
+                                    mediaId: attempt.catalogId,
+                                    isPlaying: false,
+                                    ended: true,
+                                    durationMs: attempt.durationMs,
+                                    positionMs: attempt.durationMs || estimatedPositionMs,
+                                };
+                            } else if (!wentBackAtEnd) {
+                                // A position that does not move while MusicKit says it plays is a stuck stream —
+                                // except when already within NEAR_END_STALL_SLACK_MS of catalog duration, where HLS
+                                // audio has finished playing and must advance instead of rewinding and replaying.
                                 const moved = status.positionMs > attempt.positionMs + STALL_MOVE_SLACK_MS;
+                                const nearTrackEnd = attempt.hasPlayed
+                                    && attempt.durationMs > 0
+                                    && Math.max(status.positionMs, attempt.positionMs) >= attempt.durationMs - NEAR_END_STALL_SLACK_MS;
                                 if (moved || !status.isPlaying || status.seeking === true) {
                                     attempt.stalled = false;
                                     attempt.stalledSinceMs = 0;
                                 } else if (attempt.stalledSinceMs === 0) {
                                     attempt.stalledSinceMs = answeredAtMs;
+                                } else if (!isRepeatingOne && nearTrackEnd && answeredAtMs - attempt.stalledSinceMs >= NEAR_END_STALL_AFTER_MS) {
+                                    attempt.heardPlaying = false;
+                                    attempt.stalled = false;
+                                    attempt.stalledSinceMs = 0;
+                                    status = {
+                                        mediaId: attempt.catalogId,
+                                        isPlaying: false,
+                                        ended: true,
+                                        durationMs: attempt.durationMs,
+                                        positionMs: attempt.durationMs || status.positionMs,
+                                    };
                                 } else if (answeredAtMs - attempt.stalledSinceMs >= STALL_AFTER_MS) {
                                     attempt.stalled = true;
                                 }
-                                attempt.positionMs = status.positionMs;
-                                attempt.heardAtMs = answeredAtMs;
-                                attempt.heardPlaying = status.isPlaying && status.seeking !== true && !attempt.stalled;
-                                stalledAnswer = attempt.stalled;
+                                if (!status.ended) {
+                                    attempt.positionMs = status.positionMs;
+                                    attempt.heardAtMs = answeredAtMs;
+                                    attempt.heardPlaying = status.isPlaying && status.seeking !== true && !attempt.stalled;
+                                    stalledAnswer = attempt.stalled;
+                                }
                             }
                         } else if (status.mediaId && attempt.hasPlayed && (status.mediaId === attempt.nextIds[0] || status.mediaId === attempt.nativeNextId)) {
+                            // Account for poll throttling (screen off / background) before deciding whether the old song
+                            // finished naturally, matching the empty-item branch below.
+                            if (attempt.heardPlaying && attempt.heardAtMs > 0) {
+                                const gapMs = answeredAtMs - attempt.heardAtMs;
+                                const reachedMs = attempt.positionMs + (gapMs > 0 && gapMs <= HEARD_GAP_LIMIT_MS ? gapMs : 0);
+                                attempt.positionMs = attempt.durationMs > 0 ? Math.min(attempt.durationMs, reachedMs) : reachedMs;
+                            }
                             const heardToEnd = attempt.durationMs > 0
                                 ? attempt.positionMs >= attempt.durationMs - HANDOFF_END_SLACK_MS
                                 : true;

@@ -31,6 +31,7 @@ import { isNavidromeEnabled } from './services/navidromeService';
 import { setNavidromeEnabledState } from './stores/useLibraryStore';
 import { installUiZoom } from './services/uiZoomRuntime';
 import { installSafeArea } from './services/androidSystemBars';
+import { installGlobalVisualizerFrameRateLimiter } from './utils/frameRateLimiter';
 import { isMainAppSurface, isObsBrowserSourceSurface, isPerfCheckSurface, isRemoteControlSurface, obsSourceKind } from './utils/appSurface';
 // 副作用 import：store 在模块加载时就把 `<html data-reduce-motion>` 写好并保持同步。放在 bootstrap
 // 而不是 App 里，是因为下面按 URL 挂的根不止 App —— 远程控制窗口的进度辉光也读这个属性。
@@ -52,6 +53,11 @@ import './stores/useMotionSettingsStore';
 // comes back when it is (src/mods/runtime/mainWindowStart.ts). The cap is here
 // and nowhere else: the export window waits for its mods in full.
 const FIRST_SCREEN_MOD_WAIT_MS = 1500;
+
+// 在所有静态 import（含 App -> framer-motion）执行完毕后再安装可视化器帧率限制器：
+// motion-dom 在模块求值时缓存了原生 120Hz requestAnimationFrame，之后全站 UI 转场与播放页展开/关闭
+// 保持满血 120fps，而随后懒加载的 PixiJS/歌词可视化器则照常按限帧设置（安卓默认 60fps）绘制。
+installGlobalVisualizerFrameRateLimiter();
 
 // #394: with a selection on the page, native drag-and-drop would hijack slider gestures. Installed
 // here, for every surface this bundle mounts, rather than inside App so the remote-control and OBS

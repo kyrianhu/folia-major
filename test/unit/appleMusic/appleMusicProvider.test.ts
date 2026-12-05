@@ -413,6 +413,49 @@ describe('Apple Music lyrics and external playback', () => {
         expect(request).not.toHaveBeenCalledWith('seek', expect.anything());
     });
 
+    it('treats rewinding to zero with item retained at track end as ended instead of freezing', async () => {
+        let now = 2_000_000;
+        vi.spyOn(Date, 'now').mockImplementation(() => now);
+        let data: Record<string, unknown> = { itemId: '123', catalogId: '123', isPlaying: true, state: 2, repeatMode: 0, positionMs: 189000, durationMs: 191100 };
+        stubAppleMusicBridge(vi.fn(async () => ({ ok: true, data })));
+        const external = freshAppleMusicProvider().externalPlayback!;
+        await external.play(song, 0);
+        await external.getStatus(song);
+        now += 1500;
+        data = { itemId: '123', catalogId: '123', isPlaying: false, state: 4, repeatMode: 0, positionMs: 0, durationMs: 191100 };
+        await expect(external.getStatus(song)).resolves.toMatchObject({ mediaId: '123', isPlaying: false, ended: true });
+    });
+
+    it('treats a near-end motionless clock as track end instead of triggering stall replay', async () => {
+        let now = 3_000_000;
+        vi.spyOn(Date, 'now').mockImplementation(() => now);
+        const data: Record<string, unknown> = { itemId: '123', catalogId: '123', isPlaying: true, state: 2, repeatMode: 0, positionMs: 188500, durationMs: 191100 };
+        stubAppleMusicBridge(vi.fn(async () => ({ ok: true, data })));
+        const external = freshAppleMusicProvider().externalPlayback!;
+        await external.play(song, 0);
+        await external.getStatus(song);
+        now += 500;
+        await external.getStatus(song);
+        now += 2600;
+        await expect(external.getStatus(song)).resolves.toMatchObject({ mediaId: '123', isPlaying: false, ended: true });
+    });
+
+    it('accounts for throttled poll gap before rejecting native advance to prepared successor', async () => {
+        let now = 4_000_000;
+        vi.spyOn(Date, 'now').mockImplementation(() => now);
+        let data: Record<string, unknown> = { itemId: '123', catalogId: '123', isPlaying: true, state: 2, repeatMode: 0, positionMs: 180000, durationMs: 191100 };
+        stubAppleMusicBridge(vi.fn(async () => ({ ok: true, data })));
+        const external = freshAppleMusicProvider().externalPlayback!;
+        await external.play(song, 0);
+        await external.getStatus(song);
+        const next = hostAppleMusicSong({ id: '456', type: 'songs', attributes: { name: 'Next' } });
+        await external.prepareNext!(song, [next]);
+        // Screen-off poll throttle: 12s later MusicKit has naturally finished 123 and moved to 456.
+        now += 12000;
+        data = { itemId: '456', catalogId: '456', isPlaying: true, state: 2, repeatMode: 0, positionMs: 900, durationMs: 210000 };
+        await expect(external.getStatus(song)).resolves.toMatchObject({ mediaId: '123', ended: true });
+    });
+
     it('is the provider the registry holds', () => {
         const registered = getOnlineMusicProvider('appleMusic');
         expect(registered?.capabilities.externalPlayback).toBe(true);

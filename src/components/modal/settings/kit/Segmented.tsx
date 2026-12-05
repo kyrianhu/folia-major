@@ -28,6 +28,7 @@ export const Segmented = <T extends string>({ value, options, onChange, fill, di
     return (
         <div
             role="group"
+            data-st-segmented
             {...useRowAria()}
             aria-disabled={disabled || undefined}
             className={`${fill ? 'flex w-full' : 'inline-flex max-w-full flex-wrap'} min-h-8 rounded-lg bg-[var(--st-fill)] p-0.5${disabled ? ' pointer-events-none opacity-40' : ''}`}
@@ -53,6 +54,7 @@ export const Segmented = <T extends string>({ value, options, onChange, fill, di
                             <motion.span
                                 layoutId={markId}
                                 layoutDependency={value}
+                                data-st-segmented-thumb
                                 transition={kitTransition('move', reduced)}
                                 className="absolute inset-0 bg-[var(--st-raise)]"
                                 style={{ borderRadius: 6, boxShadow: '0 1px 2px rgba(0, 0, 0, 0.2)' }}

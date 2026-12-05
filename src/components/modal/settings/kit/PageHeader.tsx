@@ -35,8 +35,8 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ title, contents, activeI
     const hasTabs = summary === undefined && contents.length > 1;
 
     return (
-        <header className="shrink-0">
-            <div className={`flex items-center justify-between gap-3 pl-4 pr-3 pt-4 md:pl-8 md:pr-4 md:pt-5${hasTabs || summary !== undefined ? '' : ' border-b border-[var(--st-line)] pb-3 md:pb-4'}`}>
+        <header data-st-page-header className="shrink-0">
+            <div data-st-page-header-row className={`flex items-center justify-between gap-3 pl-4 pr-3 pt-4 md:pl-8 md:pr-4 md:pt-5${hasTabs || summary !== undefined ? '' : ' border-b border-[var(--st-line)] pb-3 md:pb-4'}`}>
                 {onBack && (
                     <button
                         type="button"

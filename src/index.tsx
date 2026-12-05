@@ -1,6 +1,5 @@
 import './services/buildSettingDefaults';
 import { Buffer } from 'buffer';
-import { installGlobalVisualizerFrameRateLimiter } from './utils/frameRateLimiter';
 import { installConsoleLogCapture } from './utils/consoleLogBuffer';
 import { installDebugModule } from './services/debug/debugModule';
 import { installMemorySampleFeed } from './services/debug/memorySamples';
@@ -38,7 +37,8 @@ if (!isPerfCheckSurface) {
 // only even then: a packaged build has nothing to do with the answer, so it should not pay the
 // observer or the rows it retains.
 // if (import.meta.env.DEV) installCoverSizeAudit();
-installGlobalVisualizerFrameRateLimiter();
+// 注意：帧率限制器移至 bootstrap.tsx 的静态 import 之后再安装，确保 framer-motion 先拿到原生 120Hz
+// requestAnimationFrame（否则展开/关闭播放页与全站弹簧动画都会被全局限帧锁在 60fps）。
 // ─── Android 移植：原生桥与设备行为 ───────────────────────────────────────────
 // 上一行只装帧率限制器；下面这些都是 Android 版必需的运行时（桌面浏览器里是空操作）。
 installCrashDiagnostics();

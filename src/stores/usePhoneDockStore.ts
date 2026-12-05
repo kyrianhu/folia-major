@@ -16,7 +16,15 @@ const clampOpacity = (value: number): number => (
 
 const applyCapsuleOpacityVar = (value: number): void => {
     if (typeof document === 'undefined') return;
-    document.documentElement.style.setProperty('--ph-chrome-alpha', String(clampOpacity(value)));
+    const alpha = clampOpacity(value);
+    const blurPx = alpha <= 0 ? 0 : Math.round(Math.min(20, alpha * 44) * 10) / 10;
+    const saturate = (1 + Math.min(0.75, alpha * 1.8)).toFixed(2);
+    const shadowScale = alpha <= 0 ? 0 : Math.min(1, 0.18 + alpha * 1.35);
+    const style = document.documentElement.style;
+    style.setProperty('--ph-chrome-alpha', String(alpha));
+    style.setProperty('--ph-chrome-blur', `${blurPx}px`);
+    style.setProperty('--ph-chrome-saturate', saturate);
+    style.setProperty('--ph-chrome-shadow-scale', shadowScale.toFixed(2));
 };
 
 const readInitialCapsuleOpacity = (): number => {

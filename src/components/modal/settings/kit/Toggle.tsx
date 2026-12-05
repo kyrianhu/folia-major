@@ -17,6 +17,7 @@ export const Toggle: React.FC<ToggleProps> = ({ checked, onChange, disabled, lab
     <button
         type="button"
         role="switch"
+        data-st-toggle
         aria-checked={checked}
         {...useRowAria()}
         {...(labelledBy ? { 'aria-labelledby': labelledBy } : {})}
@@ -25,6 +26,7 @@ export const Toggle: React.FC<ToggleProps> = ({ checked, onChange, disabled, lab
         className={`st-t-move group relative h-6 w-10 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${checked ? 'bg-[var(--st-accent)]' : 'bg-[var(--st-track)]'}`}
     >
         <span
+            data-st-toggle-knob
             className={`st-t-move absolute left-[3px] top-[3px] h-[18px] w-[18px] rounded-full shadow-[0_1px_2px_rgba(0,0,0,0.3)] transition-[translate,width,background-color] group-enabled:group-active:w-[22px] ${checked ? 'translate-x-4 bg-[var(--st-on-accent)] group-enabled:group-active:translate-x-3' : 'bg-[var(--st-knob)]'}`}
         />
     </button>

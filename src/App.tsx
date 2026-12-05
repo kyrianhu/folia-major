@@ -3070,9 +3070,14 @@ export default function App() {
                 >
                     <PlayerBottomBarLayoutContext.Provider value={currentView === 'player'}>
                         {shouldMountVisualizer && (phonePlayerInUse ? (
-                            // 手机：上滑完才挂上，淡入，不是突然出现。
+                            // 手机：上滑完才挂上，淡入；下滑关闭期间冻结 WebGL 当前帧，释放 GPU 让关闭动画满血 120fps。
                             <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.32, ease: 'easeOut' }}>
-                                <SceneHost {...visualizerRendererModel} songThemePair={songThemePair} animateStyleSwitch />
+                                <SceneHost
+                                    {...visualizerRendererModel}
+                                    paused={visualizerRendererModel.paused || effectivePhonePlayerTransition === 'exiting'}
+                                    songThemePair={songThemePair}
+                                    animateStyleSwitch
+                                />
                             </motion.div>
                         ) : <SceneHost {...visualizerRendererModel} songThemePair={songThemePair} animateStyleSwitch />)}
                     </PlayerBottomBarLayoutContext.Provider>

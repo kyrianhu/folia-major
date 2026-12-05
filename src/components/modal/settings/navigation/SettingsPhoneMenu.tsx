@@ -36,15 +36,18 @@ const Row: React.FC<{ icon: LucideIcon; label: string; onClick: () => void; last
     <button
         type="button"
         onClick={onClick}
-        className="ph-press flex w-full items-center gap-3.5 pl-4 text-left active:bg-[var(--ph-surface-strong)]"
+        className="ph-press flex w-full items-center gap-3.5 pl-4 text-left active:bg-[var(--st-fill)]"
     >
         <span
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px] bg-[var(--ph-surface-strong)]"
-            style={{ color: 'var(--text-accent)' }}
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-[12px]"
+            style={{
+                background: 'color-mix(in srgb, var(--text-accent) 13%, transparent)',
+                color: 'var(--text-accent)',
+            }}
         >
             <Icon size={18} strokeWidth={2} />
         </span>
-        <span className={`flex min-h-[54px] min-w-0 flex-1 items-center gap-2 pr-3.5 ${last ? '' : 'border-b border-[var(--ph-border)]'}`}>
+        <span className={`flex min-h-[54px] min-w-0 flex-1 items-center gap-2 pr-4 ${last ? '' : 'border-b border-[var(--ph-border)]'}`}>
             <span className="min-w-0 flex-1 truncate text-[15.5px] font-medium text-[color:var(--st-t1)]">{label}</span>
             <ChevronRight size={17} className="shrink-0 text-[color:var(--st-t3)]" />
         </span>
@@ -69,12 +72,12 @@ export const SettingsPhoneMenu: React.FC<SettingsPhoneMenuProps> = ({
                 ? { duration: 0.1 }
                 : { type: 'spring', stiffness: 320, damping: 33, mass: 0.9 }}
         >
-            <div data-settings-phone-scroll className="phone-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-[calc(var(--folia-safe-top,0px)+10px)]">
-                <h1 className="px-1 pb-3 pt-2 text-[28px] font-bold leading-tight tracking-[-0.025em] text-[color:var(--st-t1)]">
+            {/* 非滚动顶栏（与主页/资料库/搜索页一致）：彻底避免 Chromium sticky + backdrop-filter 叠层重影 */}
+            <header className="shrink-0 px-4 pb-3 pt-[calc(var(--folia-safe-top,0px)+12px)]">
+                <h1 className="px-1 pb-3 pt-1 text-[28px] font-bold leading-tight tracking-[-0.025em] text-[color:var(--st-t1)]">
                     {t('libraryList.settings')}
                 </h1>
                 <form
-                    className="sticky top-0 z-10 pb-3"
                     onSubmit={event => {
                         event.preventDefault();
                         onSubmitQuery();
@@ -105,6 +108,8 @@ export const SettingsPhoneMenu: React.FC<SettingsPhoneMenuProps> = ({
                         )}
                     </label>
                 </form>
+            </header>
+            <div data-settings-phone-scroll className="phone-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-1">
                 {isSearching ? (
                     <div className="pb-4">{results}</div>
                 ) : (
@@ -112,7 +117,7 @@ export const SettingsPhoneMenu: React.FC<SettingsPhoneMenuProps> = ({
                         {groups.map(group => (
                             <section key={group.id}>
                                 <h2 className="px-3.5 pb-1.5 text-[12.5px] font-semibold tracking-wide text-[color:var(--st-t3)]">{group.label}</h2>
-                                <div className="overflow-hidden rounded-[20px] border border-[var(--ph-border)] bg-[var(--ph-surface)]">
+                                <div className="st-card overflow-hidden rounded-[22px] border border-[var(--ph-border)] bg-[var(--st-card)]">
                                     {group.items.map((item, index) => (
                                         <Row
                                             key={item.id}
@@ -125,7 +130,7 @@ export const SettingsPhoneMenu: React.FC<SettingsPhoneMenuProps> = ({
                                 </div>
                             </section>
                         ))}
-                        <div className="overflow-hidden rounded-[20px] border border-[var(--ph-border)] bg-[var(--ph-surface)]">
+                        <div className="st-card overflow-hidden rounded-[22px] border border-[var(--ph-border)] bg-[var(--st-card)]">
                             <Row icon={CircleHelp} label={t('help.title')} onClick={onSelectHelp} last />
                         </div>
                     </nav>

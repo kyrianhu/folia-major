@@ -29,7 +29,9 @@ const STATUS_RETRY_INTERVAL_MS = 2000;
 /** How far a position answer may be extrapolated, as `hifiClock` does. */
 const MAX_SAMPLE_AGE_SEC = 1;
 /** A player that stopped this close to the length has finished the track. */
-const END_TOLERANCE_SEC = 0.75;
+const END_TOLERANCE_SEC = 2;
+/** A stall reported/detected within this window of the track's end is completion, never a reason to rewind and replay. */
+const STALL_END_TOLERANCE_SEC = 4;
 /**
  * Under the player's own single repeat, a playing answer this close to the start after one this
  * close to the end is the track going round again (answers are half a second apart; Soloist's own
@@ -358,6 +360,15 @@ function syncExternalRepeatOne(): void {
  * the song had ended.
  */
 const recoverStalledExternalPlayback = (current: ExternalSession, positionSec: number, atMs: number): void => {
+    // Near the end of a track, a motionless clock means the audio stream finished before catalog
+    // durationInMillis elapsed — advance to the next song instead of rewinding and replaying.
+    if (!current.live && current.durationSec !== null && current.durationSec > STALL_END_TOLERANCE_SEC
+        && positionSec >= current.durationSec - STALL_END_TOLERANCE_SEC) {
+        current.stalled = false;
+        current.stalledSinceMs = null;
+        markEnded(current.durationSec, 'the player stopped advancing at the end of the song');
+        return;
+    }
     current.stallActedAtMs = atMs;
     if (current.stallRecoveries >= MAX_STALL_RECOVERIES) {
         // The player is stuck in the same place again: stopped there, said plainly, rather than left
@@ -584,7 +595,7 @@ const applyStatus = (status: ProviderExternalPlaybackStatus, sampledAtMs: number
         if ((status.seeking === true) !== current.seeking) externalMediaShim.markSeeked();
     }
     current.seeking = status.seeking === true;
-    if (status.ended || (current.playing && !status.isPlaying && atEnd)) {
+    if (status.ended || (current.playing && !status.isPlaying && !current.pauseRequested && atEnd)) {
         markEnded(durationSec ?? positionSec, status.ended ? 'the player said the song ended' : 'the position reached the end');
         return;
     }

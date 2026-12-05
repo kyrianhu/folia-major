@@ -70,11 +70,12 @@ export const Tabs: React.FC<TabsProps> = ({ tabs, activeId, onSelect, action, co
     };
 
     return (
-        <div className="flex border-b border-[var(--st-line)]">
+        <div data-st-tabs className="flex border-b border-[var(--st-line)]">
             {/* layoutScroll: the line is measured inside a strip that may be scrolled sideways. */}
             <motion.div
                 ref={stripRef}
                 layoutScroll
+                data-st-tabs-strip
                 role={contents ? undefined : 'tablist'}
                 aria-label={label}
                 onKeyDown={handleKeyDown}
@@ -87,6 +88,8 @@ export const Tabs: React.FC<TabsProps> = ({ tabs, activeId, onSelect, action, co
                             key={tab.id}
                             ref={current ? activeRef : undefined}
                             type="button"
+                            data-st-tab
+                            data-st-tab-active={current ? 'true' : undefined}
                             // The mark is a line and a colour; assistive tech and tests need the state said out loud.
                             role={contents ? undefined : 'tab'}
                             aria-selected={contents ? undefined : current}
@@ -103,6 +106,7 @@ export const Tabs: React.FC<TabsProps> = ({ tabs, activeId, onSelect, action, co
                                 <motion.span
                                     layoutId={markId}
                                     layoutDependency={activeId}
+                                    data-st-tab-line
                                     transition={kitTransition('move', reduced)}
                                     className="absolute inset-x-1 bottom-0 h-0.5 bg-[var(--st-accent)]"
                                     style={{ borderTopLeftRadius: 2, borderTopRightRadius: 2 }}
