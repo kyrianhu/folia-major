@@ -97,13 +97,19 @@ html[data-list-phone] [data-folia-settings-overlay] {
     padding: 0 !important;
     align-items: stretch !important;
     background: var(--bg-color) !important;
-    /* 低于底部迷你播放条（90）、四键底栏（91）与全屏视觉播放页（94/95），确保胶囊永不消失且关播放页能原样回设置 */
-    z-index: 85 !important;
+    /* 与主页 / 搜索 / 资料库（z-10）同一底栏标签层级，位于迷你条（90）、四键底栏（91）与播放页（94/95）之下 */
+    z-index: 15 !important;
 }
 
 /* 设置内部打开独立工作窗或弹窗（主题工坊 / 样式预览 / 全局偏移等）时浮到最顶层 */
 html[data-list-phone] [data-folia-settings-overlay][data-folia-settings-subview-open='true'] {
     z-index: 120 !important;
+}
+
+/* 播放页开启时锁定触摸手势，杜绝 Android WebView 抢占下拉返回手势触发 pointercancel */
+html[data-list-phone][data-phone-view='player'] [data-testid='player-visual-surface'],
+html[data-list-phone] [data-phone-player] {
+    touch-action: none !important;
 }
 
 html[data-list-phone] [data-folia-settings-panel] {

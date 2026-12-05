@@ -62,6 +62,7 @@ import { selectThemeSettingsSnapshot, useThemeSettingsStore } from '../../stores
 import { selectDesktopSettingsSnapshot, useDesktopSettingsStore } from '../../stores/useDesktopSettingsStore';
 import { useSettingsModalStore } from '../../stores/useSettingsModalStore';
 import { useAppViewStore } from '../../stores/useAppViewStore';
+import { usePhonePlayerStore } from '../phone-player/phonePlayerStore';
 import { setNavidromeEnabledState, useLibraryStore } from '../../stores/useLibraryStore';
 import { isDirectAiTextRuntime, useAiClientSettingsStore } from '../../stores/useAiClientSettingsStore';
 import { openAIEndpointOf } from '../../utils/openAIEndpoint';
@@ -996,6 +997,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         || showGlobalLyricOffset
         || showAiHelpPrompt
         || showReleaseNotes;
+    const currentAppView = useAppViewStore(state => state.view);
+    const isPhonePlayerDragging = usePhonePlayerStore(state => state.dragging);
+    // 手机端设置与主页/搜索/资料库处于同一底部标签层级（非模态弹窗）；打开全屏子工作窗时才升为顶层。
+    const isPhonePeerTab = isPhoneSettingsPage && !isAnySubviewOpen;
+    const isPhonePeerTabHiddenUnderPlayer = isPhonePeerTab && currentAppView !== 'home';
+    const isPhonePeerTabVisible = !isPhonePeerTabHiddenUnderPlayer || isPhonePlayerDragging;
 
     // Escape reaches this window only with none of its four dialogs open: they are sheets, and an
     // open sheet takes the key on the document and stops it (shared/Sheet.tsx). A menu or a pick
@@ -1272,20 +1279,27 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={shellTransition}
-            data-folia-keyboard-window="true"
+            data-folia-keyboard-window={isPhonePeerTabHiddenUnderPlayer ? undefined : 'true'}
             data-folia-settings-overlay="true"
+            data-folia-settings-peer-tab={isPhonePeerTab ? 'true' : undefined}
             data-folia-settings-subview-open={isAnySubviewOpen ? 'true' : undefined}
             data-ponder-page-scope={activeTab === 'help' ? 'help-page' : 'settings-page'}
+            aria-hidden={isPhonePeerTabHiddenUnderPlayer || undefined}
+            inert={isPhonePeerTabHiddenUnderPlayer || undefined}
             className="fixed inset-0 z-[100] flex items-center justify-center px-4 py-8 sm:px-5 sm:py-12"
-            style={{ backgroundColor: overlayBackground }}
+            style={{
+                backgroundColor: overlayBackground,
+                visibility: isPhonePeerTabVisible ? 'visible' : 'hidden',
+                pointerEvents: isPhonePeerTabHiddenUnderPlayer ? 'none' : undefined,
+            }}
             onMouseDown={handleOverlayMouseDown}
             onClick={(event) => handleBackdropClose(event, onClose)}
         >
             <motion.div
                 {...panelMotion}
                 transition={shellTransition}
-                role="dialog"
-                aria-modal="true"
+                role={isPhonePeerTab ? undefined : 'dialog'}
+                aria-modal={isPhonePeerTab ? undefined : 'true'}
                 aria-label={t('options.settingsWindowName')}
                 data-folia-settings-panel="true"
                 className="st-window relative flex h-[90vh] w-full flex-col overflow-hidden rounded-2xl bg-[var(--st-win)] text-[color:var(--st-t1)] shadow-[0_36px_90px_rgba(0,0,0,0.5),0_0_0_1px_var(--st-line2)] md:grid md:h-[86vh] md:w-[960px] md:grid-cols-[212px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]"

@@ -17,7 +17,7 @@ import './phone.css';
 // - 选中底光改为单节点 translate3d 滑动，替代 Framer Motion 的 layoutId FLIP 布局测量；
 // - 滚动折叠监听收窄：忽略设置页、弹窗抽屉、视觉播放页与主页程序化吸附滚动（data-phone-gliding）。
 
-type TabName = PhoneTab | 'settings';
+type TabName = PhoneTab;
 
 const TABS: readonly { name: TabName; icon: React.FC<{ size?: number; strokeWidth?: number }>; label: string }[] = [
     { name: 'home', icon: House, label: 'libraryList.phoneHome' },
@@ -26,13 +26,22 @@ const TABS: readonly { name: TabName; icon: React.FC<{ size?: number; strokeWidt
     { name: 'settings', icon: Settings, label: 'libraryList.settings' },
 ];
 
-/** 换到一个页签：收起设置和搜索结果，从集合里退回首页。 */
+/** 换到任意一个底栏同级页签（主页 / 搜索 / 资料库 / 设置）：同一层级、同一优先级。 */
 export const goPhoneTab = (tab: PhoneTab, home: LibraryHomeSurfaceProps | null): void => {
     const shell = useListShellStore.getState();
     const search = useSearchNavigationStore.getState();
     const settingsOpen = useSettingsModalStore.getState().settingsModalState.isOpen;
+    const again = shell.phoneTab === tab && !shell.openCollection;
+    if (tab === 'settings') {
+        search.hideSearchOverlay();
+        home?.onNativeTabSelected?.();
+        shell.setPhoneTab('settings');
+        usePhoneDockStore.getState().setCollapsed(false);
+        leaveToHome();
+        if (!settingsOpen || again) openSettings('options');
+        return;
+    }
     if (settingsOpen) closeSettings();
-    const again = shell.phoneTab === tab && !settingsOpen && !shell.openCollection;
     if (tab === 'library' && again) shell.setLibraryAt('index');
     if (tab === 'home' && again) shell.setHomeMix(null);
     if (tab !== 'search' || again) search.hideSearchOverlay();
@@ -173,14 +182,7 @@ const PhoneDock: React.FC<{ home: LibraryHomeSurfaceProps | null; style: React.C
                             aria-label={t(label)}
                             aria-current={isActive ? 'page' : undefined}
                             data-list-phone-tab={name}
-                            onClick={() => {
-                                if (name === 'settings') {
-                                    usePhoneDockStore.getState().setCollapsed(false);
-                                    if (!settingsOpen) openSettings('options');
-                                    return;
-                                }
-                                goPhoneTab(name, home);
-                            }}
+                            onClick={() => goPhoneTab(name, home)}
                             className="ph-press relative flex min-w-0 flex-1 flex-col items-center justify-center rounded-full text-[10.5px]"
                             style={{
                                 color: isActive ? 'var(--text-accent)' : undefined,

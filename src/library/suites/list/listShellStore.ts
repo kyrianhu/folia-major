@@ -8,7 +8,7 @@ import { usePhoneDockStore } from '../../../stores/usePhoneDockStore';
 // 侧栏读它；集合 / 歌手 surface 把「退回首页」放进来，侧栏在集合里换位置时先退到首页再打开新的。
 // 只在这套 suite 里用，不持久化。
 
-export type PhoneTab = 'home' | 'search' | 'library';
+export type PhoneTab = 'home' | 'search' | 'library' | 'settings';
 
 type ListShellState = {
     home: LibraryHomeSurfaceProps | null;

@@ -633,6 +633,10 @@ const applyStatus = (status: ProviderExternalPlaybackStatus, sampledAtMs: number
             syncClock(positionSec, false, sampledAtMs, true);
             emit({ type: 'status' });
         }
+        // 临近曲末（最后 25 秒）强制放行预备队列：即便刚拖动或恢复播放，也在曲终前提前把下一首灌进外部播放器队列。
+        if (!current.live && !loopsCurrentTrack() && durationSec !== null && durationSec > 15 && positionSec >= durationSec - 25) {
+            current.prefetchReady = true;
+        }
         // Only a player-confirmed start/resume may release deferred preparation.
         refreshPreparedQueue();
         return;

@@ -5,6 +5,7 @@ import type { VisualizerBackgroundConfig } from './backgrounds/definition';
 import { audioBands, audioPower, lyricCurrentTime } from '../../stores/motionSignals';
 import { useAppViewStore } from '../../stores/useAppViewStore';
 import { useAppChromeStore } from '../../stores/useAppChromeStore';
+import { usePhonePlayerInUse } from '../phone-player/phonePlayerStore';
 import { useSettingsModalStore } from '../../stores/useSettingsModalStore';
 import { useThemeSettingsStore } from '../../stores/useThemeSettingsStore';
 import { useTypographySettingsStore } from '../../stores/useTypographySettingsStore';
@@ -78,6 +79,9 @@ export const useVisualizerRendererModel = ({
     const onPlayerPanelGuideHotspotChange = useAppChromeStore(state => state.setIsPlayerPanelGuideHotspotActive);
     const isSettingsModalOpen = useSettingsModalStore(state => state.settingsModalState.isOpen);
     const isSettingsSubviewOpen = useSettingsModalStore(state => state.isSubSettingsViewOpen);
+    const isPhonePlayerInUse = usePhonePlayerInUse();
+    // 手机端设置是首页四标签之一的同级页面，叠在全屏播放页下方，不遮挡播放页歌词（仅打开全屏子工作窗时算遮挡）。
+    const isBlockingSettingsModal = isSettingsModalOpen && (!isPhonePlayerInUse || currentView !== 'player' || isSettingsSubviewOpen);
     // 首页墙后面透出来的 visualizer 要不要画歌词（bravais「墙后的画面」，stage 经契约报告；没有 stage 时为 false）。
     const backdropLyrics = useLibraryPlayerOcclusionStore(state => selectLibraryPlayerBackdrop(state).lyrics);
     const isDaylight = useThemeSettingsStore(state => state.isDaylight);
@@ -167,7 +171,7 @@ export const useVisualizerRendererModel = ({
         songArtist,
         songAlbum,
         coverUrl: displayCoverUrl,
-        showText: resolveVisualizerShowText({ currentView, isSettingsModalOpen, isPanelOpen, backdropLyrics }),
+        showText: resolveVisualizerShowText({ currentView, isSettingsModalOpen: isBlockingSettingsModal, isPanelOpen, backdropLyrics }),
         seed,
         songHandoff,
         staticMode,

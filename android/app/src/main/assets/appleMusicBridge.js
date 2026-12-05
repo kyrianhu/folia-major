@@ -6,11 +6,18 @@
 	var require_companionQueue = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		async function controlQueue(mk, operation, params) {
 			const idOf = (item) => item?.attributes?.playParams?.catalogId || item?.id || "";
-			const currentId = idOf(mk.nowPlayingItem);
+			const matchesItem = (item, targetId) => {
+				if (!item || !targetId) return false;
+				const catalogId = item?.attributes?.playParams?.catalogId || "";
+				const itemId = item?.id || "";
+				return targetId === catalogId || targetId === itemId;
+			};
+			const currentItem = mk.nowPlayingItem;
+			const currentId = idOf(currentItem);
 			const items = Array.isArray(mk.queue?.items) ? mk.queue.items : [];
-			const position = Number.isInteger(mk.queue?.position) ? mk.queue.position : items.findIndex((item) => idOf(item) === currentId);
+			const position = Number.isInteger(mk.queue?.position) ? mk.queue.position : items.findIndex((item) => matchesItem(item, params.catalogId) || idOf(item) === currentId);
 			if (operation === "prepareNext") {
-				if (currentId !== params.catalogId) return {
+				if (!matchesItem(currentItem, params.catalogId)) return {
 					ok: false,
 					error: currentId ? "stale-request" : "not-ready"
 				};
@@ -25,7 +32,7 @@
 					if (!extendsTail) await mk.queue.clearAfterCurrent();
 					if (appendIds.length) await mk.playLater({ songs: appendIds });
 				}
-				if (idOf(mk.nowPlayingItem) !== params.catalogId) return {
+				if (!matchesItem(mk.nowPlayingItem, params.catalogId)) return {
 					ok: false,
 					error: "stale-request"
 				};
@@ -37,7 +44,7 @@
 			}
 			const plan = window.__foliaPreparedQueue;
 			const repeated = params.requestKey && window.__foliaLastPlay?.requestKey === params.requestKey && window.__foliaLastPlay.catalogId === params.catalogId;
-			if (currentId === params.catalogId && params.startSec === 0 && (repeated || params.adoptCurrent === true)) {
+			if (matchesItem(currentItem, params.catalogId) && params.startSec === 0 && (repeated || params.adoptCurrent === true)) {
 				window.__foliaLastPlay = {
 					requestKey: params.requestKey,
 					catalogId: params.catalogId
@@ -51,14 +58,14 @@
 				};
 			}
 			if (params.startSec === 0 && Array.isArray(plan) && plan[0] !== params.catalogId && plan.includes(params.catalogId)) {
-				const index = items.findIndex((item, index) => index >= position && idOf(item) === params.catalogId);
+				const index = items.findIndex((item, index) => index >= position && matchesItem(item, params.catalogId));
 				if (index < 0) return null;
-				if (currentId !== params.catalogId) {
+				if (!matchesItem(currentItem, params.catalogId)) {
 					if (typeof mk.changeToMediaAtIndex !== "function") return null;
 					try {
 						await mk.changeToMediaAtIndex(index);
 					} catch {
-						if (idOf(mk.nowPlayingItem) !== params.catalogId || mk.isPlaying !== true) {
+						if (!matchesItem(mk.nowPlayingItem, params.catalogId) || mk.isPlaying !== true) {
 							window.__foliaPreparedQueue = [params.catalogId];
 							console.warn("[AppleMusic] Prepared switch rejected; loading the song normally");
 							return null;

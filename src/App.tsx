@@ -208,7 +208,7 @@ import { PlayerBottomBarLayoutContext } from './components/floating-player/Playe
 import { useFoliumHostBridge } from './mods/runtime/hostBridge';
 import { useFoliumHostActions } from './mods/runtime/hostActions';
 import { useFoliumAnimationIntensity } from './mods/runtime/visualizer/hostAnimationIntensity';
-import { refreshPrefetchAfterQueueEdit } from './services/prefetchService';
+import { refreshPrefetchAfterQueueEdit, warmNextTrackAudioBuffer } from './services/prefetchService';
 import { FoliumStageLayerSlot } from './mods/folium/registries/stageLayers';
 import { runsOnWindows } from './utils/platform';
 import { useAndroidSystemBars } from './services/androidSystemBars';
@@ -1855,8 +1855,12 @@ export default function App() {
         voiceInputPauseSupported: isElectronWindow && runsOnWindows(),
         canUseTransitionPerformance,
     }, lyricSegmentationActions);
+    const isSubSettingsViewOpen = useSettingsModalStore(state => state.isSubSettingsViewOpen);
+    // 手机端「设置」是与主页/搜索/资料库同级的底部标签页，不是盖在播放页之上的弹窗；
+    // 只有在打开全屏设置子工作窗（主题工坊/样式预览等）或在非播放页时才阻断命令面板。
+    const isSettingsBlockingPlayer = isSettingsModalOpen && (!phonePlayerInUse || currentView !== 'player' || isSubSettingsViewOpen);
     const commandPalette = useCommandPalette({
-        isBlocked: isSettingsModalOpen
+        isBlocked: isSettingsBlockingPlayer
             // A search page drawn beside a docked bar is one page of the library: the bar's queue button opens over it.
             || (currentView === 'home' && isSearchOpen && !usesDockedPlayerBar)
             || isLyricMatchOpen
@@ -2488,7 +2492,7 @@ export default function App() {
     }, [hasHomeWallPeer]);
     const { shouldKeepHomeMounted, shouldShowHomeSurface, shouldRevealHomeSurface } = buildHomeSurfacePresentation({
         currentView,
-        isSettingsModalOpen,
+        isSettingsModalOpen: isSettingsModalOpen && (!phonePlayerInUse || currentView === 'home' || isSubSettingsViewOpen),
         isPanelOpen,
         keepsHomeForHandoff: wallHandoff.keepsHome,
     });
@@ -2536,13 +2540,16 @@ export default function App() {
     }, [currentView, phonePlayerInUse, reducePlayerSlideMotion]);
 
     const isPhonePlayerDragging = usePhonePlayerStore(state => state.dragging);
+    const isPhonePlayerDismissedByPull = usePhonePlayerStore(state => state.dismissedByPull);
     const isJustEnteringPhonePlayer = phonePlayerInUse && !reducePlayerSlideMotion && prevPhoneViewRef.current === 'home' && currentView === 'player';
-    const isJustExitingPhonePlayer = phonePlayerInUse && !reducePlayerSlideMotion && prevPhoneViewRef.current === 'player' && currentView === 'home';
-    const effectivePhonePlayerTransition = isJustEnteringPhonePlayer
-        ? 'entering'
-        : isJustExitingPhonePlayer
-            ? 'exiting'
-            : phonePlayerTransition;
+    const isJustExitingPhonePlayer = phonePlayerInUse && !reducePlayerSlideMotion && !isPhonePlayerDismissedByPull && prevPhoneViewRef.current === 'player' && currentView === 'home';
+    const effectivePhonePlayerTransition = isPhonePlayerDismissedByPull
+        ? null
+        : isJustEnteringPhonePlayer
+            ? 'entering'
+            : isJustExitingPhonePlayer
+                ? 'exiting'
+                : phonePlayerTransition;
 
     const isJustEnteringPhoneLattice = phonePlayerInUse && !reducePlayerSlideMotion && prevPhoneViewRef.current === 'home' && currentView === 'lattice';
     const keepHomeDuringPhoneSlide = phonePlayerInUse
@@ -2716,6 +2723,16 @@ export default function App() {
                 // the length of the fade and could arm a blend the listener just stopped.
                 if (playbackFade.isFadingOut()) return;
                 if (!audioElement.ended) setPlayerState(PlayerState.PLAYING);
+                // 歌曲快结束前 20 秒提前预加载下一首的音频流头与歌词缓存，缩短切歌等待。
+                if (
+                    currentSong
+                    && !audioElement.loop
+                    && Number.isFinite(audioElement.duration)
+                    && audioElement.duration > 20
+                    && audioElement.duration - audioElement.currentTime <= 20
+                ) {
+                    warmNextTrackAudioBuffer(currentSong, playQueue, effectiveLoopMode, isFmMode, audioQuality);
+                }
                 automix.checkTransitionPoint(audioElement.currentTime);
             }}
             onSeeked={(e) => {
@@ -3039,7 +3056,7 @@ export default function App() {
                 initial={false}
                 animate={phonePlayerInUse ? { y: isPhonePlayerShown ? '0%' : '100%' } : { y: '0%' }}
                 transition={phonePlayerInUse
-                    ? (reducePlayerSlideMotion
+                    ? (reducePlayerSlideMotion || (!isPhonePlayerShown && isPhonePlayerDismissedByPull)
                         ? { duration: 0 }
                         : isPhonePlayerShown
                             ? APPLE_PLAYER_OPEN_SPRING
@@ -3051,6 +3068,7 @@ export default function App() {
                         backgroundColor: isPhonePlayerLayerActive ? theme.backgroundColor : undefined,
                         visibility: isPhonePlayerLayerActive ? 'visible' : 'hidden',
                         pointerEvents: isPhonePlayerShown ? 'auto' : 'none',
+                        touchAction: isPhonePlayerShown ? 'none' : undefined,
                         contain: 'strict',
                         willChange: isPhonePlayerLayerActive ? 'transform' : undefined,
                     } : null),

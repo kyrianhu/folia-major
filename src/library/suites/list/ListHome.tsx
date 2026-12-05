@@ -432,7 +432,19 @@ const ListPhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
     const phoneTab = useListShellStore(state => state.phoneTab);
     const libraryAt = useListShellStore(state => state.libraryAt);
     const view = useListShellStore(state => state.view);
+    const settingsOpen = useSettingsModalStore(state => state.settingsModalState.isOpen);
     const backToIndex = () => useListShellStore.getState().setLibraryAt('index');
+
+    // 将「设置」与「主页 / 搜索 / 资料库」同步在同一底栏标签层级：
+    // 无论从底栏、播放页调校还是命令面板打开/关闭设置，四页签状态始终一致。
+    useEffect(() => {
+        const shell = useListShellStore.getState();
+        if (settingsOpen && shell.phoneTab !== 'settings') {
+            shell.setPhoneTab('settings');
+        } else if (!settingsOpen && shell.phoneTab === 'settings') {
+            shell.setPhoneTab('home');
+        }
+    }, [settingsOpen]);
 
     useEffect(() => {
         applyPhoneDefaultsOnce();

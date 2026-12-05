@@ -162,16 +162,19 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
             : { icon: <Repeat size={18} />, label: t('phonePlayer.modeSequential') };
 
     const suppressClickUntilRef = useRef(0);
+    const dismissedByPull = usePhonePlayerStore(state => state.dismissedByPull);
 
     // 离开播放页时收起抽屉、复位下拉位移与系统栏设定；进入时确保位移从 0 起步。
     useEffect(() => {
         phonePlayerDragY.set(0);
-        usePhonePlayerStore.getState().setDragging(false);
+        const store = usePhonePlayerStore.getState();
+        store.setDragging(false);
+        store.setDismissedByPull(false);
         return () => {
             phonePlayerDragY.set(0);
-            const store = usePhonePlayerStore.getState();
-            store.closeSheet();
-            store.setDragging(false);
+            const current = usePhonePlayerStore.getState();
+            current.closeSheet();
+            current.setDragging(false);
             setAndroidSystemBarsHidden(false);
             setAndroidScreenOrientation('auto');
         };
@@ -212,68 +215,87 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
         return () => document.removeEventListener('click', onClick, true);
     }, []);
 
-    // 全屏从上往下跟手滑动退出播放页（任意舞台区域均可直接下拉，自动避让进度条与弹出层）。
+    // 全屏从上往下跟手滑动退出播放页：使用原生 touch 事件（passive: false + preventDefault），
+    // 防止 Android WebView 抢占手势触发 pointercancel；松手后按手指释放速度无缝接力滑出屏幕。
     useEffect(() => {
         if (reduced) return undefined;
         const PULL_IGNORE_SELECTOR = 'input, textarea, select, [role="slider"], [data-phone-scrubber], [data-phone-no-pull]';
-        const TOP_OVERLAY_SELECTOR = '[data-folia-sheet="true"], [data-folia-command-overlay="true"], [data-folia-themed-overlay="true"], [data-phone-player-sheet]';
+        const TOP_OVERLAY_SELECTOR = '[data-folia-sheet="true"], [data-folia-command-overlay="true"], [data-folia-themed-overlay="true"], [data-folia-settings-subview-open="true"], [data-phone-player-sheet]';
+        let dismissing = false;
 
-        const onPointerDown = (event: PointerEvent) => {
-            if (event.button !== 0 || !event.isPrimary) return;
+        const beginPull = (id: number, x: number, y: number, target: Element | null) => {
+            if (dismissing) return;
             if (usePhonePlayerStore.getState().sheet !== 'none') return;
             if (document.querySelector(TOP_OVERLAY_SELECTOR)) return;
-            const target = event.target as Element | null;
             if (!target) return;
             if (target.closest(PULL_IGNORE_SELECTOR)) return;
             if (!target.closest('[data-testid="player-visual-surface"], [data-phone-player]')) return;
             const now = performance.now();
             pullStateRef.current = {
-                pointerId: event.pointerId,
-                startX: event.clientX,
-                startY: event.clientY,
-                lastY: event.clientY,
+                pointerId: id,
+                startX: x,
+                startY: y,
+                lastY: y,
                 lastTime: now,
                 velocityY: 0,
                 locked: false,
             };
         };
 
-        const onPointerMove = (event: PointerEvent) => {
+        const movePull = (id: number, x: number, y: number, preventDefault?: () => void) => {
             const pull = pullStateRef.current;
-            if (!pull || pull.pointerId !== event.pointerId) return;
-            const dx = event.clientX - pull.startX;
-            const dy = event.clientY - pull.startY;
+            if (!pull || pull.pointerId !== id || dismissing) return;
+            const dx = x - pull.startX;
+            const dy = y - pull.startY;
             if (!pull.locked) {
                 if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy)) {
                     pullStateRef.current = null;
                     return;
                 }
-                if (dy > 12 && dy > Math.abs(dx) * 1.15) {
+                if (dy > 8 && dy > Math.abs(dx) * 1.1) {
                     pull.locked = true;
                     usePhonePlayerStore.getState().setDragging(true);
                 } else {
                     return;
                 }
             }
+            preventDefault?.();
             const now = performance.now();
             const dt = Math.max(1, now - pull.lastTime);
-            pull.velocityY = ((event.clientY - pull.lastY) / dt) * 1000;
-            pull.lastY = event.clientY;
+            const instantV = ((y - pull.lastY) / dt) * 1000;
+            pull.velocityY = pull.velocityY * 0.4 + instantV * 0.6;
+            pull.lastY = y;
             pull.lastTime = now;
             phonePlayerDragY.set(applyPlayerPullDamping(dy));
         };
 
-        const finishPull = (event: PointerEvent, cancelled: boolean) => {
+        const endPull = (id: number, cancelled: boolean) => {
             const pull = pullStateRef.current;
-            if (!pull || pull.pointerId !== event.pointerId) return;
+            if (!pull || pull.pointerId !== id || dismissing) return;
             pullStateRef.current = null;
             if (!pull.locked) return;
-            suppressClickUntilRef.current = performance.now() + 260;
+            suppressClickUntilRef.current = performance.now() + 300;
             const currentY = phonePlayerDragY.get();
-            if (!cancelled && (currentY > DISMISS_OFFSET || (currentY > 44 && pull.velocityY > DISMISS_VELOCITY))) {
+            if (!cancelled && (currentY > 100 || (currentY > 36 && pull.velocityY > 480))) {
+                dismissing = true;
                 triggerLightHaptic(12);
-                usePhonePlayerStore.getState().setDragging(false);
-                close();
+                const store = usePhonePlayerStore.getState();
+                store.setDismissedByPull(true);
+                const targetY = Math.max(window.innerHeight, 760);
+                animate(phonePlayerDragY, targetY, {
+                    type: 'spring',
+                    stiffness: 380,
+                    damping: 38,
+                    mass: 0.82,
+                    velocity: Math.max(pull.velocityY, 520),
+                    restDelta: 2,
+                    restSpeed: 10,
+                    onComplete: () => {
+                        dismissing = false;
+                        usePhonePlayerStore.getState().setDragging(false);
+                        close();
+                    },
+                });
                 return;
             }
             animate(phonePlayerDragY, 0, {
@@ -282,14 +304,76 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
             });
         };
 
-        const onPointerUp = (event: PointerEvent) => finishPull(event, false);
-        const onPointerCancel = (event: PointerEvent) => finishPull(event, true);
+        const onTouchStart = (event: TouchEvent) => {
+            if (event.touches.length !== 1) return;
+            const touch = event.touches[0];
+            beginPull(touch.identifier, touch.clientX, touch.clientY, event.target as Element | null);
+        };
+        const onTouchMove = (event: TouchEvent) => {
+            const pull = pullStateRef.current;
+            if (!pull) return;
+            for (let i = 0; i < event.touches.length; i += 1) {
+                const touch = event.touches[i];
+                if (touch.identifier === pull.pointerId) {
+                    movePull(touch.identifier, touch.clientX, touch.clientY, () => {
+                        if (event.cancelable) event.preventDefault();
+                    });
+                    return;
+                }
+            }
+        };
+        const onTouchEnd = (event: TouchEvent) => {
+            const pull = pullStateRef.current;
+            if (!pull) return;
+            for (let i = 0; i < event.changedTouches.length; i += 1) {
+                if (event.changedTouches[i].identifier === pull.pointerId) {
+                    endPull(pull.pointerId, false);
+                    return;
+                }
+            }
+        };
+        const onTouchCancel = (event: TouchEvent) => {
+            const pull = pullStateRef.current;
+            if (!pull) return;
+            for (let i = 0; i < event.changedTouches.length; i += 1) {
+                if (event.changedTouches[i].identifier === pull.pointerId) {
+                    endPull(pull.pointerId, true);
+                    return;
+                }
+            }
+        };
 
+        // 桌面预览鼠标拖拽兜底（仅 mouse，触屏完全走上方 touch 链路不冲突）。
+        const onPointerDown = (event: PointerEvent) => {
+            if (event.pointerType !== 'mouse' || event.button !== 0) return;
+            beginPull(event.pointerId, event.clientX, event.clientY, event.target as Element | null);
+        };
+        const onPointerMove = (event: PointerEvent) => {
+            if (event.pointerType !== 'mouse') return;
+            movePull(event.pointerId, event.clientX, event.clientY);
+        };
+        const onPointerUp = (event: PointerEvent) => {
+            if (event.pointerType !== 'mouse') return;
+            endPull(event.pointerId, false);
+        };
+        const onPointerCancel = (event: PointerEvent) => {
+            if (event.pointerType !== 'mouse') return;
+            endPull(event.pointerId, true);
+        };
+
+        window.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
+        window.addEventListener('touchmove', onTouchMove, { capture: true, passive: false });
+        window.addEventListener('touchend', onTouchEnd, { capture: true, passive: true });
+        window.addEventListener('touchcancel', onTouchCancel, { capture: true, passive: true });
         window.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true });
         window.addEventListener('pointermove', onPointerMove, { capture: true, passive: true });
         window.addEventListener('pointerup', onPointerUp, { capture: true, passive: true });
         window.addEventListener('pointercancel', onPointerCancel, { capture: true, passive: true });
         return () => {
+            window.removeEventListener('touchstart', onTouchStart, true);
+            window.removeEventListener('touchmove', onTouchMove, true);
+            window.removeEventListener('touchend', onTouchEnd, true);
+            window.removeEventListener('touchcancel', onTouchCancel, true);
             window.removeEventListener('pointerdown', onPointerDown, true);
             window.removeEventListener('pointermove', onPointerMove, true);
             window.removeEventListener('pointerup', onPointerUp, true);
@@ -301,7 +385,7 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key !== 'Escape' || event.defaultPrevented) return;
-            if (document.querySelector('[data-folia-sheet="true"], [data-folia-command-overlay="true"], [data-folia-settings-overlay="true"]')) return;
+            if (document.querySelector('[data-folia-sheet="true"], [data-folia-command-overlay="true"], [data-folia-settings-subview-open="true"]')) return;
             if (usePhonePlayerStore.getState().sheet !== 'none') {
                 event.preventDefault();
                 event.stopImmediatePropagation();
@@ -420,10 +504,10 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
             animate={reduced
                 ? { opacity: 1, transition: FADE }
                 : { y: '0%', transition: APPLE_PLAYER_OPEN_SPRING }}
-            exit={reduced
-                ? { opacity: 0, transition: FADE }
+            exit={reduced || dismissedByPull
+                ? { opacity: 0, transition: { duration: 0 } }
                 : { y: '100%', transition: APPLE_PLAYER_CLOSE_SPRING }}
-            style={{ willChange: 'transform' }}
+            style={{ willChange: 'transform', touchAction: 'none' }}
         >
             <motion.div
                 className="relative h-full w-full overflow-hidden"

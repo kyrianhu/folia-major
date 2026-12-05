@@ -5,7 +5,7 @@ import { getStoredString, setStoredString } from './storagePrimitives';
 // 手机排法底部那两颗胶囊（页签胶囊在列表界面的 phone/PhoneDock，迷你播放条在 docked-player/DockedPlayerBar）
 // 的折叠状态、当前页签与用户自定义不透明度（实时写入 --ph-chrome-alpha，默认 30% 保留液态玻璃质感）。
 
-export type PhoneDockTab = 'home' | 'search' | 'library';
+export type PhoneDockTab = 'home' | 'search' | 'library' | 'settings';
 
 export const PHONE_CAPSULE_OPACITY_KEY = 'phone_capsule_opacity';
 export const DEFAULT_PHONE_CAPSULE_OPACITY = 0.3;
