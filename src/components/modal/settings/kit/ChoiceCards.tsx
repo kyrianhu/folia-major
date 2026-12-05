@@ -46,7 +46,7 @@ export const ChoiceCards = <T extends string>({ value, options, onChange, disabl
                     </span>
                     <span
                         aria-hidden
-                        className={`grid h-6 w-6 shrink-0 place-items-center rounded-full transition-colors ${selected ? 'bg-[var(--st-accent)] text-white' : 'shadow-[inset_0_0_0_1.5px_var(--st-line2)]'}`}
+                        className={`grid h-6 w-6 shrink-0 place-items-center rounded-full transition-colors ${selected ? 'bg-[var(--st-accent)] text-[color:var(--st-win)]' : 'shadow-[inset_0_0_0_1.5px_var(--st-line2)]'}`}
                     >
                         {selected && <Check size={14} strokeWidth={3} />}
                     </span>
