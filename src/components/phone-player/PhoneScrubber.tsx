@@ -19,6 +19,8 @@ type ScrubberProps = {
     value: MotionValue<number>;
     max: number;
     onCommit: (value: number) => void;
+    /** 拖动过程中的实时预览跳转（仅在已缓冲区域内触发，避免远端流反复重连）。 */
+    onScrub?: (value: number) => void;
     disabled?: boolean;
     label: string;
     showTimes?: boolean;
@@ -29,10 +31,14 @@ type ScrubberProps = {
     lightSurface?: boolean;
 };
 
+const OPTIMISTIC_SEEK_HOLD_MS = 850;
+const SCRUB_PREVIEW_INTERVAL_MS = 110;
+
 export const PhoneScrubber: React.FC<ScrubberProps> = ({
     value,
     max,
     onCommit,
+    onScrub,
     disabled = false,
     label,
     showTimes = true,
@@ -47,6 +53,8 @@ export const PhoneScrubber: React.FC<ScrubberProps> = ({
     const maxRef = useRef(max);
     maxRef.current = max;
     const dragRef = useRef<number | null>(null);
+    const pendingSeekRef = useRef<{ target: number; until: number } | null>(null);
+    const lastScrubSentAtRef = useRef(0);
     const lastElapsedText = useRef('');
     const lastRemainingText = useRef('');
     const [isDragging, setIsDragging] = useState(false);
@@ -72,11 +80,21 @@ export const PhoneScrubber: React.FC<ScrubberProps> = ({
 
     useMotionValueEvent(value, 'change', current => {
         if (dragRef.current !== null) return;
+        const pending = pendingSeekRef.current;
+        if (pending) {
+            const now = performance.now();
+            if (Math.abs(current - pending.target) <= 1.25 || now >= pending.until) {
+                pendingSeekRef.current = null;
+            } else {
+                return;
+            }
+        }
         paint(current);
     });
 
     // 切歌或总时长变化时立刻刷新进度比例与总时长文本。
     useEffect(() => {
+        pendingSeekRef.current = null;
         paint(dragRef.current ?? value.get());
     }, [max, paint, value]);
 
@@ -93,14 +111,20 @@ export const PhoneScrubber: React.FC<ScrubberProps> = ({
         setIsDragging(false);
         onDragStateChange?.(false);
         if (commit && committed !== null) {
+            pendingSeekRef.current = {
+                target: committed,
+                until: performance.now() + OPTIMISTIC_SEEK_HOLD_MS,
+            };
+            paint(committed);
             onCommit(committed);
         } else {
+            pendingSeekRef.current = null;
             paint(value.get());
         }
     };
 
-    const trackBg = lightSurface ? 'bg-black/18' : 'bg-white/24';
-    const fillBg = lightSurface ? 'bg-black/82' : 'bg-white/92';
+    const trackBg = lightSurface ? 'bg-black/14' : 'bg-white/18';
+    const fillBg = lightSurface ? 'bg-black/68' : 'bg-white/74';
 
     return (
         <div className={`select-none ${className}`}>
@@ -119,6 +143,8 @@ export const PhoneScrubber: React.FC<ScrubberProps> = ({
                     event.currentTarget.setPointerCapture(event.pointerId);
                     const next = valueAt(event.clientX);
                     dragRef.current = next;
+                    pendingSeekRef.current = null;
+                    lastScrubSentAtRef.current = 0;
                     setIsDragging(true);
                     onDragStateChange?.(true);
                     paint(next);
@@ -128,6 +154,13 @@ export const PhoneScrubber: React.FC<ScrubberProps> = ({
                     const next = valueAt(event.clientX);
                     dragRef.current = next;
                     paint(next);
+                    if (onScrub) {
+                        const now = performance.now();
+                        if (now - lastScrubSentAtRef.current >= SCRUB_PREVIEW_INTERVAL_MS) {
+                            lastScrubSentAtRef.current = now;
+                            onScrub(next);
+                        }
+                    }
                 }}
                 onPointerUp={() => finishDrag(true)}
                 onPointerCancel={() => finishDrag(false)}

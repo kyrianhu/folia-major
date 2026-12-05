@@ -287,7 +287,13 @@ final class LocalAudioServer {
     private void handle(Socket socket) {
         try (Socket client = socket;
              BufferedInputStream input = new BufferedInputStream(client.getInputStream());
-             BufferedOutputStream output = new BufferedOutputStream(client.getOutputStream())) {
+             BufferedOutputStream output = new BufferedOutputStream(client.getOutputStream(), 32 * 1024)) {
+            try {
+                // 关闭 Nagle 算法，消除本地回环 Range 拖进度条时的 40–200ms 合并发包延迟。
+                client.setTcpNoDelay(true);
+            } catch (Exception ignored) {
+                // 个别系统 socket 实现忽略即可。
+            }
             String requestLine = readLine(input);
             if (requestLine == null) return;
             String[] requestParts = requestLine.split(" ");
@@ -358,6 +364,10 @@ final class LocalAudioServer {
             }
             streamMediaStoreFile(output, requestParts, headers, token);
         } catch (Exception error) {
+            if (isClientAbort(error)) {
+                // 拖动进度条时 WebView 会主动掐断旧 Range 连接再开新连接，属于正常行为，不写磁盘诊断。
+                return;
+            }
             // 之前这里连日志都没有：流写到一半断掉，WebView 那边只会报一句
             // Format error，原生侧连发生了什么都不知道。
             Log.w(TAG, "audio request failed", error);
@@ -575,12 +585,14 @@ final class LocalAudioServer {
             }
             response.append("\r\n");
             output.write(response.toString().getBytes(StandardCharsets.US_ASCII));
+            output.flush();
 
             if ("GET".equals(requestParts[0])) {
                 try (InputStream audio = body.byteStream()) {
-                    byte[] buffer = new byte[64 * 1024];
+                    byte[] buffer = new byte[32 * 1024];
+                    boolean firstChunk = true;
                     int read;
-                    while ((read = audio.read(buffer)) != -1) {
+                    while ((read = audio.read(buffer, 0, firstChunk ? 16 * 1024 : buffer.length)) != -1) {
                         if (slot != null) {
                             if (!slot.addBytes(read)) {
                                 // 一条流最多 4 GiB（桌面 guardStream 的 maxBytes）。
@@ -590,6 +602,10 @@ final class LocalAudioServer {
                             LxLimits.streams().touch(token);
                         }
                         output.write(buffer, 0, read);
+                        if (firstChunk) {
+                            output.flush();
+                            firstChunk = false;
+                        }
                     }
                 }
             }
@@ -697,24 +713,42 @@ final class LocalAudioServer {
         }
         response.append("\r\n");
         output.write(response.toString().getBytes(StandardCharsets.US_ASCII));
+        output.flush();
 
         // HEAD 只回头部：<audio> 在真正下载前会先探一次，那时不能把整首歌读一遍。
         if ("GET".equals(requestParts[0])) {
             try (InputStream audio = supplier.open()) {
                 if (audio != null) {
                     skipFully(audio, start);
-                    byte[] buffer = new byte[64 * 1024];
+                    byte[] buffer = new byte[32 * 1024];
                     long remaining = contentLength;
+                    boolean firstChunk = true;
                     int read;
-                    while ((read = audio.read(buffer)) != -1 && (remaining < 0 || remaining > 0)) {
+                    while ((read = audio.read(buffer, 0, firstChunk ? 16 * 1024 : buffer.length)) != -1 && (remaining < 0 || remaining > 0)) {
                         int writeLength = remaining < 0 ? read : (int) Math.min(read, remaining);
                         output.write(buffer, 0, writeLength);
+                        if (firstChunk) {
+                            output.flush();
+                            firstChunk = false;
+                        }
                         if (remaining > 0) remaining -= writeLength;
                     }
                 }
             }
         }
         output.flush();
+    }
+
+    /** 拖动进度条时 WebView 主动中断旧的 Range socket 属于正常现象。 */
+    private static boolean isClientAbort(Exception error) {
+        if (!(error instanceof IOException)) return false;
+        String message = error.getMessage();
+        if (message == null) return false;
+        String lower = message.toLowerCase(Locale.ROOT);
+        return lower.contains("broken pipe")
+            || lower.contains("connection reset")
+            || lower.contains("socket closed")
+            || lower.contains("software caused connection abort");
     }
 
     /**

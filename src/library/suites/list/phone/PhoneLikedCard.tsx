@@ -2,6 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Play, Search, Shuffle, X } from 'lucide-react';
 import { getSongArtistLabel, getSongCoverUrl } from '../../../../services/onlineMusic/songMetadata';
+import type { SongResult } from '../../../../types';
+import { useLongPress } from '../../../../hooks/useLongPress';
+import { isSongHiddenOnHome, useHiddenHomeSongsStore } from '../../../../stores/useHiddenHomeSongsStore';
 import { formatSongName } from '../../../../utils/songNameFormatter';
 import ListCover from '../ListCover';
 import { panelBackground, shelfColor, type ShelfItem } from '../mine/ListLikedShelf';
@@ -18,16 +21,18 @@ const OVERSCAN = 2;
 
 type Liked = ReturnType<typeof useLikedShelf>;
 
-const BigCover: React.FC<{ item: ShelfItem; size: number; onPlay: () => void }> = ({ item, size, onPlay }) => {
+const BigCover: React.FC<{ item: ShelfItem; size: number; onPlay: () => void; onLongPress?: () => void }> = ({ item, size, onPlay, onLongPress }) => {
     const { t } = useTranslation();
     const state = usePlayingState(item.song);
+    const longPress = useLongPress(onLongPress);
     return (
         <button
             type="button"
             onClick={onPlay}
+            {...longPress}
             data-list-shelf-card={item.id}
             aria-label={`${t('search.playTrack')} ${item.song.name}`}
-            className="phone-pressable block text-left"
+            className="phone-pressable block select-none text-left"
             style={{ width: size }}
         >
             <span className="relative block overflow-hidden rounded-[18px] shadow-[0_10px_24px_-10px_rgba(0,0,0,0.42)]" style={{ width: size, height: size }}>
@@ -44,9 +49,10 @@ const BigCover: React.FC<{ item: ShelfItem; size: number; onPlay: () => void }> 
     );
 };
 
-const PhoneLikedCard: React.FC<{ liked: Liked }> = ({ liked }) => {
+const PhoneLikedCard: React.FC<{ liked: Liked; onSongLongPress?: (song: SongResult) => void }> = ({ liked, onSongLongPress }) => {
     const { t } = useTranslation();
     const { sources, selected, select, items, play, emptyText } = liked;
+    const hiddenSongs = useHiddenHomeSongsStore(state => state.hidden);
     const scrollerRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const [box, setBox] = useState({ width: 360, height: 360 });
@@ -55,9 +61,10 @@ const PhoneLikedCard: React.FC<{ liked: Liked }> = ({ liked }) => {
     const [isSearching, setIsSearching] = useState(false);
 
     const shown = useMemo(() => {
+        const visible = items.filter(item => !isSongHiddenOnHome(hiddenSongs, item.song));
         const wanted = query.trim();
-        return wanted ? items.filter(item => item.matches(wanted)) : items;
-    }, [items, query]);
+        return wanted ? visible.filter(item => item.matches(wanted)) : visible;
+    }, [hiddenSongs, items, query]);
 
     useEffect(() => {
         const scroller = scrollerRef.current;
@@ -164,7 +171,12 @@ const PhoneLikedCard: React.FC<{ liked: Liked }> = ({ liked }) => {
                                 className="absolute top-0"
                                 style={{ left: inset + (first + index) * step, scrollSnapAlign: 'center' }}
                             >
-                                <BigCover item={item} size={size} onPlay={() => play(item, shown)} />
+                                <BigCover
+                                    item={item}
+                                    size={size}
+                                    onPlay={() => play(item, shown)}
+                                    onLongPress={onSongLongPress ? () => onSongLongPress(item.song) : undefined}
+                                />
                             </div>
                         ))}
                     </div>

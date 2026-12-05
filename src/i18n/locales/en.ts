@@ -747,7 +747,13 @@ export default {
     "clearListening": "Listening history",
     "clearListeningHint": "Home's picks and recap come from it; kept on this device only",
     "clearListeningButton": "Clear",
-    "clearListeningDone": "Listening history cleared"
+    "clearListeningDone": "Listening history cleared",
+    "removeFromHome": "Remove from Home",
+    "removedFromHome": "Removed from Home (restore in Settings)",
+    "restoreHiddenHome": "Hidden Home songs",
+    "restoreHiddenHomeHint": "{{n}} songs hidden from Home",
+    "restoreHiddenHomeButton": "Restore all",
+    "restoreHiddenHomeDone": "Restored all hidden Home songs"
   },
   "libraryTui": {
     "back": "Back",
@@ -3277,6 +3283,10 @@ export default {
   },
   "account": {
     "syncData": "Sync Data",
+    "switchAccount": "Switch Account",
+    "removeSource": "Remove Source (Sign Out)",
+    "manageSource": "Manage {{provider}} account & source",
+    "manageShort": "Manage",
     "syncing": "Syncing...",
     "logout": "Logout",
     "logoutConfirmTitle": "Log out of {{provider}}?",

@@ -1,11 +1,11 @@
 import { create } from 'zustand';
 import { usePhoneScreenShape } from '../../hooks/usePhoneViewport';
-import { useUsesDockedPlayerBar } from '../docked-player/dockedPlayerLayout';
 
 // src/components/phone-player/phonePlayerStore.ts
 // 手机视觉播放页（PhoneNowPlaying）的抽屉状态。
 // 类 Apple Music 封面页已移除：进入播放页直接就是 Folia 视觉主舞台（SceneHost 始终保持挂载，
 // 打开歌词列表 / 待播队列 / 调校抽屉时绝不卸载 WebGL 上下文）。
+// 无论资料库选择「列表」「网格」还是「布拉维晶格」，手机视口统一进入同一套 Folia 视觉播放页。
 
 export type PhonePlayerSheet = 'none' | 'lyrics' | 'queue' | 'more';
 
@@ -23,9 +23,5 @@ export const usePhonePlayerStore = create<PhonePlayerState>(set => ({
 
 export { usePhoneScreenShape };
 
-/** 播放页是否使用移动端 Folia 视觉覆盖层：列表界面（停靠播放条）且为手机（横竖屏都算）。 */
-export const usePhonePlayerInUse = (): boolean => {
-    const docked = useUsesDockedPlayerBar();
-    const shape = usePhoneScreenShape();
-    return docked && shape !== 'desktop';
-};
+/** 播放页是否使用移动端 Folia 视觉覆盖层：所有手机视口（横竖屏、三套资料库界面统一）。 */
+export const usePhonePlayerInUse = (): boolean => usePhoneScreenShape() !== 'desktop';

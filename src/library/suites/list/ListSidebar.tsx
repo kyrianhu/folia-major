@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, HardDrive, Library, ListMusic, Search, Server } from 'lucide-react';
+import { ChevronRight, HardDrive, Library, ListMusic, Search, Server, SlidersHorizontal } from 'lucide-react';
 import type { ProviderAccountSummary } from '../../../types/onlineMusic';
 import type { LibraryHomeSurfaceProps } from '../../core/suite/suite.contract';
 import { buildOnlinePlaylistCards } from '../../core/home/homeCards';
@@ -131,9 +131,29 @@ const ProviderSection: React.FC<{
                     ? <AccountPicture user={provider.user} size={20} />
                     : <PlatformMark providerId={provider.providerId} label={label} size={20} ranOut={status === 'ran-out'} />}
                 onClick={event => void select(event)}
-                trailing={cards.length > 0
-                    ? <ExpandButton expanded={expanded} label={t('libraryList.togglePlaylists', { name: label })} onClick={() => toggle(provider.providerId, !expanded)} />
-                    : statusKey ? <span className="shrink-0 pr-2.5 text-[11px] opacity-40">{t(statusKey)}</span> : null}
+                trailing={(
+                    <div className="flex shrink-0 items-center gap-0.5">
+                        {(status === 'signed-in' || status === 'ran-out') && (
+                            <button
+                                type="button"
+                                onClick={event => {
+                                    event.stopPropagation();
+                                    openLoginWindow(provider.providerId, event.currentTarget);
+                                }}
+                                aria-label={t('account.manageSource', { provider: label })}
+                                title={t('account.manageSource', { provider: label })}
+                                data-list-provider-manage={provider.providerId}
+                                className="ph-press mr-0.5 flex h-7 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text-primary)_7%,transparent)] px-2.5 text-[11px] font-medium opacity-75 hover:opacity-100"
+                            >
+                                <SlidersHorizontal size={12} />
+                                <span>{t('account.manageShort')}</span>
+                            </button>
+                        )}
+                        {cards.length > 0
+                            ? <ExpandButton expanded={expanded} label={t('libraryList.togglePlaylists', { name: label })} onClick={() => toggle(provider.providerId, !expanded)} />
+                            : statusKey && status !== 'ran-out' ? <span className="shrink-0 pr-2.5 text-[11px] opacity-40">{t(statusKey)}</span> : null}
+                    </div>
+                )}
             />
             {expanded && cards.map(card => {
                 const collection = createOnlineGridViewCollection({ ...(card.raw as object), type: card.type }, provider.providerId);
@@ -229,7 +249,21 @@ export const Sidebar: React.FC<{ home: LibraryHomeSurfaceProps; compact: boolean
                 name="navidrome"
                 label={t('libraryList.server')}
                 icon={<Server size={17} />}
-                trailing={home.navidromeEnabled ? null : <span className="shrink-0 pr-2.5 text-[11px] opacity-40">{t('libraryList.notConnected')}</span>}
+                trailing={home.navidromeEnabled ? (
+                    <button
+                        type="button"
+                        onClick={event => {
+                            event.stopPropagation();
+                            openSettings('options', 'integration');
+                        }}
+                        aria-label={t('account.manageSource', { provider: t('libraryList.server') })}
+                        title={t('account.manageSource', { provider: t('libraryList.server') })}
+                        className="ph-press mr-1.5 flex h-7 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text-primary)_7%,transparent)] px-2.5 text-[11px] font-medium opacity-75 hover:opacity-100"
+                    >
+                        <SlidersHorizontal size={12} />
+                        <span>{t('account.manageShort')}</span>
+                    </button>
+                ) : <span className="shrink-0 pr-2.5 text-[11px] opacity-40">{t('libraryList.notConnected')}</span>}
                 onClick={() => (home.navidromeEnabled ? go('navidrome') : openSettings('options', 'integration'))}
             />
             <Heading compact={compact}>{t('libraryList.platforms')}</Heading>

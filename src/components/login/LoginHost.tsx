@@ -8,6 +8,7 @@ import {
     useLibraryAccountSelector,
 } from '../../library/core/account/useLibraryAccount';
 import { omni } from '../../services/onlineMusic/omni';
+import { refreshUnifiedLibrary } from '../../services/unifiedLibrary/unifiedLibrary';
 import { openSettings } from '../../stores/useSettingsModalStore';
 import { useKitReducedMotion } from '../modal/settings/kit/motion';
 import { loginDoneLanding, loginDonePlays } from './done/loginDoneFrame';
@@ -57,8 +58,12 @@ const LoginHost: React.FC<LoginHostProps> = ({ account }) => {
         closeWindow: closeLoginWindow,
         playsDone: () => loginDonePlays(live.current.reducedMotion),
         switchTo: providerId => live.current.account.requestSwitch(providerId).then(result => result.status === 'switched'),
-        // 在确认框里点了取消、或者没退成，窗口留着。
-        signOut: providerId => live.current.account.logout(providerId).then(result => result.status === 'logged-out'),
+        // 在确认框里点了取消、或者没退成，窗口留着；退成后立即刷新统一资料库，移掉该平台歌单。
+        signOut: providerId => live.current.account.logout(providerId).then(result => {
+            if (result.status !== 'logged-out') return false;
+            void refreshUnifiedLibrary(true);
+            return true;
+        }),
         openSetup: providerId => { void live.current.account.openSetup(providerId); },
     }), []);
     const { chosen, done } = useSyncExternalStore(host.subscribe, host.getState);
@@ -146,6 +151,14 @@ const LoginHost: React.FC<LoginHostProps> = ({ account }) => {
             } : undefined}
             onSwitch={host.switchToChosen}
             onSignOut={host.signOutChosen}
+            onSwitchAccount={() => {
+                if (!providerId) return;
+                void account.logout(providerId).then(result => {
+                    if (result.status !== 'logged-out') return;
+                    void refreshUnifiedLibrary(true);
+                    host.choose(providerId);
+                });
+            }}
             // 同步选中的这个平台（不一定是正在用的那个），结果用一句提示说。
             onSync={() => { if (providerId) void syncAccountData(account, providerId, t); }}
             syncingProviderId={syncingProviderId}

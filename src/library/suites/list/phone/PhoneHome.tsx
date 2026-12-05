@@ -1,9 +1,16 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Loader2 } from 'lucide-react';
+import { ChevronDown, EyeOff, Loader2 } from 'lucide-react';
 import type { LibraryHomeSurfaceProps } from '../../../core/suite/suite.contract';
+import type { SongResult } from '../../../../types';
 import { useReducedMotionFor } from '../../../../hooks/useReducedMotionFor';
+import { getSongArtistLabel, getSongCoverUrl } from '../../../../services/onlineMusic/songMetadata';
+import { useSafeAreaStore } from '../../../../services/androidSystemBars';
+import { useHiddenHomeSongsStore } from '../../../../stores/useHiddenHomeSongsStore';
+import { setStatusMessage } from '../../../../stores/useStatusMessageStore';
+import { formatSongName } from '../../../../utils/songNameFormatter';
+import ListCover from '../ListCover';
 import { LIST_TITLEBAR_GUTTER } from '../ListPageHeader';
 import { LIST_CONTENT_STYLE } from '../listLayout';
 import { useListShellStore } from '../listShellStore';
@@ -147,6 +154,22 @@ const PhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
     const mixId = useListShellStore(state => state.homeMix);
     const setMix = useListShellStore(state => state.setHomeMix);
     const mix = useMemo(() => (listen && mixId ? listedMixes(listen).find(candidate => candidate.id === mixId) ?? null : null), [listen, mixId]);
+    const hideHomeSong = useHiddenHomeSongsStore(state => state.hideSong);
+    const safeBottom = useSafeAreaStore(state => state.bottom);
+    const [pendingRemoveSong, setPendingRemoveSong] = useState<SongResult | null>(null);
+
+    // 返回键优先关闭长按移除弹窗，避免直接退到后台。
+    useEffect(() => {
+        if (!pendingRemoveSong) return undefined;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            setPendingRemoveSong(null);
+        };
+        window.addEventListener('keydown', onKeyDown, true);
+        return () => window.removeEventListener('keydown', onKeyDown, true);
+    }, [pendingRemoveSong]);
 
     const scrollerRef = useRef<HTMLDivElement>(null);
     const firstRef = useRef<HTMLElement>(null);
@@ -176,14 +199,14 @@ const PhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                         </div>
                     </header>
                     <div className="min-h-0 flex-1 px-3">
-                        <PhoneLikedCard liked={liked} />
+                        <PhoneLikedCard liked={liked} onSongLongPress={setPendingRemoveSong} />
                     </div>
                     <p className="flex shrink-0 items-center justify-center gap-1 pt-2 text-[12px] opacity-45" aria-hidden>
                         <ChevronDown size={14} />{t('libraryList.forYou')}
                     </p>
                 </section>
                 <section className="phone-scroll min-h-full">
-                    <PhoneForYou home={listen} playback={playback} onOpenMix={setMix} />
+                    <PhoneForYou home={listen} playback={playback} onOpenMix={setMix} onSongLongPress={setPendingRemoveSong} />
                 </section>
             </div>
             <AnimatePresence custom={1}>
@@ -199,6 +222,62 @@ const PhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                         style={{ backgroundColor: 'var(--bg-color)' }}
                     >
                         <PhoneMixPage mix={mix} playback={playback} onBack={() => setMix(null)} />
+                    </motion.div>
+                )}
+            </AnimatePresence>
+            <AnimatePresence>
+                {pendingRemoveSong && (
+                    <motion.div
+                        key="home-song-action-sheet"
+                        data-folia-themed-overlay="true"
+                        className="fixed inset-0 z-[220] flex items-end justify-center bg-black/48"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: reduced ? 0 : 0.18 }}
+                        onClick={() => setPendingRemoveSong(null)}
+                    >
+                        <motion.div
+                            role="dialog"
+                            aria-modal="true"
+                            aria-label={t('libraryList.removeFromHome')}
+                            className="w-full overflow-hidden rounded-t-[28px] border-t border-[var(--ph-border)] bg-[var(--ph-sheet)] px-5 pt-2.5 shadow-[0_-16px_48px_rgba(0,0,0,0.36)]"
+                            style={{ paddingBottom: Math.max(18, safeBottom + 16), color: 'var(--text-primary)' }}
+                            initial={{ y: '100%' }}
+                            animate={{ y: 0 }}
+                            exit={{ y: '100%' }}
+                            transition={{ duration: reduced ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+                            onClick={event => event.stopPropagation()}
+                        >
+                            <div className="ph-sheet-handle mx-auto mb-3.5" />
+                            <div className="mb-4 flex items-center gap-3 rounded-2xl bg-[var(--ph-surface)] p-3">
+                                <ListCover url={getSongCoverUrl(pendingRemoveSong)} size={48} className="h-12 w-12 shrink-0 !rounded-xl" />
+                                <div className="min-w-0 flex-1">
+                                    <p className="truncate text-[15px] font-semibold">{formatSongName(pendingRemoveSong)}</p>
+                                    <p className="truncate text-[12.5px] opacity-60">{getSongArtistLabel(pendingRemoveSong)}</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                data-home-song-remove
+                                onClick={() => {
+                                    hideHomeSong(pendingRemoveSong);
+                                    setPendingRemoveSong(null);
+                                    setStatusMessage({ type: 'info', text: t('libraryList.removedFromHome') });
+                                }}
+                                className="ph-press flex h-12 w-full items-center justify-center gap-2 rounded-full bg-red-500/15 text-[15px] font-semibold text-red-500"
+                            >
+                                <EyeOff size={18} />
+                                {t('libraryList.removeFromHome')}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setPendingRemoveSong(null)}
+                                className="ph-press mt-2.5 flex h-11 w-full items-center justify-center rounded-full bg-[var(--ph-surface-strong)] text-[14.5px] font-semibold opacity-85"
+                            >
+                                {t('common.cancel')}
+                            </button>
+                        </motion.div>
                     </motion.div>
                 )}
             </AnimatePresence>

@@ -114,37 +114,28 @@ const PhoneDock: React.FC<{ home: LibraryHomeSurfaceProps | null; style: React.C
 
     const expandedWidth = Math.max(240, viewport - PHONE_DOCK.margin * 2);
     const pad = 4;
-    const expandedSlot = (expandedWidth - pad * 2) / TABS.length;
-    const collapsedSlot = (PHONE_DOCK.collapsedTabWidth - pad * 2) / TABS.length;
-    const clipRight = Math.max(0, expandedWidth - PHONE_DOCK.collapsedTabWidth);
-    const clipInset = collapsed
-        ? `inset(4px ${clipRight}px 4px 0px round 999px)`
-        : 'inset(0px 0px 0px 0px round 999px)';
-
-    // 单一滑动指示胶囊：纯 translate3d + scaleX（零 layoutId 测量）
-    const glowSlot = collapsed ? collapsedSlot : expandedSlot;
-    const glowX = pad + activeIndex * glowSlot;
-    const glowScaleX = glowSlot / expandedSlot;
+    const pillWidth = collapsed ? PHONE_DOCK.collapsedTabWidth : expandedWidth;
+    const pillHeight = collapsed ? PHONE_DOCK.tabHeight - 8 : PHONE_DOCK.tabHeight;
+    const slotWidth = (pillWidth - pad * 2) / TABS.length;
+    const glowX = pad + activeIndex * slotWidth;
 
     return createPortal(
         <nav
             aria-label={t('libraryList.sidebar')}
             data-list-phone-tabbar
             data-collapsed={collapsed || undefined}
-            className="phone-glass fixed overflow-hidden"
+            className="phone-glass fixed"
             style={{
                 ...style,
                 backgroundColor: undefined,
                 left: PHONE_DOCK.margin,
-                bottom: safeBottom + PHONE_DOCK.bottomGap,
-                width: expandedWidth,
-                height: PHONE_DOCK.tabHeight,
+                bottom: safeBottom + PHONE_DOCK.bottomGap + (collapsed ? 4 : 0),
+                width: pillWidth,
+                height: pillHeight,
                 padding: pad,
                 zIndex: settingsOpen ? 102 : 91,
-                clipPath: clipInset,
-                WebkitClipPath: clipInset,
-                transition: 'clip-path 240ms var(--ph-ease)',
-                willChange: 'clip-path',
+                contain: 'layout style',
+                transition: 'width 240ms var(--ph-ease), height 240ms var(--ph-ease), bottom 240ms var(--ph-ease)',
             }}
         >
             {/* 选中指示底光：纯 GPU transform */}
@@ -152,22 +143,18 @@ const PhoneDock: React.FC<{ home: LibraryHomeSurfaceProps | null; style: React.C
                 aria-hidden
                 className="phone-tab-glow pointer-events-none absolute left-0 rounded-full"
                 style={{
-                    top: collapsed ? 8 : pad,
-                    bottom: collapsed ? 8 : pad,
-                    width: expandedSlot,
-                    transformOrigin: 'left center',
-                    transform: `translate3d(${glowX}px, 0, 0) scaleX(${glowScaleX})`,
-                    transition: 'transform 260ms var(--ph-ease)',
+                    top: pad,
+                    bottom: pad,
+                    width: slotWidth,
+                    transform: `translate3d(${glowX}px, 0, 0)`,
+                    transition: 'transform 240ms var(--ph-ease), width 240ms var(--ph-ease)',
                     willChange: 'transform',
                 }}
             />
 
-            <div className="relative flex h-full w-full items-stretch">
-                {TABS.map(({ name, icon: Icon, label }, index) => {
+            <div className="relative flex h-full w-full items-stretch overflow-hidden rounded-full">
+                {TABS.map(({ name, icon: Icon, label }) => {
                     const isActive = name === active;
-                    const expandedCenter = (index + 0.5) * expandedSlot;
-                    const collapsedCenter = (index + 0.5) * collapsedSlot;
-                    const shiftX = collapsed ? collapsedCenter - expandedCenter : 0;
 
                     return (
                         <button
@@ -187,9 +174,7 @@ const PhoneDock: React.FC<{ home: LibraryHomeSurfaceProps | null; style: React.C
                             className="ph-press relative flex min-w-0 flex-1 flex-col items-center justify-center rounded-full text-[10.5px]"
                             style={{
                                 color: isActive ? 'var(--text-accent)' : undefined,
-                                transform: `translate3d(${shiftX}px, 0, 0)`,
-                                transition: 'transform 240ms var(--ph-ease), color 160ms ease',
-                                willChange: 'transform',
+                                transition: 'color 160ms ease',
                             }}
                         >
                             <span

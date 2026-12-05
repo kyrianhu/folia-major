@@ -747,7 +747,13 @@ export default {
     "clearListening": "收听记录",
     "clearListeningHint": "主页的推荐和总结从这里算，只存在本机",
     "clearListeningButton": "清除",
-    "clearListeningDone": "收听记录已清除"
+    "clearListeningDone": "收听记录已清除",
+    "removeFromHome": "从主页移除展示",
+    "removedFromHome": "已从主页移除展示（可在设置中恢复）",
+    "restoreHiddenHome": "已从主页移除的歌曲",
+    "restoreHiddenHomeHint": "已隐藏 {{n}} 首歌曲的主页展示",
+    "restoreHiddenHomeButton": "全部恢复",
+    "restoreHiddenHomeDone": "已恢复所有主页歌曲展示"
   },
   "libraryTui": {
     "back": "返回",
@@ -3277,6 +3283,10 @@ export default {
   },
   "account": {
     "syncData": "同步数据",
+    "switchAccount": "切换账号",
+    "removeSource": "移除此来源（退出登录）",
+    "manageSource": "管理 {{provider}} 来源与账号",
+    "manageShort": "管理",
     "syncing": "同步中...",
     "logout": "退出登录",
     "logoutConfirmTitle": "退出 {{provider}}？",

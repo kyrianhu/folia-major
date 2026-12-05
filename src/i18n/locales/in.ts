@@ -747,7 +747,13 @@ export default {
     "clearListening": "Riwayat mendengar",
     "clearListeningHint": "Pilihan dan ringkasan di Beranda berasal dari sini; hanya di perangkat ini",
     "clearListeningButton": "Hapus",
-    "clearListeningDone": "Riwayat mendengar dihapus"
+    "clearListeningDone": "Riwayat mendengar dihapus",
+    "removeFromHome": "Hapus dari Beranda",
+    "removedFromHome": "Dihapus dari Beranda (pulihkan di Pengaturan)",
+    "restoreHiddenHome": "Lagu Beranda tersembunyi",
+    "restoreHiddenHomeHint": "{{n}} lagu disembunyikan dari Beranda",
+    "restoreHiddenHomeButton": "Pulihkan semua",
+    "restoreHiddenHomeDone": "Semua lagu Beranda dipulihkan"
   },
   "libraryTui": {
     "back": "Kembali",
@@ -3277,6 +3283,10 @@ export default {
   },
   "account": {
     "syncData": "Sinkronkan Data",
+    "switchAccount": "Ganti Akun",
+    "removeSource": "Hapus Sumber (Keluar)",
+    "manageSource": "Kelola akun & sumber {{provider}}",
+    "manageShort": "Kelola",
     "syncing": "Menyinkronkan...",
     "logout": "Logout",
     "logoutConfirmTitle": "Logout dari {{provider}}?",

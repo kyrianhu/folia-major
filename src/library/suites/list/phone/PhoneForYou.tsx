@@ -5,6 +5,8 @@ import type { SongResult } from '../../../../types';
 import type { LibraryPlaybackPort } from '../../../core/shared/ports.contract';
 import type { ListenHome, ListenMix } from '../../../../services/listening/recommend';
 import { getSongArtistLabel, getSongCoverUrl } from '../../../../services/onlineMusic/songMetadata';
+import { useLongPress } from '../../../../hooks/useLongPress';
+import { isSongHiddenOnHome, useHiddenHomeSongsStore } from '../../../../stores/useHiddenHomeSongsStore';
 import { getPlaybackSongKey } from '../../../../utils/appPlaybackGuards';
 import { formatSongName } from '../../../../utils/songNameFormatter';
 import ListCover from '../ListCover';
@@ -66,9 +68,15 @@ const formatDuration = (ms: number, t: (key: string, options?: Record<string, un
     return t('libraryList.hoursMinutes', { h: Math.floor(minutes / 60), m: minutes % 60 });
 };
 
-const SummaryCard: React.FC<{ home: ListenHome<SongResult>; onPlaySong: (song: SongResult) => void }> = ({ home, onPlaySong }) => {
+const SummaryCard: React.FC<{
+    home: ListenHome<SongResult>;
+    onPlaySong: (song: SongResult) => void;
+    onSongLongPress?: (song: SongResult) => void;
+    hideTopSong?: boolean;
+}> = ({ home, onPlaySong, onSongLongPress, hideTopSong = false }) => {
     const { t } = useTranslation();
     const { summary } = home;
+    const topSongLongPress = useLongPress(summary.topSong && onSongLongPress ? () => onSongLongPress(summary.topSong!.song) : undefined);
     return (
         <div className="mx-4 overflow-hidden rounded-[24px] p-4" data-list-summary style={{ background: 'linear-gradient(150deg, color-mix(in srgb, var(--text-accent) 22%, var(--bg-color)) 0%, color-mix(in srgb, var(--text-primary) 6%, var(--bg-color)) 100%)' }}>
             <p className="text-[12.5px] font-semibold opacity-60">{t('libraryList.summaryWeek')}</p>
@@ -88,8 +96,13 @@ const SummaryCard: React.FC<{ home: ListenHome<SongResult>; onPlaySong: (song: S
                     <p className="text-[11.5px] opacity-55">{t('libraryList.summaryMonth', { n: summary.monthPlays })}</p>
                 </div>
             </div>
-            {summary.topSong && (
-                <button type="button" onClick={() => summary.topSong && onPlaySong(summary.topSong.song)} className="phone-pressable mt-2.5 flex w-full items-center gap-3 rounded-2xl bg-[color-mix(in_srgb,var(--text-primary)_6%,transparent)] p-2.5 text-left">
+            {summary.topSong && !hideTopSong && (
+                <button
+                    type="button"
+                    onClick={() => summary.topSong && onPlaySong(summary.topSong.song)}
+                    {...topSongLongPress}
+                    className="phone-pressable mt-2.5 flex w-full select-none items-center gap-3 rounded-2xl bg-[color-mix(in_srgb,var(--text-primary)_6%,transparent)] p-2.5 text-left"
+                >
                     <ListCover url={getSongCoverUrl(summary.topSong.song)} size={52} className="h-[52px] w-[52px] !rounded-xl" />
                     <span className="min-w-0 flex-1">
                         <span className="block text-[11.5px] opacity-55">{t('libraryList.summaryTopSong')}</span>
@@ -112,11 +125,12 @@ const SummaryCard: React.FC<{ home: ListenHome<SongResult>; onPlaySong: (song: S
     );
 };
 
-const TopSongRow: React.FC<{ song: SongResult; rank: number; plays: number; onPlay: () => void }> = ({ song, rank, plays, onPlay }) => {
+const TopSongRow: React.FC<{ song: SongResult; rank: number; plays: number; onPlay: () => void; onLongPress?: () => void }> = ({ song, rank, plays, onPlay, onLongPress }) => {
     const { t } = useTranslation();
     const state = usePlayingState(song);
+    const longPress = useLongPress(onLongPress);
     return (
-        <button type="button" onClick={onPlay} className="phone-pressable flex w-full items-center gap-3 px-4 py-1.5 text-left">
+        <button type="button" onClick={onPlay} {...longPress} className="phone-pressable flex w-full select-none items-center gap-3 px-4 py-1.5 text-left">
             <span className="w-5 shrink-0 text-center text-[15px] font-bold opacity-45">{rank}</span>
             <span className="relative">
                 <ListCover url={getSongCoverUrl(song)} size={48} className="h-12 w-12 !rounded-lg" />
@@ -134,6 +148,7 @@ type PhoneForYouProps = {
     home: ListenHome<SongResult> | null;
     playback: LibraryPlaybackPort;
     onOpenMix: (id: string) => void;
+    onSongLongPress?: (song: SongResult) => void;
 };
 
 /** 主页里能打开的那几份推荐歌单，按显示的先后。 */
@@ -145,12 +160,16 @@ export const listedMixes = (home: ListenHome<SongResult>): ListenMix<SongResult>
     ...(home.daily && home.shuffle ? [home.shuffle] : []),
 ];
 
-const PhoneForYou: React.FC<PhoneForYouProps> = ({ home, playback, onOpenMix }) => {
+const PhoneForYou: React.FC<PhoneForYouProps> = ({ home, playback, onOpenMix, onSongLongPress }) => {
     const { t } = useTranslation();
+    const hiddenSongs = useHiddenHomeSongsStore(state => state.hidden);
     if (!home) {
         return <p className="px-6 py-16 text-center text-[13px] opacity-55">{t('playlist.loading')}</p>;
     }
     const mixes = listedMixes(home);
+    const visibleRecent = home.recentlyPlayed.filter(song => !isSongHiddenOnHome(hiddenSongs, song));
+    const visibleTopSongs = home.topSongs.filter(entry => !isSongHiddenOnHome(hiddenSongs, entry.song));
+    const hideSummaryTopSong = Boolean(home.summary.topSong && isSongHiddenOnHome(hiddenSongs, home.summary.topSong.song));
     const playFrom = (songs: readonly SongResult[], song: SongResult) => playback.playTrack(song, [...songs]);
 
     return (
@@ -172,12 +191,18 @@ const PhoneForYou: React.FC<PhoneForYouProps> = ({ home, playback, onOpenMix }) 
                 <p className="px-4 text-[13px] opacity-55">{t('libraryList.mineNoSongs')}</p>
             )}
 
-            {home.recentlyPlayed.length > 0 && (
+            {visibleRecent.length > 0 && (
                 <>
                     <SectionTitle title={t('libraryList.recentlyPlayed')} />
                     <HScroll label={t('libraryList.recentlyPlayed')}>
-                        {home.recentlyPlayed.map(song => (
-                            <SongTile key={getPlaybackSongKey(song)} song={song} size={136} onPlay={() => playFrom(home.recentlyPlayed, song)} />
+                        {visibleRecent.map(song => (
+                            <SongTile
+                                key={getPlaybackSongKey(song)}
+                                song={song}
+                                size={136}
+                                onPlay={() => playFrom(visibleRecent, song)}
+                                onLongPress={onSongLongPress ? () => onSongLongPress(song) : undefined}
+                            />
                         ))}
                     </HScroll>
                 </>
@@ -185,7 +210,12 @@ const PhoneForYou: React.FC<PhoneForYouProps> = ({ home, playback, onOpenMix }) 
 
             {home.hasHistory && (
                 <FoldSection id="summary" title={t('libraryList.summary')}>
-                    <SummaryCard home={home} onPlaySong={song => playFrom(home.topSongs.map(entry => entry.song), song)} />
+                    <SummaryCard
+                        home={home}
+                        hideTopSong={hideSummaryTopSong}
+                        onPlaySong={song => playFrom(visibleTopSongs.map(entry => entry.song), song)}
+                        onSongLongPress={onSongLongPress}
+                    />
                 </FoldSection>
             )}
 
@@ -212,15 +242,16 @@ const PhoneForYou: React.FC<PhoneForYouProps> = ({ home, playback, onOpenMix }) 
                 </FoldSection>
             )}
 
-            {home.topSongs.length > 0 && (
+            {visibleTopSongs.length > 0 && (
                 <FoldSection id="top-songs" title={t('libraryList.topSongs')} subtitle={t('libraryList.last30Days')}>
-                    {home.topSongs.slice(0, 8).map((entry, index) => (
+                    {visibleTopSongs.slice(0, 8).map((entry, index) => (
                         <TopSongRow
                             key={getPlaybackSongKey(entry.song)}
                             song={entry.song}
                             rank={index + 1}
                             plays={entry.plays}
-                            onPlay={() => playFrom(home.topSongs.map(top => top.song), entry.song)}
+                            onPlay={() => playFrom(visibleTopSongs.map(top => top.song), entry.song)}
+                            onLongPress={onSongLongPress ? () => onSongLongPress(entry.song) : undefined}
                         />
                     ))}
                 </FoldSection>

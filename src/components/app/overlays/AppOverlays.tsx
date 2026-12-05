@@ -50,14 +50,14 @@ const AppOverlays: React.FC<AppOverlaysProps> = ({ model }) => {
         return controls && card !== controls.card ? { ...controls, card } : controls;
     }, [model.floatingControls, isTrackEndCountdownActive]);
 
-    // 资料库界面声明了停靠播放条（列表）：首页这一层画它，不画胶囊和正在播放卡片（歌就在条上）。播放页、Lattice 照旧。
+    // 手机上所有资料库界面（列表 / 网格 / 布拉维晶格）统一使用移动端底部迷你条与视觉播放页，
+    // 不再在网格 / 布拉维晶格退回桌面浮动胶囊，保证三套界面交互与设计语言完全一致。
     const usesDockedBar = useUsesDockedPlayerBar();
-    const showsDockedBar = usesDockedBar && floatingControls?.currentView === 'home';
-    // 手机上的播放页是 PhoneNowPlaying 一整页：原来的胶囊和正在播放卡片不画。
     const phonePlayerInUse = usePhonePlayerInUse();
+    const showsDockedBar = (usesDockedBar || phonePlayerInUse) && floatingControls?.currentView === 'home';
     const showsPhonePlayer = phonePlayerInUse && floatingControls?.currentView === 'player';
     const showsCapsule = !showsDockedBar
-        && !(phonePlayerInUse && floatingControls?.currentView === 'player')
+        && !showsPhonePlayer
         && Boolean(floatingControls)
         && (floatingControls?.currentView !== 'lattice' || !isCurrentSongPosterVisible);
     // 紧凑档里卡片在胶囊左端；胶囊不在（播放页关掉了进度条、Lattice 上当前歌海报盖着）时卡片退回宽屏的样子，
@@ -79,7 +79,7 @@ const AppOverlays: React.FC<AppOverlaysProps> = ({ model }) => {
 
             {floatingControls && showsCapsule && <FloatingPlayerControls {...floatingControls} />}
 
-            {floatingControls && showsDockedBar && <DockedPlayerBar {...floatingControls} />}
+            {floatingControls && showsDockedBar && <DockedPlayerBar {...floatingControls} hasTabDock={usesDockedBar} />}
 
             <AnimatePresence>
                 {floatingControls && showsPhonePlayer && <PhoneNowPlaying key="phone-now-playing" {...floatingControls} />}

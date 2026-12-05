@@ -64,12 +64,15 @@ export const useListTabbarVariable = (enabled: boolean): void => {
         );
         root.style.setProperty('--list-content-bottom', '0px');
         root.style.setProperty('--list-scroll-pad', `calc(var(--docked-player-height, 0px) + var(${LIST_TABBAR_HEIGHT_VAR}) + 18px)`);
-        root.setAttribute(LIST_PHONE_ATTRIBUTE, 'true');
+        const ownedPhoneAttr = !root.hasAttribute('data-phone-shell');
+        if (ownedPhoneAttr) root.setAttribute(LIST_PHONE_ATTRIBUTE, 'true');
         return () => {
             root.style.removeProperty(LIST_TABBAR_HEIGHT_VAR);
             root.style.removeProperty('--list-content-bottom');
             root.style.removeProperty('--list-scroll-pad');
-            root.removeAttribute(LIST_PHONE_ATTRIBUTE);
+            if (ownedPhoneAttr && !root.hasAttribute('data-phone-shell')) {
+                root.removeAttribute(LIST_PHONE_ATTRIBUTE);
+            }
         };
     }, [enabled]);
 };

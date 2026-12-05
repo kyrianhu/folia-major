@@ -2099,7 +2099,17 @@ export default function App() {
         // (a session restore): a seek starts it at that position, as it resumes a deck on the web route.
         if (seekExternalSongIfNotLoaded(time, latestPlaySongRef.current)) return;
         if (audioRef.current) {
-            audioRef.current.currentTime = time;
+            const mediaDuration = audioRef.current.duration;
+            const clampedTime = Number.isFinite(mediaDuration) && mediaDuration > 0
+                ? Math.min(Math.max(0, time), Math.max(0, mediaDuration - 0.08))
+                : Math.max(0, time);
+            // 乐观同步进度条与歌词读头，避免拖进度条松手后先回弹到旧位置再等 seeked 才跳回。
+            const lyricDelta = lyricCurrentTime.get() - currentTime.get();
+            currentTime.set(clampedTime);
+            if (Number.isFinite(lyricDelta)) {
+                lyricCurrentTime.set(Math.max(0, clampedTime + lyricDelta));
+            }
+            audioRef.current.currentTime = clampedTime;
             if (audioRef.current.paused) {
                 void audioRef.current.play();
                 setPlayerState(PlayerState.PLAYING);
@@ -2482,16 +2492,54 @@ export default function App() {
     // page and the flight's overlay, then stays under the wall until the flight is over: shown as
     // it was, for the wall fades in over it.
     const holdsHomeForFlight = useMorphKeepsHost(currentView === 'lattice');
-    const isHomeSurfaceRevealed = shouldRevealHomeSurface || holdsHomeForFlight;
+    // 手机视觉播放页的整页上滑打开 / 下拉关闭状态：
+    // - 进入播放页时首页先留在底层，等 290ms 上滑完全盖住后再隐藏；
+    // - 退出播放页（左上角下拉按钮 / 顶栏下滑 / 安卓原生返回键）时，视觉舞台与 HUD 一起下滑 270ms 再卸载 SceneHost。
+    const reducePlayerSlideMotion = useReducedMotionFor('uiMicroMotion');
+    const [phonePlayerTransition, setPhonePlayerTransition] = useState<'entering' | 'exiting' | null>(null);
+    const prevPhoneViewRef = useRef(currentView);
     useEffect(() => {
-        if (shouldKeepHomeMounted || holdsHomeForFlight) {
+        const previous = prevPhoneViewRef.current;
+        prevPhoneViewRef.current = currentView;
+        if (!phonePlayerInUse || reducePlayerSlideMotion || previous === currentView) {
+            setPhonePlayerTransition(null);
+            return undefined;
+        }
+        if (currentView === 'player' && previous === 'home') {
+            setPhonePlayerTransition('entering');
+            const timer = window.setTimeout(() => setPhonePlayerTransition(null), 300);
+            return () => window.clearTimeout(timer);
+        }
+        if (currentView === 'home' && previous === 'player') {
+            setPhonePlayerTransition('exiting');
+            const timer = window.setTimeout(() => setPhonePlayerTransition(null), 280);
+            return () => window.clearTimeout(timer);
+        }
+        setPhonePlayerTransition(null);
+        return undefined;
+    }, [currentView, phonePlayerInUse, reducePlayerSlideMotion]);
+
+    const isJustEnteringPhonePlayer = phonePlayerInUse && !reducePlayerSlideMotion && prevPhoneViewRef.current === 'home' && currentView === 'player';
+    const isJustExitingPhonePlayer = phonePlayerInUse && !reducePlayerSlideMotion && prevPhoneViewRef.current === 'player' && currentView === 'home';
+    const effectivePhonePlayerTransition = isJustEnteringPhonePlayer
+        ? 'entering'
+        : isJustExitingPhonePlayer
+            ? 'exiting'
+            : phonePlayerTransition;
+
+    const keepHomeDuringPhoneSlide = phonePlayerInUse && effectivePhonePlayerTransition === 'entering';
+    const isPhonePlayerShown = currentView === 'player';
+    const isPhonePlayerLayerActive = isPhonePlayerShown || (phonePlayerInUse && effectivePhonePlayerTransition === 'exiting');
+    const isHomeSurfaceRevealed = shouldRevealHomeSurface || holdsHomeForFlight || keepHomeDuringPhoneSlide;
+    useEffect(() => {
+        if (shouldKeepHomeMounted || holdsHomeForFlight || keepHomeDuringPhoneSlide) {
             setIsHomeFullyHidden(false);
         } else {
             // Wait for the 300ms opacity transition to finish before applying display: none
             const timer = setTimeout(() => setIsHomeFullyHidden(true), 350);
             return () => clearTimeout(timer);
         }
-    }, [shouldKeepHomeMounted, holdsHomeForFlight]);
+    }, [shouldKeepHomeMounted, holdsHomeForFlight, keepHomeDuringPhoneSlide]);
     // 资料库 stage 完全遮挡播放页时（bravais 实色档，stage 自己报告）也卸载 visualizer：首页淡入结束后才卸载，
     // 首页一被面板盖住 / 离开就立即重挂；设置弹窗盖着时首页仍显示在遮罩下面，不重挂。App 只认报告，不认识 suite。
     const libraryOccludesPlayer = useLibraryPlayerOcclusionStore(selectLibraryOccludesPlayer);
@@ -2504,7 +2552,7 @@ export default function App() {
         libraryOccludesPlayer,
         hasLibraryOcclusionSettled,
         handoffKeepsVisualizer: wallHandoff.keepsVisualizer,
-    });
+    }) || (phonePlayerInUse && effectivePhonePlayerTransition === 'exiting');
     // 首页墙透出来的 visualizer 加模糊（bravais「墙后的画面」，stage 报告；只在首页墙露着时）。
     const libraryBackdropBlur = useLibraryPlayerOcclusionStore(state => selectLibraryPlayerBackdrop(state).blur);
     const blursVisualizerBackdrop = resolveVisualizerBackdropBlur({ shouldRevealHomeSurface, backdropBlur: libraryBackdropBlur });
@@ -2863,7 +2911,7 @@ export default function App() {
                     // Come up from the wall (it has not left the screen yet), Home is shown at
                     // once too: the wall is over it, and is what fades. A fade of both at a time
                     // lets what is under them through.
-                    transition={{ duration: wallHandoff.active || !visualizerAroundWall.hasWallLeft ? 0 : 0.25, ease: 'easeInOut' }}
+                    transition={{ duration: wallHandoff.active || !visualizerAroundWall.hasWallLeft || phonePlayerInUse ? 0 : 0.25, ease: 'easeInOut' }}
                 >
                     {currentView === 'home' || currentView === 'player' || wallHandoff.keepsHome || holdsHomeForFlight ? (
                         <Home
@@ -2949,18 +2997,36 @@ export default function App() {
                 弹窗、命令面板、浮动控件和标题栏按钮都是它的兄弟节点，不在作用域内。 */}
             {/* The visualizer is away while the wall covers it. When it is taken down and put
                 back, and when it comes up in a fade of this layer, is wallLayer.ts's. */}
-            <div
-                className={`absolute inset-0 z-0${(shouldHidePlayerCursor || idleCursorHidden) ? ' cursor-auto-hidden' : ''}${visualizerAroundWall.fadesIn ? ' visualizer-comes-up' : ''}`}
+            <motion.div
+                className={`absolute inset-0 ${phonePlayerInUse && isPhonePlayerLayerActive ? 'z-[94]' : 'z-0'}${(shouldHidePlayerCursor || idleCursorHidden) ? ' cursor-auto-hidden' : ''}${visualizerAroundWall.fadesIn ? ' visualizer-comes-up' : ''}`}
                 data-testid="player-visual-surface"
                 data-library-backdrop-blur={blursVisualizerBackdrop || undefined}
-                style={visualizerBackdropStyle(blursVisualizerBackdrop)}
+                initial={false}
+                animate={phonePlayerInUse ? { y: isPhonePlayerShown ? '0%' : '100%' } : { y: '0%' }}
+                transition={phonePlayerInUse
+                    ? (reducePlayerSlideMotion
+                        ? { duration: 0 }
+                        : isPhonePlayerShown
+                            ? { duration: 0.28, ease: [0.22, 1, 0.36, 1] }
+                            : { duration: 0.26, ease: [0.32, 0.72, 0, 1] })
+                    : { duration: 0 }}
+                style={{
+                    ...visualizerBackdropStyle(blursVisualizerBackdrop),
+                    ...(phonePlayerInUse ? {
+                        backgroundColor: isPhonePlayerLayerActive ? theme.backgroundColor : undefined,
+                        visibility: isPhonePlayerLayerActive ? 'visible' : 'hidden',
+                        pointerEvents: isPhonePlayerShown ? 'auto' : 'none',
+                        contain: 'strict',
+                        willChange: isPhonePlayerLayerActive ? 'transform' : undefined,
+                    } : null),
+                }}
                 onClick={handleContainerClick}
             >
                 <PlayerBottomBarLayoutContext.Provider value={currentView === 'player'}>
                     {shouldMountVisualizer && <SceneHost {...visualizerRendererModel} songThemePair={songThemePair} animateStyleSwitch />}
                 </PlayerBottomBarLayoutContext.Provider>
                 <PlayerPerformance active={shouldMountVisualizer && currentView === 'player'} paused={visualizerRendererModel.paused} />
-            </div>
+            </motion.div>
 
             <StageSessionEmptyState
                 stageSource={stageSource}

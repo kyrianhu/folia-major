@@ -14,6 +14,7 @@ const BASE_CLASS = 'st-t-fast inline-flex shrink-0 items-center justify-center g
 const TEXT_CLASS = {
     fill: 'h-8 rounded-lg bg-[var(--st-fill)] px-3 text-[13px] text-[color:var(--st-t1)] enabled:hover:bg-[var(--st-fill2)]',
     primary: 'h-8 rounded-lg bg-[var(--st-accent)] px-3 text-[13px] text-[color:var(--st-on-accent)] enabled:hover:opacity-90',
+    danger: 'h-8 rounded-lg bg-red-500/15 px-3 text-[13px] font-medium text-red-500 enabled:hover:bg-red-500/22',
     quiet: 'h-6 rounded-md px-1.5 text-xs text-[color:var(--st-t2)] enabled:hover:bg-[var(--st-fill)] enabled:hover:text-[color:var(--st-t1)]',
 } as const;
 
@@ -21,12 +22,13 @@ const TEXT_CLASS = {
 const ICON_CLASS = {
     fill: 'h-8 w-8 rounded-lg bg-[var(--st-fill)] text-[color:var(--st-t2)] enabled:hover:bg-[var(--st-fill2)] enabled:hover:text-[color:var(--st-t1)] disabled:bg-transparent',
     primary: 'h-8 w-8 rounded-lg bg-[var(--st-accent)] text-[color:var(--st-on-accent)] enabled:hover:opacity-90',
+    danger: 'h-8 w-8 rounded-lg bg-red-500/15 text-red-500 enabled:hover:bg-red-500/22',
     quiet: 'h-6 w-6 rounded-md text-[color:var(--st-t2)] enabled:hover:bg-[var(--st-fill)] enabled:hover:text-[color:var(--st-t1)]',
 } as const;
 
 type ButtonProps = {
     onClick: () => void;
-    variant?: 'primary' | 'quiet';
+    variant?: 'primary' | 'danger' | 'quiet';
     icon?: LucideIcon;
     /** Shown in the kit's tooltip on hover and on keyboard focus; the name of a button that is only an icon. */
     tip?: string;

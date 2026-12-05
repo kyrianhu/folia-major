@@ -1,12 +1,13 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
-import { Trash2 } from 'lucide-react';
+import { RotateCcw, Trash2 } from 'lucide-react';
 import { clearListening } from '../../../../../services/listening/listeningDatabase';
 import { useListeningStore } from '../../../../../services/listening/listeningRecorder';
 import { omni } from '../../../../../services/onlineMusic/omni';
 import { effectiveOrder, readySources, refreshUnifiedLibrary, startUnifiedTasks } from '../../../../../services/unifiedLibrary/unifiedLibrary';
 import { useAudioSettingsStore } from '../../../../../stores/useAudioSettingsStore';
+import { useHiddenHomeSongsStore } from '../../../../../stores/useHiddenHomeSongsStore';
 import { usePlaybackEntryViewStore } from '../../../../../stores/usePlaybackEntryViewStore';
 import { setStatusMessage } from '../../../../../stores/useStatusMessageStore';
 import { useUnifiedLibrarySettingsStore } from '../../../../../stores/useUnifiedLibrarySettingsStore';
@@ -28,6 +29,7 @@ const O = {
     match: option(UNIFIED, 'unifiedMatchOnline', 'libraryList.matchLabel'),
     names: option(UNIFIED, 'unifiedDomesticNames', 'libraryList.namesLabel'),
     openPlayer: option(UNIFIED, 'playOpensPlayer', 'libraryList.playOpensPlayer'),
+    restoreHiddenHome: option(UNIFIED, 'restoreHiddenHomeSongs', 'libraryList.restoreHiddenHome'),
     clearHistory: option(UNIFIED, 'clearListeningHistory', 'libraryList.clearListening'),
 };
 
@@ -49,6 +51,8 @@ export const UnifiedLibraryGroup: React.FC = () => {
     const setQuality = useAudioSettingsStore(state => state.setAudioQuality);
     const entryView = usePlaybackEntryViewStore(state => state.playbackEntryView);
     const setEntryView = usePlaybackEntryViewStore(state => state.setPlaybackEntryView);
+    const hiddenHomeCount = useHiddenHomeSongsStore(state => Object.keys(state.hidden).length);
+    const clearHiddenHomeSongs = useHiddenHomeSongsStore(state => state.clearAll);
     const ready = new Set(readySources());
     const order = effectiveOrder();
     const shown = order.filter(source => ready.has(source));
@@ -124,6 +128,19 @@ export const UnifiedLibraryGroup: React.FC = () => {
             <Row option={O.openPlayer} hint={t('libraryList.playOpensPlayerHint')}>
                 <Toggle checked={entryView !== 'stay'} onChange={enable => setEntryView(enable ? 'player' : 'stay')} />
             </Row>
+            {hiddenHomeCount > 0 && (
+                <Row option={O.restoreHiddenHome} hint={t('libraryList.restoreHiddenHomeHint', { n: hiddenHomeCount })}>
+                    <Button
+                        icon={RotateCcw}
+                        onClick={() => {
+                            clearHiddenHomeSongs();
+                            setStatusMessage({ type: 'info', text: t('libraryList.restoreHiddenHomeDone') });
+                        }}
+                    >
+                        {t('libraryList.restoreHiddenHomeButton')}
+                    </Button>
+                </Row>
+            )}
             <Row option={O.clearHistory} hint={t('libraryList.clearListeningHint')}>
                 <Button
                     icon={Trash2}

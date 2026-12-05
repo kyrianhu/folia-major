@@ -22,6 +22,8 @@ type PhoneMiniPlayerProps = {
     isLoading: boolean;
     canTogglePlay: boolean;
     controlsDisabled: boolean;
+    /** 列表界面底部有导航胶囊（PhoneDock）时上移并随滚动收起；网格 / 布拉维晶格贴底居中浮起。 */
+    hasTabDock?: boolean;
     trackNavigation?: TrackNavigation | null;
     onTogglePlay: () => void;
     onNavigateToPlayer: () => void;
@@ -38,28 +40,27 @@ const useViewportWidth = (): number => {
 };
 
 const PhoneMiniPlayer: React.FC<PhoneMiniPlayerProps> = ({
-    song, cover, isPlaying, isLoading, canTogglePlay, controlsDisabled, trackNavigation, onTogglePlay, onNavigateToPlayer,
+    song, cover, isPlaying, isLoading, canTogglePlay, controlsDisabled, hasTabDock = true, trackNavigation, onTogglePlay, onNavigateToPlayer,
 }) => {
     const { t } = useTranslation();
     const settingsOpen = useSettingsModalStore(state => state.settingsModalState.isOpen);
-    const collapsed = usePhoneDockStore(state => state.collapsed);
+    const storeCollapsed = usePhoneDockStore(state => state.collapsed);
+    const collapsed = hasTabDock && storeCollapsed;
     const safeBottom = useSafeAreaStore(state => state.bottom);
     const viewport = useViewportWidth();
 
     const full = Math.max(240, viewport - PHONE_DOCK.margin * 2);
     const dockBottom = safeBottom + PHONE_DOCK.bottomGap;
     const shrink = PHONE_DOCK.collapsedTabWidth + PHONE_DOCK.gap;
-    const liftY = -(PHONE_DOCK.tabHeight + PHONE_DOCK.gap);
-    const showsTitle = !collapsed || full - shrink >= 146;
+    const liftY = hasTabDock ? -(PHONE_DOCK.tabHeight + PHONE_DOCK.gap) : 0;
+    const targetWidth = collapsed ? Math.max(120, full - shrink) : full;
+    const targetLeft = collapsed ? PHONE_DOCK.margin + shrink : PHONE_DOCK.margin;
+    const showsTitle = !collapsed || targetWidth >= 146;
 
     const open = () => {
         if (useSettingsModalStore.getState().settingsModalState.isOpen) closeSettings();
         onNavigateToPlayer();
     };
-
-    const clipInset = collapsed
-        ? `inset(1px 0px 1px ${shrink}px round 999px)`
-        : 'inset(0px 0px 0px 0px round 999px)';
 
     return (
         <section
@@ -67,29 +68,21 @@ const PhoneMiniPlayer: React.FC<PhoneMiniPlayerProps> = ({
             data-docked-player
             data-docked-player-phone
             data-collapsed={collapsed || undefined}
-            className="phone-glass pointer-events-auto fixed overflow-hidden"
+            className="phone-glass pointer-events-auto fixed"
             style={{
-                left: PHONE_DOCK.margin,
-                width: full,
+                left: 0,
+                width: targetWidth,
                 bottom: dockBottom,
-                height: PHONE_DOCK.miniHeight,
+                height: collapsed ? PHONE_DOCK.miniHeight - 2 : PHONE_DOCK.miniHeight,
                 color: 'var(--text-primary)',
                 zIndex: settingsOpen ? 101 : 90,
-                transform: `translate3d(0, ${collapsed ? 0 : liftY}px, 0)`,
-                clipPath: clipInset,
-                WebkitClipPath: clipInset,
-                transition: 'transform 240ms var(--ph-ease), clip-path 240ms var(--ph-ease)',
-                willChange: 'transform, clip-path',
+                contain: 'layout style',
+                transform: `translate3d(${targetLeft}px, ${collapsed ? -1 : liftY}px, 0)`,
+                transition: 'transform 240ms var(--ph-ease), width 240ms var(--ph-ease), height 240ms var(--ph-ease)',
+                willChange: 'transform',
             }}
         >
-            <div
-                className="flex h-full items-center"
-                style={{
-                    padding: 5,
-                    paddingLeft: collapsed ? shrink + 5 : 5,
-                    transition: 'padding-left 0s',
-                }}
-            >
+            <div className="flex h-full items-center p-[5px]">
                 <button
                     type="button"
                     onClick={open}

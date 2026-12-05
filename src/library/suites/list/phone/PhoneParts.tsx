@@ -6,6 +6,7 @@ import { getSongArtistLabel, getSongCoverUrl } from '../../../../services/online
 import { selectDisplayPlayerState, selectDisplaySong, usePlaybackStore } from '../../../../stores/usePlaybackStore';
 import { getPlaybackSongKey } from '../../../../utils/appPlaybackGuards';
 import { formatSongName } from '../../../../utils/songNameFormatter';
+import { useLongPress } from '../../../../hooks/useLongPress';
 import ListCover from '../ListCover';
 
 // src/library/suites/list/phone/PhoneParts.tsx
@@ -81,11 +82,12 @@ export const HScroll: React.FC<{ children: React.ReactNode; gap?: number; label?
     </div>
 );
 
-/** 一首歌：封面加两行字，点了从这一排里的这首放起。 */
-export const SongTile: React.FC<{ song: SongResult; size: number; onPlay: () => void; caption?: string }> = ({ song, size, onPlay, caption }) => {
+/** 一首歌：封面加两行字，点了从这一排里的这首放起，长按可移除展示。 */
+export const SongTile: React.FC<{ song: SongResult; size: number; onPlay: () => void; onLongPress?: () => void; caption?: string }> = ({ song, size, onPlay, onLongPress, caption }) => {
     const state = usePlayingState(song);
+    const longPress = useLongPress(onLongPress);
     return (
-        <button type="button" role="listitem" onClick={onPlay} className="phone-pressable block shrink-0 text-left" style={{ width: size }}>
+        <button type="button" role="listitem" onClick={onPlay} {...longPress} className="phone-pressable block shrink-0 select-none text-left" style={{ width: size }}>
             <span className="relative block overflow-hidden rounded-[14px] shadow-[0_8px_20px_-8px_rgba(0,0,0,0.35)]" style={{ width: size, height: size }}>
                 <ListCover url={getSongCoverUrl(song)} size={size} className="h-full w-full !rounded-[14px]" />
                 {state && (

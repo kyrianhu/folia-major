@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.view.View;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -67,6 +68,8 @@ public class MainActivity extends BridgeActivity {
         );
         installWebViewRendererGuard();
         WebView webView = getBridge().getWebView();
+        // 明确开启 WebView 硬件 GPU 图层合成，提升视觉播放器 WebGL / Canvas 帧率稳定性。
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         WebSettings settings = webView.getSettings();
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);

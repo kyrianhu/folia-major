@@ -53,6 +53,8 @@ export type LoginScreenProps = {
     onRestartService: () => void;
     onSwitch: () => void;
     onSignOut: () => void;
+    /** 退出当前账号并立即重新进入该平台的登录流程（切换账号）。 */
+    onSwitchAccount?: () => void;
     /** 账号那一幅的「同步数据」：重新读选中的这个平台的账号、歌单与红心。 */
     onSync: () => void;
     /** 正在同步数据的平台（同一时间一个）：是选中的这个就转圈，是别的就只是不可按。 */
@@ -95,7 +97,7 @@ const useReached = (at: number): boolean => {
 };
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({
-    isOpen, onClose, rows, activeProviderId, chosen, login, onChoose, onInstallSourceMod, onStart, onSubmitForm, onSelectMethod, onReopenBrowser, onRestartService, onSwitch, onSignOut,
+    isOpen, onClose, rows, activeProviderId, chosen, login, onChoose, onInstallSourceMod, onStart, onSubmitForm, onSelectMethod, onReopenBrowser, onRestartService, onSwitch, onSignOut, onSwitchAccount,
     onSync, syncingProviderId = null, buildReport, origin, done = false, onDoneLeave = nothing, onDoneEnd = nothing,
     setup = null, canOpenSetup = false, onOpenSetup = nothing, onSetupAction = nothingDone, onFinishSetup = nothing,
 }) => {
@@ -182,7 +184,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 disabled: syncingProviderId !== null,
             };
             const setupAction: MessageAction[] = canOpenSetup ? [{ label: t('login.setupOpen'), onClick: onOpenSetup }] : [];
-            actions = [...switchAction, syncAction, ...setupAction, { label: t('account.logout'), onClick: onSignOut }];
+            const switchAccountAction: MessageAction[] = onSwitchAccount ? [{ label: t('account.switchAccount'), onClick: onSwitchAccount }] : [];
+            actions = [
+                ...switchAction,
+                syncAction,
+                ...setupAction,
+                ...switchAccountAction,
+                { label: t('account.removeSource'), danger: true, onClick: onSignOut },
+            ];
         }
     } else if (scene === 'accountless') {
         headline = label;

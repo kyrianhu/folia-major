@@ -26,16 +26,22 @@
     --ph-border-strong: color-mix(in srgb, var(--text-primary) 16%, transparent);
     --ph-scrim: rgba(0, 0, 0, 0.52);
 
-    /* 浮动栏材质：克制的半透明磨砂，单层轻阴影，不与滚动抢 GPU */
-    --ph-chrome-bg: color-mix(in srgb, var(--bg-color) 78%, transparent);
-    --ph-chrome-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.34), 0 1px 2px rgba(0, 0, 0, 0.08);
+    /* 浮动栏材质（深色默认）：柔和磨砂 + 多层环境投影 + 顶部微光，无硬描边 */
+    --ph-chrome-bg: color-mix(in srgb, var(--text-primary) 7.5%, color-mix(in srgb, var(--bg-color) 84%, transparent));
+    --ph-chrome-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.52), 0 3px 10px -2px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.11);
 
     /* 视觉播放页 HUD 胶囊（无 backdrop-filter：底层动画每帧重绘，避免 GPU 模糊重算） */
-    --ph-hud-bg: rgba(16, 16, 20, 0.58);
-    --ph-hud-bg-active: rgba(255, 255, 255, 0.94);
-    --ph-hud-ink: #ffffff;
+    --ph-hud-bg: rgba(16, 16, 20, 0.34);
+    --ph-hud-bg-active: rgba(255, 255, 255, 0.78);
+    --ph-hud-ink: rgba(255, 255, 255, 0.90);
     --ph-hud-ink-active: #101014;
-    --ph-hud-border: rgba(255, 255, 255, 0.16);
+    --ph-hud-border: rgba(255, 255, 255, 0.14);
+}
+
+/* 浅色 / 纯白底下的浮动栏材质：轻柔中性色调差 + 双层弥散阴影 + 顶部高光（不靠硬描边区分层级） */
+html[data-folia-daylight='true'] {
+    --ph-chrome-bg: color-mix(in srgb, var(--text-primary) 4.5%, rgba(255, 255, 255, 0.88));
+    --ph-chrome-shadow: 0 10px 28px -4px rgba(15, 23, 42, 0.16), 0 3px 10px -1px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.94);
 }
 
 /* 统一触控反馈：纯 transform，零重排 */
@@ -53,9 +59,9 @@
     isolation: isolate;
     border-radius: var(--ph-radius-pill);
     background: var(--ph-chrome-bg);
-    -webkit-backdrop-filter: blur(12px) saturate(1.4);
-    backdrop-filter: blur(12px) saturate(1.4);
-    border: 1px solid var(--ph-border);
+    -webkit-backdrop-filter: blur(18px) saturate(1.6);
+    backdrop-filter: blur(18px) saturate(1.6);
+    border: none;
     box-shadow: var(--ph-chrome-shadow);
 }
 
@@ -255,11 +261,11 @@ html[data-list-phone] [data-testid='command-palette-panel']::before {
 html[data-list-phone] .status-toast {
     border-radius: var(--ph-radius-pill) !important;
     background: var(--ph-chrome-bg) !important;
-    border: 1px solid var(--ph-border) !important;
+    border: none !important;
     box-shadow: var(--ph-chrome-shadow) !important;
     color: var(--text-primary) !important;
-    -webkit-backdrop-filter: blur(12px) saturate(1.4) !important;
-    backdrop-filter: blur(12px) saturate(1.4) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(1.6) !important;
+    backdrop-filter: blur(18px) saturate(1.6) !important;
     font-size: 13.5px !important;
 }
 
@@ -280,6 +286,17 @@ html[data-list-phone] [role='menu'] [role='menuitem'] {
     align-items: center;
     font-size: 14.5px;
     border-radius: 12px;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 7. 三套资料库界面（列表 / 网格 / 布拉维晶格）手机端统一适配
+ * ═══════════════════════════════════════════════════════════════════════════ */
+html[data-list-phone] [data-wall-tools-dock] {
+    bottom: calc(var(--docked-player-height, 0px) + var(--folia-safe-bottom, 0px) + 22px) !important;
+}
+
+html[data-list-phone] .wall-back-button {
+    top: calc(var(--folia-safe-top, 0px) + 12px) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

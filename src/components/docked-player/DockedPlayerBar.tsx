@@ -20,7 +20,10 @@ import { DOCKED_PLAYER_BOTTOM, DOCKED_PLAYER_HEIGHT, DOCKED_PLAYER_HEIGHT_VAR, D
 // （buildAppOverlaysModel 的 floatingControls），按钮的规则也是同一套；没有歌时不画。高度写进 CSS 变量，内容区让位。
 // 手机上是浮着的光胶囊（PhoneMiniPlayer，样式在 list 界面的 phone/phone.css）：封面与歌名（点开播放页）、播放、下一首。
 
-type DockedPlayerBarProps = React.ComponentProps<typeof FloatingPlayerControls>;
+type DockedPlayerBarProps = React.ComponentProps<typeof FloatingPlayerControls> & {
+    /** 列表界面底部有导航胶囊（PhoneDock）时上移避让；网格 / 布拉维晶格贴底居中浮起。 */
+    hasTabDock?: boolean;
+};
 
 const iconButton = 'grid h-9 w-9 shrink-0 place-items-center rounded-full transition enabled:hover:bg-[color-mix(in_srgb,var(--text-primary)_9%,transparent)] disabled:cursor-not-allowed disabled:opacity-30';
 
@@ -64,7 +67,7 @@ const VolumeControl: React.FC = () => {
 
 const DockedPlayerBar: React.FC<DockedPlayerBarProps> = ({
     currentTime, duration, loopMode, canTogglePlay, onSeek, onTogglePlay, onToggleLoop, onNavigateToPlayer,
-    isDaylight, controlsDisabled = false, trackNavigation, slotContext,
+    isDaylight, controlsDisabled = false, trackNavigation, slotContext, hasTabDock = true,
 }) => {
     const { t } = useTranslation();
     const song = usePlaybackStore(selectDisplaySong);
@@ -104,6 +107,7 @@ const DockedPlayerBar: React.FC<DockedPlayerBarProps> = ({
                 isLoading={isLoading}
                 canTogglePlay={Boolean(canTogglePlay)}
                 controlsDisabled={controlsDisabled}
+                hasTabDock={hasTabDock}
                 trackNavigation={trackNavigation}
                 onTogglePlay={onTogglePlay}
                 onNavigateToPlayer={onNavigateToPlayer}

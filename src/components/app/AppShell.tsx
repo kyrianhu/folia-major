@@ -11,6 +11,7 @@ import ClickThroughMediaControls from './ClickThroughMediaControls';
 import ClickThroughPinButton from './ClickThroughPinButton';
 import type { TransportButtonAction } from './playback/bridges/useTransportCommandRefs';
 import { usePlayerOverlayRoot, usePlayerOverlayReservation } from '../../hooks/usePlayerOverlayLayout';
+import { useIsPhoneViewport } from '../../hooks/usePhoneViewport';
 import { usePlayerChromeSettingsStore } from '../../stores/usePlayerChromeSettingsStore';
 import { useNativeTrafficLights } from '../../hooks/useNativeTrafficLights';
 import { useDesktopSettingsStore } from '../../stores/useDesktopSettingsStore';
@@ -78,8 +79,31 @@ const AppShell: React.FC<AppShellProps> = ({
 }) => {
     const { t } = useTranslation();
     const layoutRootRef = useRef<HTMLDivElement>(null);
+    const isPhoneViewport = useIsPhoneViewport();
     usePlayerOverlayRoot(layoutRootRef, isPlayerView, { top: usesCustomWindowChrome ? TITLEBAR_REVEAL_HEIGHT : 0, right: 0, bottom: 0, left: 0 });
     usePlayerOverlayReservation('window-titlebar-reveal', 'window', titlebarRevealArea, usesCustomWindowChrome);
+
+    // 统一在根元素上同步明暗模式与手机壳标记：无论资料库切换为「列表」「网格」还是「布拉维晶格」，
+    // 设置、底部抽屉、对话框、工作窗与浮层材质都共享同一套 Folia Studio Mobile 设计语言。
+    useEffect(() => {
+        const root = document.documentElement;
+        root.setAttribute('data-folia-daylight', isDaylight ? 'true' : 'false');
+    }, [isDaylight]);
+
+    useEffect(() => {
+        const root = document.documentElement;
+        if (isPhoneViewport) {
+            root.setAttribute('data-list-phone', 'true');
+            root.setAttribute('data-phone-shell', 'true');
+        } else {
+            root.removeAttribute('data-list-phone');
+            root.removeAttribute('data-phone-shell');
+        }
+        return () => {
+            root.removeAttribute('data-list-phone');
+            root.removeAttribute('data-phone-shell');
+        };
+    }, [isPhoneViewport]);
     // Light or dark and the theme, for the shared parts that colour themselves wherever they open (a dialog's sheet).
     const kitTheme = useMemo(() => ({ isDaylight, theme }), [isDaylight, theme]);
     const [sheetLayer, setSheetLayer] = useState<HTMLDivElement | null>(null);

@@ -5,39 +5,43 @@
  */
 
 .pp-root {
-    --pp-ink: #ffffff;
-    --pp-hud-bg: rgba(16, 16, 20, 0.56);
-    --pp-hud-border: rgba(255, 255, 255, 0.16);
-    --pp-hud-active-bg: rgba(255, 255, 255, 0.94);
+    --pp-ink: rgba(255, 255, 255, 0.86);
+    --pp-hud-bg: rgba(18, 18, 22, 0.32);
+    --pp-hud-border: rgba(255, 255, 255, 0.12);
+    --pp-hud-active-bg: rgba(255, 255, 255, 0.72);
     --pp-hud-active-ink: #101014;
+    --pp-play-bg: rgba(255, 255, 255, 0.22);
+    --pp-play-ink: rgba(255, 255, 255, 0.94);
     --pp-edge-rgb: 0, 0, 0;
     color: var(--pp-ink);
 }
 
 .pp-root.is-light {
-    --pp-ink: #141418;
-    --pp-hud-bg: rgba(255, 255, 255, 0.72);
-    --pp-hud-border: rgba(20, 20, 24, 0.12);
-    --pp-hud-active-bg: #141418;
-    --pp-hud-active-ink: #ffffff;
+    --pp-ink: rgba(20, 20, 24, 0.82);
+    --pp-hud-bg: rgba(255, 255, 255, 0.42);
+    --pp-hud-border: rgba(20, 20, 24, 0.08);
+    --pp-hud-active-bg: rgba(20, 20, 24, 0.76);
+    --pp-hud-active-ink: rgba(255, 255, 255, 0.94);
+    --pp-play-bg: rgba(20, 20, 24, 0.14);
+    --pp-play-ink: rgba(20, 20, 24, 0.90);
     --pp-edge-rgb: 255, 255, 255;
     color: var(--pp-ink);
 }
 
 .pp-edge-top {
-    background: linear-gradient(180deg, rgba(var(--pp-edge-rgb), 0.34) 0%, transparent 100%);
+    background: linear-gradient(180deg, rgba(var(--pp-edge-rgb), 0.20) 0%, transparent 100%);
 }
 
 .pp-edge-bottom {
-    background: linear-gradient(0deg, rgba(var(--pp-edge-rgb), 0.44) 0%, transparent 100%);
+    background: linear-gradient(0deg, rgba(var(--pp-edge-rgb), 0.28) 0%, transparent 100%);
 }
 
-/* HUD 胶囊：半透明实色，零 backdrop-filter */
+/* HUD 胶囊：柔和半透明，零 backdrop-filter 避免拖慢底层视觉帧率 */
 .pp-hud {
     border-radius: 999px;
     background: var(--pp-hud-bg);
     border: 1px solid var(--pp-hud-border);
-    box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.42);
+    box-shadow: 0 6px 20px -10px rgba(0, 0, 0, 0.34);
     color: var(--pp-ink);
 }
 
@@ -48,8 +52,8 @@
 }
 
 .pp-play-primary {
-    background: var(--pp-hud-active-bg);
-    color: var(--pp-hud-active-ink);
+    background: var(--pp-play-bg);
+    color: var(--pp-play-ink);
 }
 
 /* 统一底部抽屉（与全应用 --ph-sheet / --ph-border 同源） */

@@ -6,6 +6,7 @@ import {
     type AdaptiveTarget, type GraphicsDetail,
 } from '../utils/graphicsQuality';
 import { getStoredBoolean, getStoredString, setStoredBoolean, setStoredString } from './storagePrimitives';
+import { IS_ANDROID_WEBVIEW } from '../utils/platform';
 
 // src/stores/useGraphicsSettingsStore.ts
 // 画质细项、动态分辨率、帧率显示。总档位不单独存：它就是这些加上帧率上限、画布分辨率与抗锯齿正好对上哪一套
@@ -52,7 +53,8 @@ setGlowFactor(GRAPHICS_AMOUNT_FACTORS[initialDetail.glow]);
 
 export const useGraphicsSettingsStore = create<GraphicsSettings>((set, get) => ({
     detail: initialDetail,
-    adaptiveResolution: getStoredBoolean(ADAPTIVE_KEY, false),
+    // 安卓默认开启动态分辨率保护：复杂 WebGL 视觉样式出现掉帧时自动降档保流畅。
+    adaptiveResolution: getStoredBoolean(ADAPTIVE_KEY, IS_ANDROID_WEBVIEW),
     adaptiveTarget: readTarget(),
     fpsMeter: getStoredBoolean(FPS_METER_KEY, false),
     adaptiveScale: null,

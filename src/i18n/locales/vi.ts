@@ -747,7 +747,13 @@ export default {
     "clearListening": "Lịch sử nghe",
     "clearListeningHint": "Đề xuất và tổng kết ở Trang chủ lấy từ đây; chỉ lưu trên máy",
     "clearListeningButton": "Xóa",
-    "clearListeningDone": "Đã xóa lịch sử nghe"
+    "clearListeningDone": "Đã xóa lịch sử nghe",
+    "removeFromHome": "Ẩn khỏi Trang chủ",
+    "removedFromHome": "Đã ẩn khỏi Trang chủ (khôi phục trong Cài đặt)",
+    "restoreHiddenHome": "Bài hát đã ẩn khỏi Trang chủ",
+    "restoreHiddenHomeHint": "Đã ẩn {{n}} bài hát khỏi Trang chủ",
+    "restoreHiddenHomeButton": "Khôi phục tất cả",
+    "restoreHiddenHomeDone": "Đã khôi phục tất cả bài hát trên Trang chủ"
   },
   "libraryTui": {
     "back": "Quay lại",
@@ -3277,6 +3283,10 @@ export default {
   },
   "account": {
     "syncData": "Đồng bộ dữ liệu",
+    "switchAccount": "Chuyển tài khoản",
+    "removeSource": "Gỡ nguồn này (Đăng xuất)",
+    "manageSource": "Quản lý tài khoản & nguồn {{provider}}",
+    "manageShort": "Quản lý",
     "syncing": "Đang đồng bộ...",
     "logout": "Đăng xuất",
     "logoutConfirmTitle": "Đăng xuất khỏi {{provider}}?",

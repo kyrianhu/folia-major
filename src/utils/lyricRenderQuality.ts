@@ -1,4 +1,5 @@
 import type { LyricAntialias, LyricRenderOverride, LyricRenderQuality, LyricRenderScale } from '../types';
+import { IS_ANDROID_WEBVIEW } from './platform';
 
 // src/utils/lyricRenderQuality.ts
 // 歌词画布的分辨率与抗锯齿（#929）：「动画与性能」里一个全局挡位，用 canvas / WebGL 画的歌词样式各自有一份覆盖，
@@ -18,6 +19,12 @@ export const DEFAULT_LYRIC_RENDER_OVERRIDE: LyricRenderOverride = { scale: 'glob
 
 /** 超采样后的渲染倍率最多到这么大（2 倍屏上再超采样 2 倍会是 4，显存和填充率都吃不消）。 */
 export const MAX_LYRIC_PIXEL_RATIO = 3;
+/**
+ * 安卓高分屏（2.75x–3.5x DPR）默认把基础渲染倍率封顶在 1.75、上限 2.0：
+ * 400+ PPI 手机屏上视觉清晰度几乎无损，但 GPU 像素填充率可降低 ~65%，显著减少视觉播放页掉帧。
+ */
+const ANDROID_DEFAULT_PIXEL_RATIO_CAP = 1.75;
+const ANDROID_MAX_PIXEL_RATIO = 2;
 
 export const isLyricRenderScale = (value: unknown): value is LyricRenderScale => (LYRIC_RENDER_SCALES as readonly unknown[]).includes(value);
 
@@ -50,9 +57,13 @@ export const resolveLyricRenderQuality = (global: LyricRenderQuality, override?:
  * 默认密度本来就超过上限时不再往上加，但缩小照样生效。
  */
 export const resolveLyricPixelRatio = (base: number, scale: LyricRenderScale, max = MAX_LYRIC_PIXEL_RATIO) => {
-    const safeBase = Number.isFinite(base) && base > 0 ? base : 1;
+    const rawBase = Number.isFinite(base) && base > 0 ? base : 1;
+    const effectiveMax = IS_ANDROID_WEBVIEW ? Math.min(max, ANDROID_MAX_PIXEL_RATIO) : max;
+    const safeBase = IS_ANDROID_WEBVIEW && scale <= 1
+        ? Math.min(rawBase, ANDROID_DEFAULT_PIXEL_RATIO_CAP)
+        : rawBase;
     const ratio = safeBase * scale;
-    return scale > 1 ? Math.max(safeBase, Math.min(ratio, max)) : ratio;
+    return scale > 1 ? Math.max(Math.min(rawBase, effectiveMax), Math.min(ratio, effectiveMax)) : ratio;
 };
 
 /** 抗锯齿开不开：auto 用样式自己的默认。 */

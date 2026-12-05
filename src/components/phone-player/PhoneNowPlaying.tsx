@@ -198,39 +198,58 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
     if (!song) return null;
 
     const playIcon = (size: number) => (isLoading && !canTogglePlay
-        ? <Loader2 size={size - 3} className="animate-spin" />
+        ? <Loader2 size={size - 2} className="animate-spin" />
         : isPlaying
             ? <Pause size={size} fill="currentColor" strokeWidth={0} />
             : <Play size={size} fill="currentColor" strokeWidth={0} className="translate-x-0.5" />);
 
+    // 拖动进度条时，若目标时间点已在当前音频的已缓冲区间内（本地文件 / 缓存 / 已下载的远端片段），
+    // 直接实时跟手跳转；若超出已缓冲区间则仅平滑更新视觉与时间，松手后再发一次干净的 Range 请求，避免反复缓冲卡顿。
+    const handleBufferedScrub = useCallback((targetSec: number) => {
+        if (controlsDisabled || duration <= 0) return;
+        const decks = document.querySelectorAll<HTMLAudioElement>('audio[data-playback-deck]');
+        for (const deck of decks) {
+            if (!deck.currentSrc || deck.readyState < 2) continue;
+            const ranges = deck.buffered;
+            for (let i = 0; i < ranges.length; i += 1) {
+                if (targetSec >= ranges.start(i) && targetSec <= ranges.end(i)) {
+                    const safeTarget = Math.min(Math.max(0, targetSec), Math.max(0, (deck.duration || duration) - 0.15));
+                    deck.currentTime = safeTarget;
+                    currentTime.set(safeTarget);
+                    return;
+                }
+            }
+        }
+    }, [controlsDisabled, currentTime, duration]);
+
     const transport = (compact = false) => (
-        <div className={`pp-hud flex shrink-0 items-center ${compact ? 'h-[54px] gap-1 px-1.5' : 'h-[66px] gap-2.5 px-2'}`}>
+        <div className={`pp-hud flex shrink-0 items-center ${compact ? 'h-11 gap-0.5 px-1' : 'h-12 gap-1.5 px-1.5'}`}>
             <button
                 type="button"
                 aria-label={t('options.playerControlSlotAction_prev')}
                 onClick={() => trackNavigation?.onPrev()}
                 disabled={!trackNavigation?.canPrev}
-                className={`ph-press grid place-items-center rounded-full disabled:opacity-30 ${compact ? 'h-11 w-11' : 'h-[52px] w-[52px]'}`}
+                className={`ph-press grid place-items-center rounded-full disabled:opacity-30 ${compact ? 'h-9 w-9' : 'h-10 w-10'}`}
             >
-                <SkipBack size={compact ? 20 : 24} fill="currentColor" strokeWidth={1.5} />
+                <SkipBack size={compact ? 17 : 18} fill="currentColor" strokeWidth={1.5} />
             </button>
             <button
                 type="button"
                 aria-label={t(isPlaying ? 'ui.pause' : 'ui.play')}
                 onClick={onTogglePlay}
                 disabled={!canTogglePlay || controlsDisabled}
-                className={`pp-play-primary ph-press grid place-items-center rounded-full disabled:opacity-35 ${compact ? 'h-11 w-11' : 'h-[52px] w-[52px]'}`}
+                className={`pp-play-primary ph-press grid place-items-center rounded-full disabled:opacity-35 ${compact ? 'h-9 w-9' : 'h-10 w-10'}`}
             >
-                {playIcon(compact ? 20 : 25)}
+                {playIcon(compact ? 17 : 19)}
             </button>
             <button
                 type="button"
                 aria-label={t('options.playerControlSlotAction_next')}
                 onClick={() => trackNavigation?.onNext()}
                 disabled={!trackNavigation?.canNext}
-                className={`ph-press grid place-items-center rounded-full disabled:opacity-30 ${compact ? 'h-11 w-11' : 'h-[52px] w-[52px]'}`}
+                className={`ph-press grid place-items-center rounded-full disabled:opacity-30 ${compact ? 'h-9 w-9' : 'h-10 w-10'}`}
             >
-                <SkipForward size={compact ? 20 : 24} fill="currentColor" strokeWidth={1.5} />
+                <SkipForward size={compact ? 17 : 18} fill="currentColor" strokeWidth={1.5} />
             </button>
         </div>
     );
@@ -240,6 +259,7 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
             value={currentTime}
             max={duration}
             onCommit={onSeek}
+            onScrub={handleBufferedScrub}
             disabled={controlsDisabled || duration <= 0}
             label={t('phonePlayer.progress')}
             onDragStateChange={setScrubbing}
@@ -259,10 +279,14 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
             data-phone-player={landscape ? 'landscape' : 'visual'}
             data-hud-tone={lightHud ? 'light' : 'dark'}
             className={`pp-root pointer-events-none fixed inset-0 z-[95] ${lightHud ? 'is-light' : ''}`}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={FADE}
+            initial={reduced ? { opacity: 0 } : { y: '100%' }}
+            animate={reduced
+                ? { opacity: 1, transition: FADE }
+                : { y: '0%', transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] } }}
+            exit={reduced
+                ? { opacity: 0, transition: FADE }
+                : { y: '100%', transition: { duration: 0.26, ease: [0.32, 0.72, 0, 1] } }}
+            style={{ willChange: 'transform' }}
         >
             <AnimatePresence>
                 {chromeShown && (
@@ -321,37 +345,37 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
                                     onPointerDown={onTopPointerDown}
                                     onPointerUp={onTopPointerUp}
                                 >
-                                    <HudIconButton label={t('phonePlayer.collapse')} onClick={close} className="h-11 w-11 shrink-0">
-                                        <ChevronDown size={22} />
+                                    <HudIconButton label={t('phonePlayer.collapse')} onClick={close} className="h-10 w-10 shrink-0">
+                                        <ChevronDown size={20} />
                                     </HudIconButton>
                                     <button
                                         type="button"
                                         onClick={() => toggleSheet('more')}
                                         aria-label={song.name}
-                                        className="pp-hud ph-press flex h-11 min-w-0 flex-1 items-center gap-2.5 pl-1.5 pr-3.5 text-left"
+                                        className="pp-hud ph-press flex h-10 min-w-0 flex-1 items-center gap-2.5 pl-1.5 pr-3 text-left"
                                     >
-                                        <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-black/15">
-                                            {smallArt ? <img src={smallArt} alt="" draggable={false} decoding="async" className="h-full w-full object-cover" /> : <Disc3 size={16} />}
+                                        <span className="grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full bg-black/15">
+                                            {smallArt ? <img src={smallArt} alt="" draggable={false} decoding="async" className="h-full w-full object-cover" /> : <Disc3 size={15} />}
                                         </span>
                                         <span className="min-w-0 flex-1">
-                                            <span className="block truncate text-[13.5px] font-semibold leading-[17px]">{formatSongName(song)}</span>
-                                            <span className="block truncate text-[11.5px] leading-[15px] opacity-65">{getSongArtistLabel(song)}</span>
+                                            <span className="block truncate text-[13px] font-semibold leading-[16px] opacity-90">{formatSongName(song)}</span>
+                                            <span className="block truncate text-[11px] leading-[14px] opacity-60">{getSongArtistLabel(song)}</span>
                                         </span>
                                     </button>
                                     <HudIconButton
                                         label={t('options.playerControlSlotAction_like')}
                                         onClick={slotContext.onLike}
                                         disabled={slotContext.likeDisabled}
-                                        className="h-11 w-11 shrink-0"
+                                        className="h-10 w-10 shrink-0"
                                     >
-                                        <Heart size={19} fill={slotContext.isLiked ? 'currentColor' : 'none'} className={slotContext.isLiked ? 'text-[#ff375f]' : ''} />
+                                        <Heart size={18} fill={slotContext.isLiked ? 'currentColor' : 'none'} className={slotContext.isLiked ? 'text-[#ff375f]' : ''} />
                                     </HudIconButton>
                                     <HudIconButton
                                         label={t('options.playerControlSlotAction_lyricStyle')}
                                         onClick={() => slotContext.invokeCommandById('visualizer-picker')}
-                                        className="h-11 w-11 shrink-0"
+                                        className="h-10 w-10 shrink-0"
                                     >
-                                        <Palette size={19} />
+                                        <Palette size={18} />
                                     </HudIconButton>
                                 </div>
 

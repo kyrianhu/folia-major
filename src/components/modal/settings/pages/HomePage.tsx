@@ -11,6 +11,7 @@ import {
 import { chooseLibrarySuite, listLibrarySuiteOptions, useActiveLibrarySuiteId } from '../../../../library/app/librarySuiteChoice';
 import { isGridLibraryActive, useIsGridLibraryActive } from '../../../../library/app/gridLibraryActive';
 import { hasLibrarySuiteChoice } from '../../../../library/registry';
+import { useIsPhoneViewport } from '../../../../hooks/usePhoneViewport';
 import { omni } from '../../../../services/onlineMusic/omni';
 import { useGridViewSettingsStore } from '../../../../stores/useGridViewSettingsStore';
 import { useHomeLayoutSettingsStore } from '../../../../stores/useHomeLayoutSettingsStore';
@@ -68,6 +69,7 @@ const HomePage: React.FC = () => {
     const { t } = useTranslation();
     const activeSuiteId = useActiveLibrarySuiteId();
     const isGridActive = useIsGridLibraryActive();
+    const isPhone = useIsPhoneViewport();
     const home = useHomeLayoutSettingsStore(useShallow(state => ({
         tabFolia: state.showHomeTabFolia,
         tabPlaylist: state.showHomeTabPlaylist,
@@ -218,35 +220,37 @@ const HomePage: React.FC = () => {
                 </Group>
             )}
 
-            <Group def={SCRATCHPAD}>
-                <Row option={O.scratchpadShowHandle} note={t('options.scratchpadShowHandleDesc')}>
-                    <Toggle checked={scratchpad.showHandle} onChange={scratchpad.setShowHandle} />
-                </Row>
-                {/* The height and the look only mean anything while the tab is drawn. */}
-                <Reveal when={scratchpad.showHandle}>
-                    <Row sub option={O.scratchpadHandleStyle} note={t('options.scratchpadHandleStyleDesc')}>
-                        <PictureChoice
-                            value={scratchpad.handleStyle}
-                            options={SCRATCHPAD_HANDLE_STYLES.map(style => ({
-                                value: style,
-                                label: t(SCRATCHPAD_HANDLE_STYLE_LABEL_KEYS[style]),
-                                picture: <ScratchpadHandleStylePicture handleStyle={style} />,
-                            }))}
-                            onChange={scratchpad.setHandleStyle}
-                        />
+            {!isPhone && (
+                <Group def={SCRATCHPAD}>
+                    <Row option={O.scratchpadShowHandle} note={t('options.scratchpadShowHandleDesc')}>
+                        <Toggle checked={scratchpad.showHandle} onChange={scratchpad.setShowHandle} />
                     </Row>
-                    <Row sub option={O.scratchpadHandlePosition} note={t('options.scratchpadHandlePositionDesc')}>
-                        <Slider
-                            value={scratchpad.handlePosition}
-                            min={0}
-                            max={1}
-                            step={0.01}
-                            onChange={scratchpad.setHandlePosition}
-                            format={percent}
-                        />
-                    </Row>
-                </Reveal>
-            </Group>
+                    {/* The height and the look only mean anything while the tab is drawn. */}
+                    <Reveal when={scratchpad.showHandle}>
+                        <Row sub option={O.scratchpadHandleStyle} note={t('options.scratchpadHandleStyleDesc')}>
+                            <PictureChoice
+                                value={scratchpad.handleStyle}
+                                options={SCRATCHPAD_HANDLE_STYLES.map(style => ({
+                                    value: style,
+                                    label: t(SCRATCHPAD_HANDLE_STYLE_LABEL_KEYS[style]),
+                                    picture: <ScratchpadHandleStylePicture handleStyle={style} />,
+                                }))}
+                                onChange={scratchpad.setHandleStyle}
+                            />
+                        </Row>
+                        <Row sub option={O.scratchpadHandlePosition} note={t('options.scratchpadHandlePositionDesc')}>
+                            <Slider
+                                value={scratchpad.handlePosition}
+                                min={0}
+                                max={1}
+                                step={0.01}
+                                onChange={scratchpad.setHandlePosition}
+                                format={percent}
+                            />
+                        </Row>
+                    </Reveal>
+                </Group>
+            )}
         </>
     );
 };
