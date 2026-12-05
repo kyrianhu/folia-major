@@ -145,7 +145,7 @@ const PhoneDock: React.FC<{ home: LibraryHomeSurfaceProps | null; style: React.C
                 padding: pad,
                 zIndex: settingsOpen ? 102 : 91,
                 contain: 'layout style',
-                transition: 'width 300ms var(--ph-ease), height 300ms var(--ph-ease), bottom 300ms var(--ph-ease)',
+                transition: 'width 360ms cubic-bezier(0.32, 0.72, 0, 1), height 360ms cubic-bezier(0.32, 0.72, 0, 1), bottom 360ms cubic-bezier(0.32, 0.72, 0, 1)',
             }}
         >
             {/* 选中指示底光：纯 GPU transform */}
@@ -157,7 +157,7 @@ const PhoneDock: React.FC<{ home: LibraryHomeSurfaceProps | null; style: React.C
                     bottom: pad,
                     width: slotWidth,
                     transform: `translate3d(${glowX}px, 0, 0)`,
-                    transition: 'transform 300ms var(--ph-ease), width 300ms var(--ph-ease)',
+                    transition: 'transform 360ms cubic-bezier(0.32, 0.72, 0, 1), width 360ms cubic-bezier(0.32, 0.72, 0, 1)',
                     willChange: 'transform',
                 }}
             />
@@ -192,7 +192,7 @@ const PhoneDock: React.FC<{ home: LibraryHomeSurfaceProps | null; style: React.C
                                 style={{
                                     opacity: isActive ? 1 : 0.62,
                                     transform: `translate3d(0, ${collapsed ? 6 : 0}px, 0) scale(${isActive ? 1.05 : 1})`,
-                                    transition: 'transform 220ms var(--ph-ease), opacity 160ms ease',
+                                    transition: 'transform 360ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms ease',
                                 }}
                             >
                                 <Icon size={21} strokeWidth={isActive ? 2.3 : 1.9} />
@@ -202,7 +202,7 @@ const PhoneDock: React.FC<{ home: LibraryHomeSurfaceProps | null; style: React.C
                                 style={{
                                     opacity: collapsed ? 0 : isActive ? 1 : 0.62,
                                     transform: `scale(${collapsed ? 0.85 : 1})`,
-                                    transition: 'opacity 150ms ease, transform 200ms var(--ph-ease)',
+                                    transition: 'opacity 220ms ease, transform 320ms cubic-bezier(0.32, 0.72, 0, 1)',
                                 }}
                             >
                                 {t(label)}

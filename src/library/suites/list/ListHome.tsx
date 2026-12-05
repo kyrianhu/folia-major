@@ -471,8 +471,8 @@ const ListPhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
     const layer = (tab: PhoneTab): TargetAndTransition => {
         const active = tab === phoneTab;
         return active
-            ? { opacity: 1, scale: 1, visibility: 'visible', transition: { duration: reduced ? 0.12 : 0.22, delay: reduced ? 0 : 0.04, ease: EASE_DECELERATE } }
-            : { opacity: 0, scale: reduced ? 1 : 0.985, transition: { duration: 0.1, ease: EASE_ACCELERATE }, transitionEnd: { visibility: 'hidden' } };
+            ? { opacity: 1, y: 0, visibility: 'visible', transition: { duration: reduced ? 0.1 : 0.26, ease: EASE_DECELERATE } }
+            : { opacity: 0, y: reduced ? 0 : 6, transition: { duration: reduced ? 0.08 : 0.16, ease: EASE_ACCELERATE }, transitionEnd: { visibility: 'hidden' } };
     };
     return (
         <>

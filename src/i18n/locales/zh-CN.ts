@@ -5580,6 +5580,8 @@ export default {
     "lyricAntialiasStyleHint": "跟随全局时用「动画与性能」里的挡位（现在是{{value}}）。",
     "themePresets": "配色主题预设",
     "themePresetsDefault": "墨染 / 素白",
+    "phoneCapsuleOpacity": "底部胶囊不透明度",
+    "phoneCapsuleOpacityDesc": "调节底栏导航与迷你播放条的磨砂不透明度，越低越通透",
     "openThemePark": "打开主题乐园",
     "themeParkDesc": "自定义配色主题。",
     "themeName": "主题名称",

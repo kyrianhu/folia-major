@@ -62,10 +62,12 @@ export const SettingsPhoneMenu: React.FC<SettingsPhoneMenuProps> = ({
             key="phone-menu"
             data-settings-phone-menu
             className="absolute inset-0 z-30 flex flex-col bg-[var(--bg-color)]"
-            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, x: '-14%' }}
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, x: '-12%' }}
             animate={{ opacity: 1, x: 0 }}
-            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: '-14%' }}
-            transition={{ duration: reducedMotion ? 0.1 : 0.26, ease: [0.22, 1, 0.36, 1] }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: '-12%' }}
+            transition={reducedMotion
+                ? { duration: 0.1 }
+                : { type: 'spring', stiffness: 320, damping: 33, mass: 0.9 }}
         >
             <div data-settings-phone-scroll className="phone-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-[calc(var(--folia-safe-top,0px)+10px)]">
                 <h1 className="px-1 pb-3 pt-2 text-[28px] font-bold leading-tight tracking-[-0.025em] text-[color:var(--st-t1)]">

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { animate, AnimatePresence, motion, useMotionValue } from 'framer-motion';
+import { animate, AnimatePresence, motion, useMotionValue, useTransform } from 'framer-motion';
 import { ChevronDown, EyeOff, Loader2 } from 'lucide-react';
 import type { LibraryHomeSurfaceProps } from '../../../core/suite/suite.contract';
 import type { SongResult } from '../../../../types';
@@ -68,6 +68,9 @@ const PhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
     const stageHeightRef = useRef(stageHeight);
     stageHeightRef.current = stageHeight;
     const pageY = useMotionValue(0);
+    // 第一页上滑切换至第二页时自带类 Apple Music 景深微缩与柔和淡出（纯 GPU，零 React 重渲染）。
+    const page0Scale = useTransform(pageY, [0, -Math.max(1, stageHeight)], [1, 0.94]);
+    const page0Opacity = useTransform(pageY, [0, -Math.max(1, stageHeight)], [1, 0.48]);
     const activeAnimRef = useRef<ReturnType<typeof animate> | null>(null);
 
     const stopPageAnim = useCallback(() => {
@@ -260,11 +263,15 @@ const PhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                     className="w-full"
                     style={{ y: pageY, willChange: 'transform' }}
                 >
-                    <section
+                    <motion.section
                         className="flex flex-col"
                         style={{
                             height: stageHeight,
                             paddingBottom: 'calc(var(--list-scroll-pad, 0px) - 4px)',
+                            scale: reduced ? 1 : page0Scale,
+                            opacity: reduced ? 1 : page0Opacity,
+                            transformOrigin: 'center bottom',
+                            willChange: 'transform, opacity',
                         }}
                     >
                         <header className="flex shrink-0 items-end gap-2 px-5 pb-3">
@@ -286,7 +293,7 @@ const PhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                         >
                             <ChevronDown size={14} />{t('libraryList.forYou')}
                         </button>
-                    </section>
+                    </motion.section>
                     <section
                         ref={forYouScrollRef}
                         className="phone-scroll overflow-y-auto overscroll-y-contain"

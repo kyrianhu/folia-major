@@ -5580,6 +5580,8 @@ export default {
     "lyricAntialiasStyleHint": "Theo cài đặt chung dùng giá trị trong Hiệu năng & Hoạt họa (hiện là {{value}}).",
     "themePresets": "Chủ đề mẫu",
     "themePresetsDefault": "Mặc định",
+    "phoneCapsuleOpacity": "Độ mờ thanh viên thuốc dưới",
+    "phoneCapsuleOpacityDesc": "Điều chỉnh độ mờ kính của thanh điều hướng và trình phát thu gọn",
     "openThemePark": "Mở Theme Park",
     "themeParkDesc": "Tùy chỉnh phối màu chủ đề.",
     "themeName": "Tên chủ đề",

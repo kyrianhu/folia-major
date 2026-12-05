@@ -78,8 +78,8 @@ const PhoneMiniPlayer: React.FC<PhoneMiniPlayerProps> = ({
                 color: 'var(--text-primary)',
                 zIndex: settingsOpen ? 101 : 90,
                 contain: 'layout style',
-                // 与 PhoneDock 走完全一致的布局属性与时序，确保任何一帧两者间距恒定为 8px，绝不碰撞重叠。
-                transition: 'left 300ms var(--ph-ease), width 300ms var(--ph-ease), bottom 300ms var(--ph-ease), height 300ms var(--ph-ease)',
+                // 与 PhoneDock 走完全一致的 iOS 流体布局时序（360ms），确保任何一帧两者间距恒定为 8px，绝不碰撞重叠。
+                transition: 'left 360ms cubic-bezier(0.32, 0.72, 0, 1), width 360ms cubic-bezier(0.32, 0.72, 0, 1), bottom 360ms cubic-bezier(0.32, 0.72, 0, 1), height 360ms cubic-bezier(0.32, 0.72, 0, 1)',
             }}
         >
             <div className="flex h-full items-center p-[5px]">

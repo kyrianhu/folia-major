@@ -7,20 +7,20 @@ import { motionValue } from 'framer-motion';
 
 export const phonePlayerDragY = motionValue(0);
 
-/** 类 Apple Music 播放页展开弹簧：响应快、中段有力、收尾丝滑（~450ms）。 */
+/** 类 Apple Music 播放页展开弹簧：起步利落、中段有质感、收尾如丝绒般平稳（~480ms）。 */
 export const APPLE_PLAYER_OPEN_SPRING = {
     type: 'spring' as const,
-    stiffness: 270,
-    damping: 29,
-    mass: 0.95,
+    stiffness: 255,
+    damping: 28,
+    mass: 0.96,
 };
 
-/** 类 Apple Music 播放页收起弹簧：收口利落不回弹（~380ms）。 */
+/** 类 Apple Music 播放页收起弹簧：自然回落、无过冲（~410ms）。 */
 export const APPLE_PLAYER_CLOSE_SPRING = {
     type: 'spring' as const,
-    stiffness: 315,
-    damping: 33,
-    mass: 0.9,
+    stiffness: 295,
+    damping: 32,
+    mass: 0.92,
 };
 
 /** 底部抽屉弹簧：有重量感、自然落位。 */

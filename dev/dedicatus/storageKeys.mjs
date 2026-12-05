@@ -209,6 +209,7 @@ export const STORAGE_KEYS = [
     'web:grid3d_card_style',
     'web:gridview_full_bleed_cover',
     'web:hidden_home_songs_v1',
+    'web:phone_capsule_opacity',
     'web:gridview_square_cards',
     'web:harmony_subtitle_background',
     'web:hidden_grid_playlists',

@@ -4,10 +4,12 @@ import { useShallow } from 'zustand/react/shallow';
 import { ChosenSceneName } from '../../../scenes/settings/SceneWindow';
 import { getVisualizerModeLabel } from '../../../visualizer/registry';
 import { usePlayerChromeSettingsStore } from '../../../../stores/usePlayerChromeSettingsStore';
+import { usePhoneDockStore } from '../../../../stores/usePhoneDockStore';
 import { openSettings } from '../../../../stores/useSettingsModalStore';
 import { useThemeSettingsStore } from '../../../../stores/useThemeSettingsStore';
 import { useVisualizerSettingsStore } from '../../../../stores/useVisualizerSettingsStore';
-import { Button, Group, Reveal, Row, Segmented, Toggle, Value, option, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
+import { useIsPhoneViewport } from '../../../../hooks/usePhoneViewport';
+import { Button, Group, Reveal, Row, Segmented, Slider, Toggle, Value, option, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
 import { settingsAnchorSubview } from '../../../../utils/settingsAnchorModel';
 import { useSettingsPage } from './settingsPageContext';
 
@@ -30,6 +32,7 @@ const O = {
     soundTracing: option(LYRICS, 'soundTracing', 'ui.soundTracing'),
     daylight: option(THEME, 'daylightMode', 'options.daylightMode'),
     preset: option(THEME, 'themePreset', 'options.themePresets'),
+    capsuleOpacity: option(THEME, 'phoneCapsuleOpacity', 'options.phoneCapsuleOpacity'),
     themePark: option(THEME, 'openThemePark', 'options.openThemePark'),
     autoSwitch: option(SONG_THEME, 'autoSwitchSongTheme', 'options.autoSwitchSongTheme'),
     autoGenerate: option(SONG_THEME, 'autoGenerateSongTheme', 'options.autoGenerateSongTheme'),
@@ -54,6 +57,9 @@ const AppearancePage: React.FC = () => {
     const visualizerMode = useVisualizerSettingsStore(state => state.visualizerMode);
     const randomEnabled = useVisualizerSettingsStore(state => state.randomVisualizerModePerSong);
     const nativeBlurEnabled = usePlayerChromeSettingsStore(state => state.enablePlayerPageNativeBlur);
+    const isPhone = useIsPhoneViewport();
+    const capsuleOpacity = usePhoneDockStore(state => state.capsuleOpacity);
+    const setCapsuleOpacity = usePhoneDockStore(state => state.setCapsuleOpacity);
 
     return (
         <>
@@ -96,6 +102,18 @@ const AppearancePage: React.FC = () => {
                         onChange={mode => (mode === 'custom' ? themeControls.onApplyCustomTheme() : themeControls.onApplyDefaultTheme())}
                     />
                 </Row>
+                {isPhone && (
+                    <Row option={O.capsuleOpacity} hint={t('options.phoneCapsuleOpacityDesc')}>
+                        <Slider
+                            value={capsuleOpacity}
+                            min={0}
+                            max={1}
+                            step={0.05}
+                            onChange={setCapsuleOpacity}
+                            format={value => `${Math.round(value * 100)}%`}
+                        />
+                    </Row>
+                )}
                 <Row option={O.themePark} onClick={onOpenThemePark} />
             </Group>
 

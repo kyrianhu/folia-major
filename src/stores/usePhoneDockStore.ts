@@ -1,11 +1,33 @@
 import { create } from 'zustand';
+import { getStoredString, setStoredString } from './storagePrimitives';
 
 // src/stores/usePhoneDockStore.ts
 // 手机排法底部那两颗胶囊（页签胶囊在列表界面的 phone/PhoneDock，迷你播放条在 docked-player/DockedPlayerBar）
-// 收没收起来：往下翻页面时收成一排（左边页签只剩图标，迷你播放条缩到右下角和它并排），往回翻或回到顶上时展开。
-// 两颗胶囊各自按这一份状态算位置，同一个弹簧一起动。
+// 的折叠状态、当前页签与用户自定义不透明度（实时写入 --ph-chrome-alpha，默认 30% 保留液态玻璃质感）。
 
 export type PhoneDockTab = 'home' | 'search' | 'library';
+
+export const PHONE_CAPSULE_OPACITY_KEY = 'phone_capsule_opacity';
+export const DEFAULT_PHONE_CAPSULE_OPACITY = 0.3;
+
+const clampOpacity = (value: number): number => (
+    Number.isFinite(value) ? Math.min(1, Math.max(0, Math.round(value * 100) / 100)) : DEFAULT_PHONE_CAPSULE_OPACITY
+);
+
+const applyCapsuleOpacityVar = (value: number): void => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.style.setProperty('--ph-chrome-alpha', String(clampOpacity(value)));
+};
+
+const readInitialCapsuleOpacity = (): number => {
+    const raw = getStoredString(PHONE_CAPSULE_OPACITY_KEY, '');
+    if (!raw) return DEFAULT_PHONE_CAPSULE_OPACITY;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? clampOpacity(parsed) : DEFAULT_PHONE_CAPSULE_OPACITY;
+};
+
+const initialCapsuleOpacity = readInitialCapsuleOpacity();
+applyCapsuleOpacityVar(initialCapsuleOpacity);
 
 type PhoneDockState = {
     collapsed: boolean;
@@ -13,6 +35,9 @@ type PhoneDockState = {
     /** 手机底部四标签当前所在的页面（主页 / 搜索 / 资料库）；供三套资料库界面共用。 */
     activeTab: PhoneDockTab;
     setActiveTab: (tab: PhoneDockTab) => void;
+    /** 底部胶囊背景不透明度（0–1，默认 0.30）。 */
+    capsuleOpacity: number;
+    setCapsuleOpacity: (opacity: number) => void;
 };
 
 export const usePhoneDockStore = create<PhoneDockState>((set, get) => ({
@@ -23,6 +48,14 @@ export const usePhoneDockStore = create<PhoneDockState>((set, get) => ({
     activeTab: 'home',
     setActiveTab: (activeTab) => {
         if (get().activeTab !== activeTab) set({ activeTab });
+    },
+    capsuleOpacity: initialCapsuleOpacity,
+    setCapsuleOpacity: (opacity) => {
+        const next = clampOpacity(opacity);
+        if (get().capsuleOpacity === next) return;
+        setStoredString(PHONE_CAPSULE_OPACITY_KEY, String(next));
+        applyCapsuleOpacityVar(next);
+        set({ capsuleOpacity: next });
     },
 }));
 

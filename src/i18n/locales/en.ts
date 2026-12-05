@@ -5580,6 +5580,8 @@ export default {
     "lyricAntialiasStyleHint": "Follow global uses the setting in Performance & motion (now {{value}}).",
     "themePresets": "Theme Presets",
     "themePresetsDefault": "Default",
+    "phoneCapsuleOpacity": "Bottom capsule opacity",
+    "phoneCapsuleOpacityDesc": "Adjust the frosted opacity of the bottom dock and mini player",
     "openThemePark": "Open Theme Park",
     "themeParkDesc": "Customize color themes.",
     "themeName": "Theme Name",

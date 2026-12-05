@@ -5580,6 +5580,8 @@ export default {
     "lyricAntialiasStyleHint": "Ikuti global memakai pengaturan di Performa & gerakan (sekarang {{value}}).",
     "themePresets": "Preset Tema",
     "themePresetsDefault": "Bawaan",
+    "phoneCapsuleOpacity": "Opasitas kapsul bawah",
+    "phoneCapsuleOpacityDesc": "Atur opasitas kaca buram bilah navigasi dan pemutar mini",
     "openThemePark": "Buka Taman Tema",
     "themeParkDesc": "Sesuaikan tema warna.",
     "themeName": "Nama Tema",
