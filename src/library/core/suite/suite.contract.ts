@@ -297,6 +297,11 @@ export type LibraryHomeSurfaceProps = LibrarySurfaceBaseProps & LibraryHomeData 
     extraTabs?: readonly LibraryHomeExtraTab[];
     /** Notify the host when native navigation takes over, even when reselecting the current tab. */
     onNativeTabSelected?: () => void;
+    /**
+     * 手机端三套资料库界面统一外壳：切到「网格」或「布拉维晶格」时底部四标签（主页 / 搜索 / 资料库 / 设置）保持不变，
+     * 仅把「资料库」页签内容替换为对应 suite 的首页视图。
+     */
+    phoneLibraryOverride?: React.ReactNode;
 };
 
 export type LibrarySurfacePropsMap = {

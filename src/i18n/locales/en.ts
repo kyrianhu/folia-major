@@ -9213,6 +9213,9 @@ export default {
     "lyricsList": "Lyrics list",
     "exitLandscape": "Exit landscape",
     "showArtwork": "Show cover",
-    "controls": "Controls"
+    "controls": "Controls",
+    "modeSequential": "Sequential",
+    "modeShuffle": "Shuffle",
+    "modeRepeatOne": "Repeat One"
   }
 } as const;

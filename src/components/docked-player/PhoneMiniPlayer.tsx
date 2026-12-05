@@ -78,7 +78,7 @@ const PhoneMiniPlayer: React.FC<PhoneMiniPlayerProps> = ({
                 zIndex: settingsOpen ? 101 : 90,
                 contain: 'layout style',
                 transform: `translate3d(${targetLeft}px, ${collapsed ? -1 : liftY}px, 0)`,
-                transition: 'transform 240ms var(--ph-ease), width 240ms var(--ph-ease), height 240ms var(--ph-ease)',
+                transition: 'transform 360ms var(--ph-ease), width 360ms var(--ph-ease), height 360ms var(--ph-ease)',
                 willChange: 'transform',
             }}
         >

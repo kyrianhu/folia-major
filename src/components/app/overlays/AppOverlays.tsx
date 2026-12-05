@@ -79,7 +79,7 @@ const AppOverlays: React.FC<AppOverlaysProps> = ({ model }) => {
 
             {floatingControls && showsCapsule && <FloatingPlayerControls {...floatingControls} />}
 
-            {floatingControls && showsDockedBar && <DockedPlayerBar {...floatingControls} hasTabDock={usesDockedBar} />}
+            {floatingControls && showsDockedBar && <DockedPlayerBar {...floatingControls} hasTabDock={usesDockedBar || phonePlayerInUse} />}
 
             <AnimatePresence>
                 {floatingControls && showsPhonePlayer && <PhoneNowPlaying key="phone-now-playing" {...floatingControls} />}

@@ -5,15 +5,24 @@ import { create } from 'zustand';
 // 收没收起来：往下翻页面时收成一排（左边页签只剩图标，迷你播放条缩到右下角和它并排），往回翻或回到顶上时展开。
 // 两颗胶囊各自按这一份状态算位置，同一个弹簧一起动。
 
+export type PhoneDockTab = 'home' | 'search' | 'library';
+
 type PhoneDockState = {
     collapsed: boolean;
     setCollapsed: (collapsed: boolean) => void;
+    /** 手机底部四标签当前所在的页面（主页 / 搜索 / 资料库）；供三套资料库界面共用。 */
+    activeTab: PhoneDockTab;
+    setActiveTab: (tab: PhoneDockTab) => void;
 };
 
 export const usePhoneDockStore = create<PhoneDockState>((set, get) => ({
     collapsed: false,
     setCollapsed: (collapsed) => {
         if (get().collapsed !== collapsed) set({ collapsed });
+    },
+    activeTab: 'home',
+    setActiveTab: (activeTab) => {
+        if (get().activeTab !== activeTab) set({ activeTab });
     },
 }));
 

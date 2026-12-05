@@ -10,6 +10,8 @@ import type { HomeViewModel } from './home/buildHomeModel';
 import { useFoliumHomeNavigation } from './home/useFoliumHomeNavigation';
 import { closeFoliumHomeTab } from '../../mods/folium/registries/homeTabs';
 import { FoliumHomePage } from './home/FoliumHomePage';
+import { useIsPhoneViewport } from '../../hooks/usePhoneViewport';
+import { usePhoneDockStore } from '../../stores/usePhoneDockStore';
 import { countRender } from '../../dev/renderCount';
 
 // App-level entry for the home surface backed by a view model.
@@ -34,12 +36,19 @@ const Home: React.FC<AppHomeProps> = ({ model, isHomeFullyHidden, isInteractive 
     const homeResources = useLibraryHomeResources(model.surfaceProps, { active: !isHomeFullyHidden });
     // 首页的播放端口（探索页歌曲卡片上的速记簿与歌单选择器用它）。
     const playback = useMemo(() => createLibraryPlaybackPort(model.surfaceProps), [model.surfaceProps]);
+    const isPhone = useIsPhoneViewport();
+    const activePhoneTab = usePhoneDockStore(state => state.activeTab);
     if (isHomeFullyHidden) {
         return null;
     }
 
     const homeSurface = resolveLibrarySurface('home', suiteId);
     const HomeSurface = homeSurface.component;
+    // 手机上切换「资料库界面」（列表 / 网格 / 布拉维晶格）只替换「资料库」页签内容，
+    // 底部四标签（主页 / 搜索 / 资料库 / 设置）与主页、搜索保持不变。
+    const usesPhoneShellHost = isPhone && suiteId !== 'list';
+    const phoneShellSurface = usesPhoneShellHost ? resolveLibrarySurface('home', 'list') : null;
+    const PhoneShellHome = phoneShellSurface?.component ?? null;
 
     return (
         <>
@@ -55,22 +64,48 @@ const Home: React.FC<AppHomeProps> = ({ model, isHomeFullyHidden, isInteractive 
                     onBackCollection={model.onBackCollection}
                     isInteractive={isInteractive && !activeEntry}
                 >
-                    {(openGridView, isHomeGridInteractive) => (
-                        <React.Suspense fallback={null}>
-                            <HomeSurface
-                                {...model.surfaceProps}
-                                account={model.account}
-                                extraTabs={extraTabs}
-                                onNativeTabSelected={closeFoliumHomeTab}
-                                onOpenGridView={openGridView}
-                                isInteractive={isHomeGridInteractive}
-                                declaredActions={homeSurface.declaredActions}
-                                directoryActions={directoryActions}
-                                homeResources={homeResources}
-                                playback={playback}
-                            />
-                        </React.Suspense>
-                    )}
+                    {(openGridView, isHomeGridInteractive) => {
+                        const sharedSurfaceProps = {
+                            ...model.surfaceProps,
+                            account: model.account,
+                            extraTabs,
+                            onNativeTabSelected: closeFoliumHomeTab,
+                            onOpenGridView: openGridView,
+                            directoryActions,
+                            homeResources,
+                            playback,
+                        };
+                        if (usesPhoneShellHost && PhoneShellHome && phoneShellSurface) {
+                            const suiteLibraryView = (
+                                <React.Suspense fallback={null}>
+                                    <HomeSurface
+                                        {...sharedSurfaceProps}
+                                        isInteractive={isHomeGridInteractive && activePhoneTab === 'library'}
+                                        declaredActions={homeSurface.declaredActions}
+                                    />
+                                </React.Suspense>
+                            );
+                            return (
+                                <React.Suspense fallback={null}>
+                                    <PhoneShellHome
+                                        {...sharedSurfaceProps}
+                                        isInteractive={isHomeGridInteractive}
+                                        declaredActions={phoneShellSurface.declaredActions}
+                                        phoneLibraryOverride={suiteLibraryView}
+                                    />
+                                </React.Suspense>
+                            );
+                        }
+                        return (
+                            <React.Suspense fallback={null}>
+                                <HomeSurface
+                                    {...sharedSurfaceProps}
+                                    isInteractive={isHomeGridInteractive}
+                                    declaredActions={homeSurface.declaredActions}
+                                />
+                            </React.Suspense>
+                        );
+                    }}
                 </GridViewOverlayHost>
             </div>
             {activeEntry && (

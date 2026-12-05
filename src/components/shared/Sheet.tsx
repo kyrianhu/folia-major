@@ -267,16 +267,18 @@ const SheetFrame: React.FC<SheetFrameProps> = ({
         };
     }, [isPresent, opener]);
 
-    // 手机布局下抽屉从底部平滑滑入；桌面保持原样轻微上浮。
+    // 手机布局下抽屉采用类 Apple Music 弹簧从底部上滑；桌面保持原样轻微上浮。
     const isPhoneSheet = typeof document !== 'undefined' && document.documentElement.hasAttribute('data-list-phone');
+    const phoneSpring = { type: 'spring' as const, stiffness: 300, damping: 31, mass: 0.9 };
     const away = isPhoneSheet
-        ? { opacity: 0, x: 0, y: 48, scale: 1 }
+        ? { opacity: 0, x: 0, y: 72, scale: 1 }
         : { opacity: 0, x: 0, y: 12, scale: 0.985 };
     // Read once, when the sheet arrives: a change of `from` afterwards moves nothing.
-    const [cameFrom] = useState(() => (from ? { opacity: 0, x: from.x, y: from.y, scale: 0.9 } : away));
+    const [cameFrom] = useState(() => (from && !isPhoneSheet ? { opacity: 0, x: from.x, y: from.y, scale: 0.9 } : away));
+    const enterTransition = isPhoneSheet && !reduced ? phoneSpring : kitTransition('unfold', reduced);
     const exit = leave === 'through'
         ? { opacity: 0, scale: 1.08, transition: { duration: reduced ? 0 : KIT_MOTION.unfold, ease: KIT_EASE.standard } }
-        : { ...away, transition: kitTransition('move', reduced) };
+        : { ...away, transition: isPhoneSheet && !reduced ? { duration: 0.26, ease: [0.32, 0.72, 0, 1] as const } : kitTransition('move', reduced) };
 
     return (
         <div
@@ -315,7 +317,7 @@ const SheetFrame: React.FC<SheetFrameProps> = ({
                 data-ponder={ponderId}
                 tabIndex={-1}
                 initial={cameFrom}
-                animate={{ opacity: 1, x: 0, y: 0, scale: 1, transition: kitTransition('unfold', reduced) }}
+                animate={{ opacity: 1, x: 0, y: 0, scale: 1, transition: enterTransition }}
                 exit={exit}
                 className={`st-window relative flex max-h-[min(720px,100%)] max-w-full flex-col overflow-hidden rounded-2xl bg-[var(--st-win)] text-[color:var(--st-t1)] shadow-[var(--sheet-shadow),0_0_0_1px_var(--st-line2)] ${SIZE_CLASS[size]}${underlay ? ' isolate' : ''}`}
                 // The panel holds focus without a mark of its own.

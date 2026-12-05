@@ -5,6 +5,8 @@ import { getSongArtistLabel, getSongCoverUrl } from '../../../../services/online
 import type { SongResult } from '../../../../types';
 import { useLongPress } from '../../../../hooks/useLongPress';
 import { isSongHiddenOnHome, useHiddenHomeSongsStore } from '../../../../stores/useHiddenHomeSongsStore';
+import { extractColors } from '../../../../utils/colorExtractor';
+import { getSizedCoverUrl } from '../../../../utils/coverUrl';
 import { formatSongName } from '../../../../utils/songNameFormatter';
 import ListCover from '../ListCover';
 import { panelBackground, shelfColor, type ShelfItem } from '../mine/ListLikedShelf';
@@ -18,6 +20,17 @@ import { PlayingBars, usePlayingState } from './PhoneParts';
 
 const GAP = 16;
 const OVERSCAN = 2;
+const COVER_COLOR_CACHE_LIMIT = 128;
+const coverColorCache = new Map<string, string>();
+
+const cacheCoverColor = (key: string, color: string): void => {
+    coverColorCache.delete(key);
+    coverColorCache.set(key, color);
+    if (coverColorCache.size > COVER_COLOR_CACHE_LIMIT) {
+        const oldest = coverColorCache.keys().next().value;
+        if (oldest) coverColorCache.delete(oldest);
+    }
+};
 
 type Liked = ReturnType<typeof useLikedShelf>;
 
@@ -107,7 +120,52 @@ const PhoneLikedCard: React.FC<{ liked: Liked; onSongLongPress?: (song: SongResu
     const first = Math.max(0, Math.floor((left - inset) / step) - OVERSCAN);
     const last = Math.min(shown.length, Math.ceil((left + box.width) / step) + OVERSCAN);
     const totalWidth = inset * 2 + Math.max(0, shown.length * step - GAP);
-    const color = shelfColor(selected, sources);
+    const fallbackColor = shelfColor(selected, sources);
+    const activeIndex = shown.length > 0 ? Math.max(0, Math.min(shown.length - 1, Math.round(left / step))) : -1;
+    const activeCover = activeIndex >= 0 ? getSongCoverUrl(shown[activeIndex].song) : null;
+    const activeSizedCover = activeCover ? getSizedCoverUrl(activeCover, 120) : null;
+
+    // 随当前居中展示的封面动态提取主题色，双层交叉淡入避免直接切换渐变生硬闪烁。
+    const [coverAccent, setCoverAccent] = useState<string | null>(() => (
+        activeSizedCover ? coverColorCache.get(activeSizedCover) ?? null : null
+    ));
+    useEffect(() => {
+        if (!activeSizedCover) {
+            setCoverAccent(null);
+            return undefined;
+        }
+        const cached = coverColorCache.get(activeSizedCover);
+        if (cached) {
+            setCoverAccent(cached);
+            return undefined;
+        }
+        let cancelled = false;
+        const timer = window.setTimeout(() => {
+            void extractColors(activeSizedCover, 3).then(colors => {
+                if (cancelled) return;
+                const picked = colors[0] ?? null;
+                if (picked) {
+                    cacheCoverColor(activeSizedCover, picked);
+                    setCoverAccent(picked);
+                } else {
+                    setCoverAccent(null);
+                }
+            }).catch(() => {
+                if (!cancelled) setCoverAccent(null);
+            });
+        }, 70);
+        return () => {
+            cancelled = true;
+            window.clearTimeout(timer);
+        };
+    }, [activeSizedCover]);
+
+    const color = coverAccent ?? fallbackColor;
+    const [gradientLayers, setGradientLayers] = useState(() => ({ base: color, next: color, seq: 0 }));
+    useEffect(() => {
+        setGradientLayers(prev => (prev.next === color ? prev : { base: prev.next, next: color, seq: prev.seq + 1 }));
+    }, [color]);
+
     const count = shown.length;
     const closeSearch = () => {
         setIsSearching(false);
@@ -120,9 +178,19 @@ const PhoneLikedCard: React.FC<{ liked: Liked; onSongLongPress?: (song: SongResu
             data-list-shelf={selected || 'all'}
             data-list-phone-liked
             className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-[24px] text-white shadow-[0_14px_32px_-16px_rgba(0,0,0,0.48)]"
-            style={{ background: panelBackground(color) }}
+            style={{ background: panelBackground(gradientLayers.base) }}
         >
-            <div className="flex shrink-0 items-center gap-2 px-5 pt-4">
+            {/* GPU 合成交叉淡入渐变层：封面切换时丝滑过渡，不触发布局重排 */}
+            <div
+                key={gradientLayers.seq}
+                aria-hidden
+                className="pointer-events-none absolute inset-0"
+                style={{
+                    background: panelBackground(gradientLayers.next),
+                    animation: gradientLayers.seq > 0 ? 'phoneLikedBgFade 520ms var(--ph-ease) forwards' : undefined,
+                }}
+            />
+            <div className="relative z-[1] flex shrink-0 items-center gap-2 px-5 pt-4">
                 {isSearching ? (
                     <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full bg-black/25 px-3.5">
                         <Search size={16} className="shrink-0 opacity-70" aria-hidden />
@@ -161,8 +229,8 @@ const PhoneLikedCard: React.FC<{ liked: Liked; onSongLongPress?: (song: SongResu
                     </>
                 )}
             </div>
-            <ShelfSourceChips sources={sources} selected={selected} onSelect={select} accent={color} className="mt-3 shrink-0 px-5" />
-            <div className="relative mt-4 min-h-0 flex-1">
+            <ShelfSourceChips sources={sources} selected={selected} onSelect={select} accent={color} className="relative z-[1] mt-3 shrink-0 px-5" />
+            <div className="relative z-[1] mt-4 min-h-0 flex-1">
                 <div ref={scrollerRef} className="list-shelf-scroll absolute inset-0 overflow-x-auto overflow-y-hidden" style={{ scrollSnapType: 'x mandatory' }}>
                     <div className="relative h-full" style={{ width: totalWidth }}>
                         {shown.slice(first, last).map((item, index) => (
@@ -187,12 +255,12 @@ const PhoneLikedCard: React.FC<{ liked: Liked; onSongLongPress?: (song: SongResu
                     </p>
                 )}
             </div>
-            <div className="flex shrink-0 gap-2.5 px-5 pb-5 pt-3">
+            <div className="relative z-[1] flex shrink-0 gap-2.5 px-5 pb-5 pt-3">
                 <button
                     type="button"
                     disabled={shown.length === 0}
                     onClick={() => play(null, shown)}
-                    className="phone-pressable flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-white text-[14.5px] font-semibold disabled:opacity-40"
+                    className="phone-pressable flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-white text-[14.5px] font-semibold transition-colors duration-500 disabled:opacity-40"
                     style={{ color: `color-mix(in srgb, ${color} 78%, #1a0a10)` }}
                 >
                     <Play size={17} fill="currentColor" />{t('libraryList.playAll')}

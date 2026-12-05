@@ -98,6 +98,16 @@ html[data-list-phone] .search-workspace.is-plain {
     padding-top: calc(var(--folia-safe-top, 0px) + 40px) !important;
 }
 
+/* 主页「我的喜欢」封面色渐变平滑交叉淡入 */
+@keyframes phoneLikedBgFade {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .phone-pressable,
     .phone-pressable:active,

@@ -122,15 +122,15 @@ const PhonePlayerMoreSheet: React.FC<PhonePlayerMoreSheetProps> = ({ song, slotC
     return (
         <div className="phone-player-scroll flex h-full flex-col gap-5 overflow-y-auto overscroll-contain px-5 pb-6 pt-1">
             {/* 当前歌曲卡片 */}
-            <div className="flex items-center gap-3.5 rounded-[18px] border border-[var(--ph-border)] bg-[var(--ph-surface)] p-3">
-                <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-[12px] bg-[var(--ph-surface-strong)]">
+            <div className="flex items-center gap-3.5 rounded-[18px] border border-[var(--ph-border)] p-3" style={{ backgroundColor: 'var(--ph-surface)', color: 'var(--ph-sheet-ink)' }}>
+                <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-[12px]" style={{ backgroundColor: 'var(--ph-surface-strong)' }}>
                     {cover
                         ? <img src={getSizedCoverUrl(cover, 140)} alt="" decoding="async" draggable={false} className="h-full w-full object-cover" />
-                        : <Disc3 size={24} className="opacity-40" />}
+                        : <Disc3 size={24} className="opacity-45" />}
                 </span>
                 <div className="min-w-0 flex-1">
                     <p className="truncate text-[16px] font-bold leading-5">{formatSongName(song)}</p>
-                    <p className="mt-1 truncate text-[13px] opacity-65">
+                    <p className="mt-1 truncate text-[13px]" style={{ color: 'var(--ph-sheet-muted)' }}>
                         {[artist, album].filter(Boolean).join(' · ')}
                     </p>
                 </div>
@@ -139,7 +139,7 @@ const PhonePlayerMoreSheet: React.FC<PhonePlayerMoreSheetProps> = ({ song, slotC
             {/* 画质总档位快切 */}
             <section>
                 <div className="mb-2.5 flex items-center justify-between px-0.5">
-                    <span className="text-[13px] font-semibold opacity-65">{t('options.graphicsPreset')}</span>
+                    <span className="text-[13px] font-semibold" style={{ color: 'var(--ph-sheet-muted)' }}>{t('options.graphicsPreset')}</span>
                     <button
                         type="button"
                         onClick={() => {
@@ -153,7 +153,7 @@ const PhonePlayerMoreSheet: React.FC<PhonePlayerMoreSheetProps> = ({ song, slotC
                         {t('options.graphicsPreset_custom')}
                     </button>
                 </div>
-                <div className="grid grid-cols-5 gap-1.5 rounded-[16px] border border-[var(--ph-border)] bg-[var(--ph-surface)] p-1.5">
+                <div className="grid grid-cols-5 gap-1.5 rounded-[16px] border border-[var(--ph-border)] p-1.5" style={{ backgroundColor: 'var(--ph-surface)' }}>
                     {GRAPHICS_PRESET_IDS.map(id => {
                         const active = preset === id;
                         return (
@@ -165,7 +165,7 @@ const PhonePlayerMoreSheet: React.FC<PhonePlayerMoreSheetProps> = ({ song, slotC
                                 className="ph-press flex h-9 items-center justify-center rounded-[11px] text-[12.5px] font-semibold"
                                 style={active
                                     ? { backgroundColor: 'var(--text-accent)', color: 'var(--text-on-accent, #fff)' }
-                                    : { color: 'var(--text-primary)', opacity: 0.72 }}
+                                    : { color: 'var(--ph-sheet-ink)', opacity: 0.78 }}
                             >
                                 {t(`options.graphicsPreset_${id}`)}
                             </button>
@@ -182,9 +182,10 @@ const PhonePlayerMoreSheet: React.FC<PhonePlayerMoreSheetProps> = ({ song, slotC
                         type="button"
                         disabled={tile.disabled}
                         onClick={tile.onClick}
-                        className="ph-press flex min-h-[52px] items-center gap-3 rounded-[16px] border border-[var(--ph-border)] bg-[var(--ph-surface)] px-3.5 py-2.5 text-left disabled:opacity-35"
+                        className="ph-press flex min-h-[52px] items-center gap-3 rounded-[16px] border border-[var(--ph-border)] px-3.5 py-2.5 text-left disabled:opacity-35"
+                        style={{ backgroundColor: 'var(--ph-surface)', color: 'var(--ph-sheet-ink)' }}
                     >
-                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-[var(--ph-surface-strong)]" style={{ color: 'var(--text-accent)' }}>
+                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px]" style={{ backgroundColor: 'var(--ph-surface-strong)', color: 'var(--text-accent)' }}>
                             {tile.icon}
                         </span>
                         <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium leading-tight">{tile.label}</span>

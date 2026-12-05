@@ -83,12 +83,22 @@ const AppShell: React.FC<AppShellProps> = ({
     usePlayerOverlayRoot(layoutRootRef, isPlayerView, { top: usesCustomWindowChrome ? TITLEBAR_REVEAL_HEIGHT : 0, right: 0, bottom: 0, left: 0 });
     usePlayerOverlayReservation('window-titlebar-reveal', 'window', titlebarRevealArea, usesCustomWindowChrome);
 
-    // 统一在根元素上同步明暗模式与手机壳标记：无论资料库切换为「列表」「网格」还是「布拉维晶格」，
-    // 设置、底部抽屉、对话框、工作窗与浮层材质都共享同一套 Folia Studio Mobile 设计语言。
+    // 统一在根元素上同步明暗模式、主题色变量与手机壳标记：
+    // - 把 --bg-color / --text-primary / --text-secondary / --text-accent / --text-on-accent 同步到 :root，
+    //   避免挂在 document.body 或 :root 下计算的弹出抽屉 / 二级菜单解析不到变量而变黑透明；
+    // - 无论资料库切换为「列表」「网格」还是「布拉维晶格」，设置、底部抽屉、对话框与工作窗全部共享统一移动设计语言。
     useEffect(() => {
         const root = document.documentElement;
         root.setAttribute('data-folia-daylight', isDaylight ? 'true' : 'false');
-    }, [isDaylight]);
+        const styleRecord = appStyle as Record<string, string | number | undefined>;
+        const vars = ['--bg-color', '--text-primary', '--text-secondary', '--text-accent', '--text-on-accent'] as const;
+        for (const name of vars) {
+            const value = styleRecord[name];
+            if (typeof value === 'string' && value) {
+                root.style.setProperty(name, value);
+            }
+        }
+    }, [appStyle, isDaylight]);
 
     useEffect(() => {
         const root = document.documentElement;

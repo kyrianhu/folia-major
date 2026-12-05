@@ -50,6 +50,8 @@ import { getSongCoverUrl } from '../../services/onlineMusic/songMetadata';
 import type { HomeSurfaceProps } from '../../components/app/home/homeSurfaceTypes';
 import { useThemeSettingsStore } from '../../stores/useThemeSettingsStore';
 import { useAppViewStore } from '../../stores/useAppViewStore';
+import { useIsPhoneViewport } from '../../hooks/usePhoneViewport';
+import { usePhoneDockStore } from '../../stores/usePhoneDockStore';
 import { countRender } from '../../dev/renderCount';
 import { useLibraryBackdrop } from './useLibraryBackdrop';
 import { useLibrarySuiteStore } from '../core/suite/useLibrarySuiteStore';
@@ -217,6 +219,10 @@ const GridViewOverlayHost: React.FC<GridViewOverlayHostProps> = ({
     const localLibraryCatalog = surfaceProps.localLibraryCatalog;
     const selectedCollection = getActiveGridViewCollection(collectionSnapshot);
     const suiteId = useLibrarySuiteStore(state => state.suite);
+    const isPhone = useIsPhoneViewport();
+    const activePhoneTab = usePhoneDockStore(state => state.activeTab);
+    // 手机上切换「网格 / 布拉维晶格」时底部四标签仍保持常驻：由列表 suite 的 stage 负责绘制底部导航胶囊。
+    const phoneDockStage = isPhone && suiteId !== 'list' ? resolveLibraryStage('list') : null;
     // 集合层与歌手页都由选中的 suite 渲染（它没实现那个 surface 时回退网格；P4.3 起 TUI 也实现了歌手页）。
     const collectionSurface = resolveLibrarySurface('collection', suiteId);
     const artistSurface = resolveLibrarySurface('artist', suiteId);
@@ -230,6 +236,8 @@ const GridViewOverlayHost: React.FC<GridViewOverlayHostProps> = ({
     // 生效 suite 的 stage（B1；grid / TUI 没有，未知 id 回退 grid 也没有）。当前层由带 stage 的 suite 渲染时，
     // 画面归 stage：不垫背景板、不藏首页。当前层回退到 grid 时与没有 stage 一样。
     const stage = resolveLibraryStage(suiteId);
+    // 布拉维晶格的墙面 stage 在手机上只在「资料库」页签（或打开了集合层）时展示，绝不盖住主页与搜索。
+    const hidesSuiteStageOnPhone = isPhone && stage !== null && stage.suiteId !== 'list' && activePhoneTab !== 'library' && !selectedCollection;
     const layerPresentation = resolveLibraryLayerPresentation({
         hasOpenLayer: Boolean(selectedCollection),
         stageSuiteId: stage?.suiteId ?? null,
@@ -763,17 +771,33 @@ const GridViewOverlayHost: React.FC<GridViewOverlayHostProps> = ({
                 {isSurfaceMounted && children(openGridView, isInteractive && !selectedCollection)}
             </div>
             {/* 生效 suite 的常驻舞台：首页之上、背景板与集合层之下；始终占这个位置，打开 / 关闭集合不重挂。 */}
-            <LibrarySuiteStageSlot
-                stage={stage}
-                isInteractive={isInteractive}
-                theme={surfaceProps.theme}
-                isDaylight={isDaylight}
-                navigation={stageNavigation}
-                onBackToPlayer={surfaceProps.onBackToPlayer}
-                onTogglePlayback={surfaceProps.onTogglePlayback}
-                onEnterPlaybackView={surfaceProps.onEnterPlaybackView}
-                onOpenLattice={surfaceProps.onOpenLattice}
-            />
+            {!hidesSuiteStageOnPhone && (
+                <LibrarySuiteStageSlot
+                    stage={stage}
+                    isInteractive={isInteractive}
+                    theme={surfaceProps.theme}
+                    isDaylight={isDaylight}
+                    navigation={stageNavigation}
+                    onBackToPlayer={surfaceProps.onBackToPlayer}
+                    onTogglePlayback={surfaceProps.onTogglePlayback}
+                    onEnterPlaybackView={surfaceProps.onEnterPlaybackView}
+                    onOpenLattice={surfaceProps.onOpenLattice}
+                />
+            )}
+            {/* 手机上非列表界面（网格 / 布拉维晶格）仍保留底部四标签（主页 / 搜索 / 资料库 / 设置）。 */}
+            {phoneDockStage && (
+                <LibrarySuiteStageSlot
+                    stage={phoneDockStage}
+                    isInteractive={isInteractive}
+                    theme={surfaceProps.theme}
+                    isDaylight={isDaylight}
+                    navigation={stageNavigation}
+                    onBackToPlayer={surfaceProps.onBackToPlayer}
+                    onTogglePlayback={surfaceProps.onTogglePlayback}
+                    onEnterPlaybackView={surfaceProps.onEnterPlaybackView}
+                    onOpenLattice={surfaceProps.onOpenLattice}
+                />
+            )}
             <AnimatePresence initial={false}>
                 {layerPresentation.showBackdrop && (
                     <motion.div

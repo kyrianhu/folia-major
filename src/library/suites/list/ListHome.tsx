@@ -490,21 +490,27 @@ const ListPhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                     {tab === 'home' && <PhoneHome {...props} isInteractive={props.isInteractive && tab === phoneTab} />}
                     {tab === 'search' && <PhoneSearch {...props} isInteractive={props.isInteractive && tab === phoneTab} />}
                     {tab === 'library' && (
-                        <AnimatePresence initial={false} custom={libraryPage === 'index' ? -1 : 1}>
-                            <motion.div
-                                key={libraryPage}
-                                custom={libraryPage === 'index' ? -1 : 1}
-                                variants={sharedAxisX(reduced)}
-                                initial="initial"
-                                animate="animate"
-                                exit="exit"
-                                className="fixed inset-0"
-                            >
-                                {libraryPage === 'index' && <PhoneLibrary {...props} isInteractive={props.isInteractive && tab === phoneTab} />}
-                                {libraryPage === 'mine' && <ListMine {...props} isInteractive={props.isInteractive && tab === phoneTab} phone onBack={backToIndex} />}
-                                {libraryPage === 'browse' && <ListBrowse {...props} isInteractive={props.isInteractive && tab === phoneTab} onBack={backToIndex} />}
-                            </motion.div>
-                        </AnimatePresence>
+                        props.phoneLibraryOverride ? (
+                            <div className="fixed inset-0 overflow-hidden" data-phone-suite-library>
+                                {props.phoneLibraryOverride}
+                            </div>
+                        ) : (
+                            <AnimatePresence initial={false} custom={libraryPage === 'index' ? -1 : 1}>
+                                <motion.div
+                                    key={libraryPage}
+                                    custom={libraryPage === 'index' ? -1 : 1}
+                                    variants={sharedAxisX(reduced)}
+                                    initial="initial"
+                                    animate="animate"
+                                    exit="exit"
+                                    className="fixed inset-0"
+                                >
+                                    {libraryPage === 'index' && <PhoneLibrary {...props} isInteractive={props.isInteractive && tab === phoneTab} />}
+                                    {libraryPage === 'mine' && <ListMine {...props} isInteractive={props.isInteractive && tab === phoneTab} phone onBack={backToIndex} />}
+                                    {libraryPage === 'browse' && <ListBrowse {...props} isInteractive={props.isInteractive && tab === phoneTab} onBack={backToIndex} />}
+                                </motion.div>
+                            </AnimatePresence>
+                        )
                     )}
                 </motion.div>
             ))}

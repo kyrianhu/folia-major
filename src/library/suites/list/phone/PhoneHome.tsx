@@ -27,13 +27,28 @@ import { useListenHome } from './useListenHome';
 // 手一离开屏幕就停（用的人说「松手动画立即停下」）。现在滚动全交给系统，惯性照常走完，只在停下来的时候看一眼。
 // 点开一份推荐歌单时整页滑进来（PhoneMixPage），下面这两段不卸载，退回来时还在原来滚到的地方。
 
-/** 往哪个方向滚过第一段的这么多（比例），松手就弹到那一头。 */
-const SNAP_THRESHOLD = 0.18;
+/**
+ * 往哪个方向滚过第一段的这么多（比例），或者快速甩动超过速度阈值才切段；
+ * 没滑到位会干脆弹回原界面，防止轻碰误切。
+ */
+const SNAP_THRESHOLD = 0.28;
+const FLICK_VELOCITY_PX_PER_MS = 0.52;
+const FLICK_MIN_TRAVEL_RATIO = 0.06;
+const SNAP_ANIM_DURATION_MS = 230;
+
+const vibrateSnapHint = (): void => {
+    try {
+        navigator.vibrate?.(12);
+    } catch {
+        // 忽略无震动权限或不支持的环境。
+    }
+};
 
 /**
- * 两段之间不悬停：手指离开、惯性也走完（scrollend；没有它的 WebView 退回「140ms 没再滚」）以后，若停在第一段和第二段开头之间，
- * 就顺着这一下滚的方向弹到一头（滚过一点点不算，弹回原处）。从第一段甩下去的那一下停在第二段开头（像翻一页），
- * 不冲进第二段里；第二段里面的滚动和惯性完全不管。自己发起的弹回动画被打断时（scrollend 落在半路）接着弹，不重新判方向。
+ * 两段之间不悬停：
+ * - 自定义 rAF 四次方丝滑减速曲线（~230ms，比 WebView 原生 smooth 快且更有苹果弹簧收尾感）；
+ * - 带有明确阻尼门槛：没拖过 28% 且速度不够甩动阈值，松手直接弹回原段；
+ * - 切到另一段时给出轻微震动提示。
  */
 const useTwoStopScroll = (scroller: React.RefObject<HTMLDivElement | null>, first: React.RefObject<HTMLElement | null>): void => {
     useEffect(() => {
@@ -50,91 +65,132 @@ const useTwoStopScroll = (scroller: React.RefObject<HTMLDivElement | null>, firs
         if (first.current) resizeObserver?.observe(first.current);
         let touching = false;
         let startTop = element.scrollTop;
+        let lastTouchTop = element.scrollTop;
+        let lastTouchTime = 0;
+        let velocityPxPerMs = 0;
         let fromFirst = false;
-        /** 自己正弹往的位置；到了或被手指接管时清掉。 */
-        let animatingTo: number | null = null;
+        let animRafId = 0;
         let idleTimer = 0;
-        /** 被打断后接着弹的次数：只补一次，免得目标够不着（内容变矮了）时来回弹。 */
-        let retries = 0;
+
         const setGliding = (active: boolean) => {
             if (active) element.dataset.phoneGliding = 'true';
             else delete element.dataset.phoneGliding;
         };
-        const glide = (wanted: number) => {
+        const cancelAnim = () => {
+            if (animRafId) {
+                window.cancelAnimationFrame(animRafId);
+                animRafId = 0;
+            }
+            setGliding(false);
+        };
+        const animateTo = (wanted: number, crossedSection: boolean) => {
+            cancelAnim();
             const target = Math.max(0, Math.min(wanted, element.scrollHeight - element.clientHeight));
-            animatingTo = target;
-            startTop = target;
+            const origin = element.scrollTop;
+            const delta = target - origin;
+            if (Math.abs(delta) <= 1) {
+                element.scrollTop = target;
+                startTop = target;
+                return;
+            }
+            if (crossedSection) vibrateSnapHint();
             setGliding(true);
-            element.scrollTo({ top: target, behavior: 'smooth' });
+            const startedAt = performance.now();
+            const step = (now: number) => {
+                const progress = Math.min(1, (now - startedAt) / SNAP_ANIM_DURATION_MS);
+                // 四次方强减速缓出：起步迅速、尾段细腻停稳，接近 iOS / Apple Music 吸附手感。
+                const eased = 1 - Math.pow(1 - progress, 4);
+                element.scrollTop = origin + delta * eased;
+                if (progress < 1) {
+                    animRafId = window.requestAnimationFrame(step);
+                } else {
+                    animRafId = 0;
+                    element.scrollTop = target;
+                    startTop = target;
+                    setGliding(false);
+                }
+            };
+            animRafId = window.requestAnimationFrame(step);
         };
         const settle = () => {
             window.clearTimeout(idleTimer);
             idleTimer = 0;
-            if (touching) return;
-            const top = element.scrollTop;
-            if (animatingTo !== null) {
-                if (Math.abs(top - animatingTo) <= 2 || retries >= 1) {
-                    animatingTo = null;
-                    retries = 0;
-                    startTop = top;
-                    setGliding(false);
-                } else {
-                    retries += 1;
-                    glide(animatingTo);
-                }
-                return;
-            }
-            setGliding(false);
+            if (touching || animRafId) return;
             fromFirst = false;
+            const top = element.scrollTop;
             const height = firstHeight();
             if (top <= 1 || top >= height - 1) {
                 startTop = top;
                 return;
             }
-            const goingDown = top >= startTop;
-            const travelled = Math.abs(top - startTop) / height;
-            glide(travelled < SNAP_THRESHOLD ? (goingDown ? 0 : height) : (goingDown ? height : 0));
+            const deltaFromStart = top - startTop;
+            const goingDown = deltaFromStart >= 0;
+            const travelled = Math.abs(deltaFromStart) / height;
+            const strongFlick = Math.abs(velocityPxPerMs) >= FLICK_VELOCITY_PX_PER_MS && travelled >= FLICK_MIN_TRAVEL_RATIO;
+            const shouldSwitch = travelled >= SNAP_THRESHOLD || strongFlick;
+            const originSection = startTop < height * 0.5 ? 0 : height;
+            const targetSection = shouldSwitch ? (goingDown ? height : 0) : originSection;
+            animateTo(targetSection, targetSection !== originSection);
         };
         const onTouchStart = () => {
             touching = true;
-            animatingTo = null;
-            setGliding(false);
-            retries = 0;
+            cancelAnim();
             window.clearTimeout(idleTimer);
             idleTimer = 0;
             cachedFirstHeight = first.current?.offsetHeight ?? element.clientHeight;
             const height = firstHeight();
             startTop = Math.min(element.scrollTop, height);
+            lastTouchTop = element.scrollTop;
+            lastTouchTime = performance.now();
+            velocityPxPerMs = 0;
             fromFirst = element.scrollTop < height - 1;
+        };
+        const onTouchMove = () => {
+            if (!touching) return;
+            const now = performance.now();
+            const dt = now - lastTouchTime;
+            if (dt > 0) {
+                velocityPxPerMs = (element.scrollTop - lastTouchTop) / dt;
+                lastTouchTop = element.scrollTop;
+                lastTouchTime = now;
+            }
         };
         const onTouchEnd = () => {
             touching = false;
-            // 有 scrollend 时等它（这一下滚过的话惯性走完它才来）；没有时靠计时。
-            if (!supportsScrollEnd) idleTimer = window.setTimeout(settle, 140);
+            const top = element.scrollTop;
+            const height = firstHeight();
+            // 停在两段之间时立刻按阻尼与速度判定吸附，不等漫长的系统惯性收尾，响应更跟手。
+            if (top > 1 && top < height - 1) {
+                settle();
+                return;
+            }
+            if (!supportsScrollEnd) idleTimer = window.setTimeout(settle, 90);
         };
         const onScroll = () => {
-            if (touching || animatingTo !== null) return;
-            // 从第一段甩下来、越过了第二段的开头：停在开头（scrollTo 会截住惯性）。
+            if (touching || animRafId) return;
+            // 从第一段甩下来、越过了第二段的开头：立刻干净停在第二段开头并给轻震提示。
             if (fromFirst && element.scrollTop > firstHeight()) {
                 fromFirst = false;
-                glide(firstHeight());
+                animateTo(firstHeight(), true);
                 return;
             }
             if (!supportsScrollEnd && idleTimer) {
                 window.clearTimeout(idleTimer);
-                idleTimer = window.setTimeout(settle, 140);
+                idleTimer = window.setTimeout(settle, 90);
             }
         };
         element.addEventListener('touchstart', onTouchStart, { passive: true });
+        element.addEventListener('touchmove', onTouchMove, { passive: true });
         element.addEventListener('touchend', onTouchEnd, { passive: true });
         element.addEventListener('touchcancel', onTouchEnd, { passive: true });
         element.addEventListener('scroll', onScroll, { passive: true });
         element.addEventListener('scrollend', settle);
         return () => {
             window.clearTimeout(idleTimer);
-            setGliding(false);
+            cancelAnim();
             resizeObserver?.disconnect();
             element.removeEventListener('touchstart', onTouchStart);
+            element.removeEventListener('touchmove', onTouchMove);
             element.removeEventListener('touchend', onTouchEnd);
             element.removeEventListener('touchcancel', onTouchEnd);
             element.removeEventListener('scroll', onScroll);
@@ -241,20 +297,27 @@ const PhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                             role="dialog"
                             aria-modal="true"
                             aria-label={t('libraryList.removeFromHome')}
-                            className="w-full overflow-hidden rounded-t-[28px] border-t border-[var(--ph-border)] bg-[var(--ph-sheet)] px-5 pt-2.5 shadow-[0_-16px_48px_rgba(0,0,0,0.36)]"
-                            style={{ paddingBottom: Math.max(18, safeBottom + 16), color: 'var(--text-primary)' }}
+                            className="w-full overflow-hidden rounded-t-[28px] border-t border-[var(--ph-border)] px-5 pt-2.5 shadow-[0_-16px_48px_rgba(0,0,0,0.28)]"
+                            style={{
+                                paddingBottom: Math.max(18, safeBottom + 16),
+                                backgroundColor: 'var(--ph-sheet)',
+                                color: 'var(--ph-sheet-ink)',
+                            }}
                             initial={{ y: '100%' }}
                             animate={{ y: 0 }}
                             exit={{ y: '100%' }}
-                            transition={{ duration: reduced ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+                            transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 320, damping: 32, mass: 0.9 }}
                             onClick={event => event.stopPropagation()}
                         >
                             <div className="ph-sheet-handle mx-auto mb-3.5" />
-                            <div className="mb-4 flex items-center gap-3 rounded-2xl bg-[var(--ph-surface)] p-3">
+                            <div
+                                className="mb-4 flex items-center gap-3 rounded-2xl p-3"
+                                style={{ backgroundColor: 'var(--ph-surface)' }}
+                            >
                                 <ListCover url={getSongCoverUrl(pendingRemoveSong)} size={48} className="h-12 w-12 shrink-0 !rounded-xl" />
                                 <div className="min-w-0 flex-1">
                                     <p className="truncate text-[15px] font-semibold">{formatSongName(pendingRemoveSong)}</p>
-                                    <p className="truncate text-[12.5px] opacity-60">{getSongArtistLabel(pendingRemoveSong)}</p>
+                                    <p className="truncate text-[12.5px]" style={{ color: 'var(--ph-sheet-muted)' }}>{getSongArtistLabel(pendingRemoveSong)}</p>
                                 </div>
                             </div>
                             <button
@@ -265,7 +328,7 @@ const PhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                                     setPendingRemoveSong(null);
                                     setStatusMessage({ type: 'info', text: t('libraryList.removedFromHome') });
                                 }}
-                                className="ph-press flex h-12 w-full items-center justify-center gap-2 rounded-full bg-red-500/15 text-[15px] font-semibold text-red-500"
+                                className="ph-press flex h-12 w-full items-center justify-center gap-2 rounded-full bg-red-500 text-[15px] font-semibold text-white"
                             >
                                 <EyeOff size={18} />
                                 {t('libraryList.removeFromHome')}
@@ -273,7 +336,8 @@ const PhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                             <button
                                 type="button"
                                 onClick={() => setPendingRemoveSong(null)}
-                                className="ph-press mt-2.5 flex h-11 w-full items-center justify-center rounded-full bg-[var(--ph-surface-strong)] text-[14.5px] font-semibold opacity-85"
+                                className="ph-press mt-2.5 flex h-11 w-full items-center justify-center rounded-full text-[14.5px] font-semibold"
+                                style={{ backgroundColor: 'var(--ph-surface-strong)', color: 'var(--ph-sheet-ink)' }}
                             >
                                 {t('common.cancel')}
                             </button>

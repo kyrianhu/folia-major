@@ -9211,6 +9211,9 @@ export default {
     "lyricsList": "Daftar lirik",
     "exitLandscape": "Keluar lanskap",
     "showArtwork": "Tampilkan sampul",
-    "controls": "Kontrol"
+    "controls": "Kontrol",
+    "modeSequential": "Berurutan",
+    "modeShuffle": "Acak",
+    "modeRepeatOne": "Ulangi Satu"
   }
 } as const;

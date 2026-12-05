@@ -9213,6 +9213,9 @@ export default {
     "lyricsList": "Danh sách lời",
     "exitLandscape": "Thoát ngang",
     "showArtwork": "Hiện ảnh bìa",
-    "controls": "Điều chỉnh"
+    "controls": "Điều chỉnh",
+    "modeSequential": "Phát tuần tự",
+    "modeShuffle": "Phát ngẫu nhiên",
+    "modeRepeatOne": "Lặp lại một bài"
   }
 } as const;

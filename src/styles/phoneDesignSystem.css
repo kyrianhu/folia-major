@@ -6,9 +6,9 @@
  */
 
 :root {
-    /* 统一动效曲线：指数缓出，干净利落不拖尾 */
-    --ph-ease: cubic-bezier(0.22, 1, 0.36, 1);
-    --ph-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+    /* 统一动效曲线：类 iOS / Apple Music 丝滑减速曲线 */
+    --ph-ease: cubic-bezier(0.28, 0.84, 0.42, 1);
+    --ph-ease-exit: cubic-bezier(0.32, 0.72, 0, 1);
 
     /* 统一圆角体系 */
     --ph-radius-sheet: 28px;
@@ -17,31 +17,41 @@
     --ph-radius-control: 14px;
     --ph-radius-pill: 999px;
 
-    /* 统一层级表面：全部从当前主题 --bg-color / --text-primary / --text-accent 派生 */
-    --ph-bg: var(--bg-color);
-    --ph-surface: color-mix(in srgb, var(--text-primary) 5.5%, var(--bg-color));
-    --ph-surface-strong: color-mix(in srgb, var(--text-primary) 9.5%, var(--bg-color));
-    --ph-sheet: color-mix(in srgb, var(--text-primary) 4.5%, var(--bg-color));
-    --ph-border: color-mix(in srgb, var(--text-primary) 10%, transparent);
-    --ph-border-strong: color-mix(in srgb, var(--text-primary) 16%, transparent);
-    --ph-scrim: rgba(0, 0, 0, 0.52);
+    /* 统一不透明层级表面（深色默认）：显式实色兜底，绝不因变量未解析而透明发黑 */
+    --ph-bg: var(--bg-color, #111216);
+    --ph-sheet: #1c1d24;
+    --ph-sheet-ink: #f3f4f7;
+    --ph-sheet-muted: rgba(243, 244, 247, 0.64);
+    --ph-surface: #272933;
+    --ph-surface-strong: #343746;
+    --ph-border: rgba(255, 255, 255, 0.12);
+    --ph-border-strong: rgba(255, 255, 255, 0.20);
+    --ph-scrim: rgba(0, 0, 0, 0.46);
 
     /* 浮动栏材质（深色默认）：柔和磨砂 + 多层环境投影 + 顶部微光，无硬描边 */
-    --ph-chrome-bg: color-mix(in srgb, var(--text-primary) 7.5%, color-mix(in srgb, var(--bg-color) 84%, transparent));
+    --ph-chrome-bg: rgba(30, 32, 40, 0.84);
     --ph-chrome-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.52), 0 3px 10px -2px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.11);
 
     /* 视觉播放页 HUD 胶囊（无 backdrop-filter：底层动画每帧重绘，避免 GPU 模糊重算） */
-    --ph-hud-bg: rgba(16, 16, 20, 0.34);
-    --ph-hud-bg-active: rgba(255, 255, 255, 0.78);
-    --ph-hud-ink: rgba(255, 255, 255, 0.90);
+    --ph-hud-bg: rgba(18, 18, 22, 0.32);
+    --ph-hud-bg-active: rgba(255, 255, 255, 0.74);
+    --ph-hud-ink: rgba(255, 255, 255, 0.88);
     --ph-hud-ink-active: #101014;
-    --ph-hud-border: rgba(255, 255, 255, 0.14);
+    --ph-hud-border: rgba(255, 255, 255, 0.12);
 }
 
-/* 浅色 / 纯白底下的浮动栏材质：轻柔中性色调差 + 双层弥散阴影 + 顶部高光（不靠硬描边区分层级） */
+/* 浅色 / 纯白主题：明亮干净的高对比不透明抽屉 + 柔雾环境阴影底栏（无硬描边） */
 html[data-folia-daylight='true'] {
-    --ph-chrome-bg: color-mix(in srgb, var(--text-primary) 4.5%, rgba(255, 255, 255, 0.88));
-    --ph-chrome-shadow: 0 10px 28px -4px rgba(15, 23, 42, 0.16), 0 3px 10px -1px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+    --ph-sheet: #ffffff;
+    --ph-sheet-ink: #12141a;
+    --ph-sheet-muted: rgba(18, 20, 26, 0.58);
+    --ph-surface: #f2f4f8;
+    --ph-surface-strong: #e5e8f0;
+    --ph-border: rgba(15, 23, 42, 0.10);
+    --ph-border-strong: rgba(15, 23, 42, 0.18);
+    --ph-scrim: rgba(15, 23, 42, 0.36);
+    --ph-chrome-bg: rgba(246, 247, 250, 0.90);
+    --ph-chrome-shadow: 0 10px 28px -4px rgba(15, 23, 42, 0.16), 0 3px 10px -1px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.96);
 }
 
 /* 统一触控反馈：纯 transform，零重排 */
@@ -130,9 +140,10 @@ html[data-list-phone] [data-folia-themed-dialog='true'] {
     max-height: calc(100dvh - var(--folia-safe-top, 0px) - 24px) !important;
     border-radius: var(--ph-radius-sheet) var(--ph-radius-sheet) 0 0 !important;
     background: var(--ph-sheet) !important;
+    color: var(--ph-sheet-ink) !important;
     border: 1px solid var(--ph-border) !important;
     border-bottom: none !important;
-    box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.36) !important;
+    box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.28) !important;
     padding: 0 0 calc(var(--folia-safe-bottom, 0px) + 8px) 0 !important;
 }
 
@@ -239,9 +250,10 @@ html[data-list-phone] [data-folia-command-overlay='true'] > div {
 html[data-list-phone] [data-testid='command-palette-panel'] {
     border-radius: var(--ph-radius-sheet) var(--ph-radius-sheet) 0 0 !important;
     background: var(--ph-sheet) !important;
+    color: var(--ph-sheet-ink) !important;
     border: 1px solid var(--ph-border) !important;
     border-bottom: none !important;
-    box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.36) !important;
+    box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.28) !important;
     padding-bottom: calc(var(--folia-safe-bottom, 0px) + 8px);
 }
 
@@ -276,8 +288,9 @@ html[data-list-phone] [role='menu'],
 html[data-list-phone] [role='listbox'][data-custom-select-menu] {
     border-radius: var(--ph-radius-card) !important;
     background: var(--ph-sheet) !important;
+    color: var(--ph-sheet-ink) !important;
     border: 1px solid var(--ph-border-strong) !important;
-    box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.42) !important;
+    box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.28) !important;
 }
 
 html[data-list-phone] [role='menu'] [role='menuitem'] {

@@ -213,6 +213,7 @@ import { FoliumStageLayerSlot } from './mods/folium/registries/stageLayers';
 import { runsOnWindows } from './utils/platform';
 import { useAndroidSystemBars } from './services/androidSystemBars';
 import { usePhonePlayerInUse } from './components/phone-player/phonePlayerStore';
+import { APPLE_PLAYER_CLOSE_SPRING, APPLE_PLAYER_OPEN_SPRING, phonePlayerDragY } from './components/phone-player/phonePlayerMotion';
 import { useNativeBackButton } from './hooks/useNativeBackButton';
 import { useNativeMediaActions } from './hooks/useNativeMediaActions';
 import { useColorOsLyricFeed } from './hooks/useColorOsLyricFeed';
@@ -2507,12 +2508,13 @@ export default function App() {
         }
         if (currentView === 'player' && previous === 'home') {
             setPhonePlayerTransition('entering');
-            const timer = window.setTimeout(() => setPhonePlayerTransition(null), 300);
+            // 留足类 Apple Music 弹簧收尾时间再隐藏底层主页，保证缩放深度动画完整顺滑。
+            const timer = window.setTimeout(() => setPhonePlayerTransition(null), 520);
             return () => window.clearTimeout(timer);
         }
         if (currentView === 'home' && previous === 'player') {
             setPhonePlayerTransition('exiting');
-            const timer = window.setTimeout(() => setPhonePlayerTransition(null), 280);
+            const timer = window.setTimeout(() => setPhonePlayerTransition(null), 440);
             return () => window.clearTimeout(timer);
         }
         setPhonePlayerTransition(null);
@@ -2904,14 +2906,18 @@ export default function App() {
                 }}
             >
                 <motion.div
-                    className="absolute inset-0"
+                    className="absolute inset-0 overflow-hidden"
                     initial={false}
-                    animate={{ opacity: isHomeSurfaceRevealed ? 1 : 0 }}
-                    // 交接期间不跑整层淡入淡出：进 Lattice 时首页墙保持完全显示，回来时下面的墙要立刻是实的。
-                    // Come up from the wall (it has not left the screen yet), Home is shown at
-                    // once too: the wall is over it, and is what fades. A fade of both at a time
-                    // lets what is under them through.
-                    transition={{ duration: wallHandoff.active || !visualizerAroundWall.hasWallLeft || phonePlayerInUse ? 0 : 0.25, ease: 'easeInOut' }}
+                    animate={phonePlayerInUse && !reducePlayerSlideMotion
+                        ? (isPhonePlayerShown
+                            ? { opacity: 0.72, scale: 0.94, borderRadius: 22 }
+                            : { opacity: isHomeSurfaceRevealed ? 1 : 0, scale: 1, borderRadius: 0 })
+                        : { opacity: isHomeSurfaceRevealed ? 1 : 0, scale: 1, borderRadius: 0 }}
+                    // 手机端采用类 Apple Music 景深缩放：播放页上滑时主页轻微后退并收出圆角，下拉关闭时弹簧回弹恢复。
+                    transition={phonePlayerInUse && !reducePlayerSlideMotion
+                        ? (isPhonePlayerShown ? APPLE_PLAYER_OPEN_SPRING : APPLE_PLAYER_CLOSE_SPRING)
+                        : { duration: wallHandoff.active || !visualizerAroundWall.hasWallLeft || phonePlayerInUse ? 0 : 0.25, ease: 'easeInOut' }}
+                    style={phonePlayerInUse ? { transformOrigin: 'center top', willChange: 'transform, opacity' } : undefined}
                 >
                     {currentView === 'home' || currentView === 'player' || wallHandoff.keepsHome || holdsHomeForFlight ? (
                         <Home
@@ -3007,8 +3013,8 @@ export default function App() {
                     ? (reducePlayerSlideMotion
                         ? { duration: 0 }
                         : isPhonePlayerShown
-                            ? { duration: 0.28, ease: [0.22, 1, 0.36, 1] }
-                            : { duration: 0.26, ease: [0.32, 0.72, 0, 1] })
+                            ? APPLE_PLAYER_OPEN_SPRING
+                            : APPLE_PLAYER_CLOSE_SPRING)
                     : { duration: 0 }}
                 style={{
                     ...visualizerBackdropStyle(blursVisualizerBackdrop),
@@ -3022,10 +3028,15 @@ export default function App() {
                 }}
                 onClick={handleContainerClick}
             >
-                <PlayerBottomBarLayoutContext.Provider value={currentView === 'player'}>
-                    {shouldMountVisualizer && <SceneHost {...visualizerRendererModel} songThemePair={songThemePair} animateStyleSwitch />}
-                </PlayerBottomBarLayoutContext.Provider>
-                <PlayerPerformance active={shouldMountVisualizer && currentView === 'player'} paused={visualizerRendererModel.paused} />
+                <motion.div
+                    className="relative h-full w-full"
+                    style={phonePlayerInUse && !reducePlayerSlideMotion ? { y: phonePlayerDragY } : undefined}
+                >
+                    <PlayerBottomBarLayoutContext.Provider value={currentView === 'player'}>
+                        {shouldMountVisualizer && <SceneHost {...visualizerRendererModel} songThemePair={songThemePair} animateStyleSwitch />}
+                    </PlayerBottomBarLayoutContext.Provider>
+                    <PlayerPerformance active={shouldMountVisualizer && currentView === 'player'} paused={visualizerRendererModel.paused} />
+                </motion.div>
             </motion.div>
 
             <StageSessionEmptyState

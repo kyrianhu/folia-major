@@ -9211,6 +9211,9 @@ export default {
     "lyricsList": "歌词列表",
     "exitLandscape": "退出横屏",
     "showArtwork": "回到封面",
-    "controls": "调校"
+    "controls": "调校",
+    "modeSequential": "顺序播放",
+    "modeShuffle": "随机播放",
+    "modeRepeatOne": "单曲循环"
   }
 } as const;

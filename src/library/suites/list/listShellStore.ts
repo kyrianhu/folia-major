@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { LibraryCollectionDescriptor } from '../../core/collection/collection.contract';
 import type { LibraryHomeSurfaceProps } from '../../core/suite/suite.contract';
+import { usePhoneDockStore } from '../../../stores/usePhoneDockStore';
 
 // src/library/suites/list/listShellStore.ts
 // 列表界面内部的接线：侧栏画在常驻舞台（stage）里，它要的首页数据只有首页 surface 拿得到。首页把自己的 props 放进来，
@@ -54,7 +55,10 @@ export const useListShellStore = create<ListShellState>(set => ({
     pendingCollection: null,
     expandedProviders: {},
     phoneTab: 'home',
-    setPhoneTab: phoneTab => set({ phoneTab }),
+    setPhoneTab: phoneTab => {
+        usePhoneDockStore.getState().setActiveTab(phoneTab);
+        set({ phoneTab });
+    },
     libraryAt: 'index',
     setLibraryAt: libraryAt => set({ libraryAt }),
     homeMix: null,
@@ -62,7 +66,10 @@ export const useListShellStore = create<ListShellState>(set => ({
     hideSearchAfterPop: false,
     setHideSearchAfterPop: hideSearchAfterPop => set({ hideSearchAfterPop }),
     view: 'mine',
-    setView: view => set({ view, phoneTab: 'library', libraryAt: 'page' }),
+    setView: view => {
+        usePhoneDockStore.getState().setActiveTab('library');
+        set({ view, phoneTab: 'library', libraryAt: 'page' });
+    },
     setHome: home => set({ home }),
     enterLayer: (collection, popToHome) => set({ openCollection: collection, popToHome }),
     // 嵌套的两层互相顶替时，旧的一层后卸载：只清自己放的。

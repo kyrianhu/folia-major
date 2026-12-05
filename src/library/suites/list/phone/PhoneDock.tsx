@@ -135,7 +135,7 @@ const PhoneDock: React.FC<{ home: LibraryHomeSurfaceProps | null; style: React.C
                 padding: pad,
                 zIndex: settingsOpen ? 102 : 91,
                 contain: 'layout style',
-                transition: 'width 240ms var(--ph-ease), height 240ms var(--ph-ease), bottom 240ms var(--ph-ease)',
+                transition: 'width 360ms var(--ph-ease), height 360ms var(--ph-ease), bottom 360ms var(--ph-ease)',
             }}
         >
             {/* 选中指示底光：纯 GPU transform */}
@@ -147,7 +147,7 @@ const PhoneDock: React.FC<{ home: LibraryHomeSurfaceProps | null; style: React.C
                     bottom: pad,
                     width: slotWidth,
                     transform: `translate3d(${glowX}px, 0, 0)`,
-                    transition: 'transform 240ms var(--ph-ease), width 240ms var(--ph-ease)',
+                    transition: 'transform 360ms var(--ph-ease), width 360ms var(--ph-ease)',
                     willChange: 'transform',
                 }}
             />

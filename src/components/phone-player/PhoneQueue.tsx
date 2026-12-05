@@ -33,7 +33,7 @@ const ActionChip: React.FC<{ active: boolean; label: string; disabled?: boolean;
         className="ph-press flex h-11 flex-1 items-center justify-center gap-2 rounded-full text-[13.5px] font-semibold disabled:opacity-35"
         style={active
             ? { backgroundColor: 'var(--text-accent)', color: 'var(--text-on-accent, #fff)' }
-            : { backgroundColor: 'var(--ph-surface-strong)', color: 'var(--text-primary)' }}
+            : { backgroundColor: 'var(--ph-surface-strong)', color: 'var(--ph-sheet-ink)' }}
     >
         {children}
     </button>
@@ -82,8 +82,8 @@ const PhoneQueue: React.FC<PhoneQueueProps> = ({ onPlaySong, loopMode, onToggleL
                                 {cover ? <img src={getSizedCoverUrl(cover, 100)} alt="" loading="lazy" decoding="async" draggable={false} className="h-full w-full object-cover" /> : <Disc3 size={18} className="opacity-45" />}
                             </span>
                             <span className="min-w-0 flex-1">
-                                <span className="block truncate text-[15px] font-medium leading-5">{formatSongName(song)}</span>
-                                <span className="mt-0.5 block truncate text-[12.5px] leading-4 opacity-60">{getSongArtistLabel(song)}</span>
+                                <span className="block truncate text-[15px] font-medium leading-5" style={{ color: 'var(--ph-sheet-ink)' }}>{formatSongName(song)}</span>
+                                <span className="mt-0.5 block truncate text-[12.5px] leading-4" style={{ color: 'var(--ph-sheet-muted)' }}>{getSongArtistLabel(song)}</span>
                             </span>
                         </button>
                     );
