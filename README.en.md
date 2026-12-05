@@ -11,7 +11,8 @@ Lyrics Reimagined // 辞曲新境
 
 [简体中文](README.md) | English
 
-[![GitHub release](https://img.shields.io/github/v/release/chthollyphile/folia-major?label=release)](https://github.com/chthollyphile/folia-major/releases)
+[![Android release](https://img.shields.io/github/v/release/kyrianhu/folia-major?label=Android%20release)](https://github.com/kyrianhu/folia-major/releases/latest)
+[![Upstream release](https://img.shields.io/github/v/release/chthollyphile/folia-major?label=upstream)](https://github.com/chthollyphile/folia-major/releases)
 [![License](https://img.shields.io/github/license/chthollyphile/folia-major)](https://github.com/chthollyphile/folia-major/blob/main/LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/chthollyphile/folia-major?style=social)](https://github.com/chthollyphile/folia-major/stargazers)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D24-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
@@ -29,6 +30,26 @@ Lyrics Reimagined // 辞曲新境
 
 </div>
 
+## Folia ovO (personal fork)
+
+> [!IMPORTANT]
+> This is a personal fork (Folia ovO) of [chthollyphile/folia-major](https://github.com/chthollyphile/folia-major), based on Folia v0.8.2 and tuned to one listener's habits. It is not affiliated with the upstream author and is still released under **AGPL-3.0**. Everything from "About" on is the upstream description.
+
+**Android** · [Download the latest APK](https://github.com/kyrianhu/folia-major/releases/latest) (`Folia-Android-<version>.apk`; install over the old one to upgrade) · code on the [`ovo-android`](https://github.com/kyrianhu/folia-major/tree/ovo-android) branch
+
+The phone interface is rebuilt on top of the community port [whycfawa/folia-android](https://github.com/whycfawa/folia-android):
+
+- Home opens on Liked songs; below are recommendations and a listening recap computed from this phone's history (scoring after MassDroid, MIT).
+- Search and Library are laid out like Apple Music; every platform, local music and the music server are merged into one list; Settings opens as a full page.
+- Floating glass capsules for the tabs and the mini player, folding into one row as you scroll.
+- The player centres on Folia's lyric visuals with the controls in capsules; landscape goes full screen.
+- The interface runs under the status bar and gesture bar; Back needs two presses to leave (playback continues).
+- Apple Music (signed-in subscription), NetEase Cloud Music, QQ Music, local music and more.
+
+**Desktop (macOS / Windows)** · code on the [`ovo`](https://github.com/kyrianhu/folia-major/tree/ovo) branch (this page); no installers published yet
+
+List-style library with a docked player bar, a merged cross-platform "My music" list and Liked songs, HiFi (mpv) for online songs, switching to the same song on another source when one cannot play, graphics quality tiers, and a portable Windows build.
+
 ## About
 
 Folia is an online music player built around full-screen, immersive lyrics. It supports NetEase Cloud Music, Kugou, QQ Music, Navidrome, and local music libraries; the desktop app also supports Bodian Music, YouTube Music, Spotify, and Qishui Music. Smart lyric matching, AI-generated color themes, and a range of full-screen lyric animations make listening feel different.
@@ -40,7 +61,8 @@ To use Folia on a phone or in a browser, [deploy the web app to Vercel in one cl
 ## Quick download
 
 > [!TIP]
-> - **GitHub**: [Latest Release](https://github.com/chthollyphile/folia-major/releases/latest) has installers for Windows, macOS, and Linux.
+> - **Android (this fork)**: [Latest Release](https://github.com/kyrianhu/folia-major/releases/latest).
+> - **GitHub (upstream)**: [Latest Release](https://github.com/chthollyphile/folia-major/releases/latest) has installers for Windows, macOS, and Linux.
 > - **Cloud drives** (faster in mainland China): [Quark](https://pan.quark.cn/s/6e4c6fa3bc6f) · [Baidu](https://pan.baidu.com/s/1f0x3g-8PMcNCO-TJ5z1rPw?pwd=flia) (code `flia`). Stable installers for Windows and Apple silicon only.
 >
 > For other options (web deployment, Docker, AUR, Flatpak, mobile), see [Get Folia](#get-folia) below.
@@ -155,7 +177,7 @@ Self-hosters can use the [Docker Compose full-stack deployment](deploy/docker/RE
 - **Windows / macOS / Linux**: Download the latest installers from the [Releases page](https://github.com/chthollyphile/folia-major/releases/latest).
 - **Arch Linux**: Install [folia-major-bin](https://aur.archlinux.org/packages/folia-major-bin) from the AUR.
 - **Flatpak**: A community-maintained third-party Flatpak is available on [Flatpark](https://flatpark.org/apps/top.izuna.foliamajor/).
-- **Android**: Third-party community ports are listed under [Mobile](#mobile) below.
+- **Android**: this fork's Android build is on [Releases](https://github.com/kyrianhu/folia-major/releases/latest); other community ports are listed under [Mobile](#mobile) below.
 
 > [!IMPORTANT]
 > If GitHub Releases is slow from mainland China, download from [Quark](https://pan.quark.cn/s/6e4c6fa3bc6f) or [Baidu](https://pan.baidu.com/s/1f0x3g-8PMcNCO-TJ5z1rPw?pwd=flia) instead. These links host stable installers for Windows and Apple silicon only.
@@ -173,7 +195,8 @@ For Linux packages, the Wayland / Hyprland remote control window, and other desk
 
 | Option | Details |
 | --- | --- |
-| **PWA (recommended)** | Deploy the web or self-hosted version, then add it to your home screen from Chrome for Android or iOS Safari to use it as a PWA. |
+| **Folia ovO for Android (this fork)** | [Download the latest APK](https://github.com/kyrianhu/folia-major/releases/latest) · code on the [`ovo-android`](https://github.com/kyrianhu/folia-major/tree/ovo-android) branch |
+| **PWA** | Deploy the web or self-hosted version, then add it to your home screen from Chrome for Android or iOS Safari to use it as a PWA. |
 | **Community ports (Android)** | [maimai993/folia-sonnet](https://github.com/maimai993/folia-sonnet) · [whycfawa/folia-android](https://github.com/whycfawa/folia-android) |
 | **Build it yourself (Android)** | If you are comfortable with the tooling, package the web version as an installable APK with Capacitor. See the example repository [chthollyphile/folia-sonnet](https://github.com/chthollyphile/folia-sonnet). |
 

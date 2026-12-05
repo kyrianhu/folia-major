@@ -11,7 +11,8 @@ Lyrics Reimagined // 辞曲新境
 
 简体中文 | [English](README.en.md)
 
-[![GitHub release](https://img.shields.io/github/v/release/chthollyphile/folia-major?label=release)](https://github.com/chthollyphile/folia-major/releases)
+[![Android release](https://img.shields.io/github/v/release/kyrianhu/folia-major?label=Android%20release)](https://github.com/kyrianhu/folia-major/releases/latest)
+[![Upstream release](https://img.shields.io/github/v/release/chthollyphile/folia-major?label=upstream)](https://github.com/chthollyphile/folia-major/releases)
 [![License](https://img.shields.io/github/license/chthollyphile/folia-major)](https://github.com/chthollyphile/folia-major/blob/main/LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/chthollyphile/folia-major?style=social)](https://github.com/chthollyphile/folia-major/stargazers)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D24-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
@@ -31,6 +32,26 @@ Lyrics Reimagined // 辞曲新境
 
 </div>
 
+## Folia ovO（个人版）
+
+> [!IMPORTANT]
+> 这是 [chthollyphile/folia-major](https://github.com/chthollyphile/folia-major) 的个人 fork（Folia ovO），以 Folia v0.8.2 为底，按自己的听歌习惯改的，与上游作者无关，仍按 **AGPL-3.0** 发布。下面「项目简介」以后是上游原来的说明。
+
+**安卓版** · [下载最新 APK](https://github.com/kyrianhu/folia-major/releases/latest)（`Folia-Android-<版本>.apk`，覆盖安装即可升级） · 代码在 [`ovo-android`](https://github.com/kyrianhu/folia-major/tree/ovo-android) 分支
+
+在社区移植 [whycfawa/folia-android](https://github.com/whycfawa/folia-android) 的基础上重做了手机界面：
+
+- 主页第一屏是「我的喜欢」，往下是按本机收听记录算的推荐与听歌总结（打分参考 MassDroid，MIT）。
+- 搜索、资料库学 Apple Music 的排法；各平台、本地、音乐服务器合成一张总表；设置整页打开。
+- 底部是浮着的玻璃胶囊（页签与迷你播放条），往下翻时收成一排。
+- 播放页以 Folia 的歌词动画为主，控制收进胶囊；横屏自动全屏。
+- 界面和状态栏、手势条连成一体；返回键按两下才退到后台（照常播放）。
+- 支持 Apple Music（需登录订阅账号）、网易云、QQ 音乐、本地音乐等。
+
+**桌面版（macOS / Windows）** · 代码在 [`ovo`](https://github.com/kyrianhu/folia-major/tree/ovo) 分支（本页），暂不提供安装包
+
+列表式资料库与停靠播放条、跨平台合并的「我的音乐」总表与「我的喜欢」、在线歌曲也能走 HiFi（mpv）、放不了时换到别的音源里的同一首、画质分档、Windows 便携版。
+
 ## 项目简介
 
 Folia是一个以全屏沉浸式歌词播放为核心的在线音乐播放器，支持网易云、酷狗、QQ 音乐、Navidrome 和本地音乐库，桌面端还支持波点音乐、YouTube Music、Spotify 和汽水音乐，通过智能歌词匹配，AI生成配色主题，以及多种全屏歌词动画为用户提供独特的听歌体验。
@@ -42,7 +63,8 @@ Folia是一个以全屏沉浸式歌词播放为核心的在线音乐播放器，
 ## 快速下载
 
 > [!TIP]
-> - **GitHub**：[Latest Release](https://github.com/chthollyphile/folia-major/releases/latest)，提供 Windows / macOS / Linux 全平台安装包。
+> - **安卓版（本 fork）**：[Latest Release](https://github.com/kyrianhu/folia-major/releases/latest)。
+> - **GitHub（上游）**：[Latest Release](https://github.com/chthollyphile/folia-major/releases/latest)，提供 Windows / macOS / Linux 全平台安装包。
 > - **网盘**：[夸克网盘](https://pan.quark.cn/s/6e4c6fa3bc6f) · [百度云](https://pan.baidu.com/s/1f0x3g-8PMcNCO-TJ5z1rPw?pwd=flia)（提取码 `flia`），适合国内网络，仅提供 Windows 与 Apple silicon 的正式版安装包。
 >
 > 更多获取方式（Web 部署、Docker、AUR、Flatpak、移动端）见下方 [获取方式](#获取方式)。
@@ -157,7 +179,7 @@ Vercel 与 Cloudflare 上的 QQ 音乐不再需要额外部署一个常驻 API �
 - **Windows / macOS / Linux**: 最新版本的安装包请前往 [Releases 页面](https://github.com/chthollyphile/folia-major/releases/latest) 下载。
 - **Arch Linux**: 可通过 AUR 获取 [folia-major-bin](https://aur.archlinux.org/packages/folia-major-bin)。
 - **Flatpak**: 社区提供的第三方 flatpak，详情见 [Flatpark](https://flatpark.org/apps/top.izuna.foliamajor/)。
-- **Android**: 社区第三方移植版见下方 [移动端](#移动端)。
+- **Android**: 本 fork 的安卓版见 [Releases](https://github.com/kyrianhu/folia-major/releases/latest)；其他社区移植版见下方 [移动端](#移动端)。
 
 > [!IMPORTANT]
 > 如果国内网络从 GitHub Releases 下载较慢，可以使用 [夸克网盘](https://pan.quark.cn/s/6e4c6fa3bc6f) 或 [百度云](https://pan.baidu.com/s/1f0x3g-8PMcNCO-TJ5z1rPw?pwd=flia) 下载。网盘链接仅提供 Windows 与 Apple silicon 的正式版安装包.
@@ -175,7 +197,8 @@ Linux 包、Wayland / Hyprland 遥控窗和桌面端细节见 [技术与开发�
 
 | 方式 | 说明 |
 | --- | --- |
-| **PWA（推荐）** | 部署 Web 版本或自托管版本后，在 Chrome for Android / iOS Safari 中将网页添加到主屏幕，即可作为 PWA 应用使用。 |
+| **Folia ovO 安卓版（本 fork）** | [下载最新 APK](https://github.com/kyrianhu/folia-major/releases/latest) · 代码在 [`ovo-android`](https://github.com/kyrianhu/folia-major/tree/ovo-android) 分支 |
+| **PWA** | 部署 Web 版本或自托管版本后，在 Chrome for Android / iOS Safari 中将网页添加到主屏幕，即可作为 PWA 应用使用。 |
 | **社区移植版（Android）** | [folia-ce/folia-sonnet](https://github.com/folia-ce/folia-sonnet) · [whycfawa/folia-android](https://github.com/whycfawa/folia-android) |
 | **自行打包（Android）** | 有一定技术基础的用户可以用 Capacitor 将 Web 版本打包为可安装的 APK，参考示范仓库 [chthollyphile/folia-sonnet](https://github.com/chthollyphile/folia-sonnet)。 |
 
