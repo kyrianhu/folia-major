@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo, lazy, Suspense } from 'react';
-import { AnimatePresence, motion, useTransform } from 'framer-motion';
+import { animate, AnimatePresence, motion, useTransform } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft } from 'lucide-react';
 import { loadCachedOrFetchCover } from './services/coverCache';
@@ -213,7 +213,10 @@ import { FoliumStageLayerSlot } from './mods/folium/registries/stageLayers';
 import { runsOnWindows } from './utils/platform';
 import { useAndroidSystemBars } from './services/androidSystemBars';
 import { usePhonePlayerInUse, usePhonePlayerStore } from './components/phone-player/phonePlayerStore';
-import { APPLE_PLAYER_CLOSE_SPRING, APPLE_PLAYER_OPEN_SPRING, phonePlayerDragY } from './components/phone-player/phonePlayerMotion';
+import {
+    ANDROID_DRAWER_CLOSE, ANDROID_DRAWER_OPEN, APPLE_PLAYER_CLOSE_SPRING, APPLE_PLAYER_OPEN_SPRING,
+    getPhoneDrawerClosedY, phonePlayerSheetY,
+} from './components/phone-player/phonePlayerMotion';
 import { useNativeBackButton } from './hooks/useNativeBackButton';
 import { useNativeMediaActions } from './hooks/useNativeMediaActions';
 import { useColorOsLyricFeed } from './hooks/useColorOsLyricFeed';
@@ -2501,64 +2504,104 @@ export default function App() {
     // page and the flight's overlay, then stays under the wall until the flight is over: shown as
     // it was, for the wall fades in over it.
     const holdsHomeForFlight = useMorphKeepsHost(currentView === 'lattice');
-    // 手机视觉播放页的整页上滑打开 / 下拉关闭状态：
-    // - 进入播放页时首页先留在底层，等 290ms 上滑完全盖住后再隐藏；
-    // - 退出播放页（左上角下拉按钮 / 顶栏下滑 / 安卓原生返回键）时，视觉舞台与 HUD 一起下滑 270ms 再卸载 SceneHost。
+    // 手机全屏播放抽屉（浮在底部四页签 主页/搜索/资料库/设置 上方）：
+    // - 底部四页签与底栏胶囊保持常驻挂载且不改 display/visibility/opacity，打开关闭抽屉零重绘零重建；
+    // - 播放抽屉的视觉舞台（z-[94]）与 HUD（z-[95]）共用唯一 GPU MotionValue（phonePlayerSheetY），
+    //   采用安卓桌面应用抽屉 Material 3 Emphasized 曲线翻上/收下，绝不脱节；
+    // - 抽屉收起后 WebGL 保持常驻但置为 paused + staticMode 极低功耗休眠，再次翻开零编译秒出画面。
     const reducePlayerSlideMotion = useReducedMotionFor('uiMicroMotion');
-    const [phonePlayerTransition, setPhonePlayerTransition] = useState<'entering' | 'exiting' | null>(null);
-    // Lattice 在手机上和播放页一样从底下滑上来：上滑那一段主页留在底下（缩一点、暗一点），滑完再藏。
+    const drawerPhase = usePhonePlayerStore(state => state.drawerPhase);
+    // Lattice 在手机上从底下滑上来：上滑那一段主页留在底下，滑完再藏。
     const [phoneLatticeEntering, setPhoneLatticeEntering] = useState(false);
     const prevPhoneViewRef = useRef(currentView);
+    const drawerAnimRef = useRef<{ stop: () => void } | null>(null);
     useEffect(() => {
         const previous = prevPhoneViewRef.current;
         prevPhoneViewRef.current = currentView;
-        if (!phonePlayerInUse || reducePlayerSlideMotion || previous === currentView) {
-            setPhonePlayerTransition(null);
+        drawerAnimRef.current?.stop();
+        drawerAnimRef.current = null;
+
+        if (!phonePlayerInUse) {
+            phonePlayerSheetY.set(0);
+            usePhonePlayerStore.getState().setDrawerPhase('closed');
             setPhoneLatticeEntering(false);
             return undefined;
         }
-        setPhoneLatticeEntering(false);
-        if (currentView === 'lattice' && previous === 'home') {
-            setPhonePlayerTransition(null);
+
+        if (currentView === 'lattice' && previous === 'home' && !reducePlayerSlideMotion) {
             setPhoneLatticeEntering(true);
-            const timer = window.setTimeout(() => setPhoneLatticeEntering(false), 380);
+            const timer = window.setTimeout(() => setPhoneLatticeEntering(false), 360);
             return () => window.clearTimeout(timer);
         }
-        if (currentView === 'player' && previous === 'home') {
-            setPhonePlayerTransition('entering');
-            // 仅避开起步加速阶段（260ms）再挂载 WebGL，既不卡上滑也不留半秒空白等待。
-            const timer = window.setTimeout(() => setPhonePlayerTransition(null), 260);
-            return () => window.clearTimeout(timer);
+        setPhoneLatticeEntering(false);
+
+        const closedY = getPhoneDrawerClosedY();
+        if (currentView === 'player') {
+            if (reducePlayerSlideMotion) {
+                phonePlayerSheetY.set(0);
+                usePhonePlayerStore.getState().setDrawerPhase('open');
+                return undefined;
+            }
+            if (previous !== 'player' && phonePlayerSheetY.get() <= 0) {
+                phonePlayerSheetY.set(closedY);
+            }
+            usePhonePlayerStore.getState().setDrawerPhase('opening');
+            drawerAnimRef.current = animate(phonePlayerSheetY, 0, {
+                ...ANDROID_DRAWER_OPEN,
+                onComplete: () => {
+                    if (useAppViewStore.getState().view === 'player') {
+                        usePhonePlayerStore.getState().setDrawerPhase('open');
+                    }
+                },
+            });
+            return () => {
+                drawerAnimRef.current?.stop();
+                drawerAnimRef.current = null;
+            };
         }
-        if (currentView === 'home' && previous === 'player') {
-            setPhonePlayerTransition('exiting');
-            const timer = window.setTimeout(() => setPhonePlayerTransition(null), 340);
-            return () => window.clearTimeout(timer);
+
+        if (previous === 'player' && !reducePlayerSlideMotion && phonePlayerSheetY.get() < closedY - 2) {
+            usePhonePlayerStore.getState().setDrawerPhase('closing');
+            drawerAnimRef.current = animate(phonePlayerSheetY, closedY, {
+                ...ANDROID_DRAWER_CLOSE,
+                onComplete: () => {
+                    if (useAppViewStore.getState().view !== 'player') {
+                        usePhonePlayerStore.getState().setDrawerPhase('closed');
+                    }
+                },
+            });
+            return () => {
+                drawerAnimRef.current?.stop();
+                drawerAnimRef.current = null;
+            };
         }
-        setPhonePlayerTransition(null);
+
+        phonePlayerSheetY.set(closedY);
+        usePhonePlayerStore.getState().setDrawerPhase('closed');
         return undefined;
     }, [currentView, phonePlayerInUse, reducePlayerSlideMotion]);
 
-    const isPhonePlayerDragging = usePhonePlayerStore(state => state.dragging);
-    const isPhonePlayerDismissedByPull = usePhonePlayerStore(state => state.dismissedByPull);
-    const isJustEnteringPhonePlayer = phonePlayerInUse && !reducePlayerSlideMotion && prevPhoneViewRef.current === 'home' && currentView === 'player';
-    const isJustExitingPhonePlayer = phonePlayerInUse && !reducePlayerSlideMotion && !isPhonePlayerDismissedByPull && prevPhoneViewRef.current === 'player' && currentView === 'home';
-    const effectivePhonePlayerTransition = isPhonePlayerDismissedByPull
-        ? null
-        : isJustEnteringPhonePlayer
-            ? 'entering'
-            : isJustExitingPhonePlayer
-                ? 'exiting'
-                : phonePlayerTransition;
+    // 横竖屏切换或窗口高度变化时，确保收起态停泊在当前视口底边之外。
+    useEffect(() => {
+        if (!phonePlayerInUse) return undefined;
+        const onResize = () => {
+            if (usePhonePlayerStore.getState().drawerPhase === 'closed' && useAppViewStore.getState().view !== 'player') {
+                phonePlayerSheetY.set(getPhoneDrawerClosedY());
+            }
+        };
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+    }, [phonePlayerInUse]);
 
     const isJustEnteringPhoneLattice = phonePlayerInUse && !reducePlayerSlideMotion && prevPhoneViewRef.current === 'home' && currentView === 'lattice';
-    const keepHomeDuringPhoneSlide = phonePlayerInUse
-        && (effectivePhonePlayerTransition === 'entering' || phoneLatticeEntering || isJustEnteringPhoneLattice || isPhonePlayerDragging);
-    const phonePlayerDragRadius = useTransform(phonePlayerDragY, [0, 140], [0, 28]);
+    /** 手机上除进入全屏 Lattice 外，底部四个同级页签始终保活不卸载、不设 display:none，开关播放抽屉零重绘。 */
+    const phoneKeepsHomeAlive = phonePlayerInUse && currentView !== 'lattice';
+    const keepHomeDuringPhoneSlide = phoneKeepsHomeAlive || (phonePlayerInUse && (phoneLatticeEntering || isJustEnteringPhoneLattice));
+    const phonePlayerDragRadius = useTransform(phonePlayerSheetY, [0, 72], [0, 26]);
     const isPhonePlayerShown = currentView === 'player';
     /** 手机上 Lattice 整页滑进滑出（翻牌交接时不滑，走交接自己的淡入淡出）。 */
     const phoneLatticeSlides = phonePlayerInUse && !reducePlayerSlideMotion && !wallHandoff.active;
-    const isPhonePlayerLayerActive = isPhonePlayerShown || (phonePlayerInUse && effectivePhonePlayerTransition === 'exiting');
+    const isPhonePlayerLayerActive = isPhonePlayerShown || (phonePlayerInUse && drawerPhase !== 'closed');
     const isHomeSurfaceRevealed = shouldRevealHomeSurface || holdsHomeForFlight || keepHomeDuringPhoneSlide;
     useEffect(() => {
         if (shouldKeepHomeMounted || holdsHomeForFlight || keepHomeDuringPhoneSlide) {
@@ -2582,13 +2625,13 @@ export default function App() {
         hasLibraryOcclusionSettled,
         handoffKeepsVisualizer: wallHandoff.keepsVisualizer,
     });
-    // 手机：歌词动画只在播放页上挂。合上时卸掉（原来一直挂在主页底下、藏起来照样每帧画，翻资料库、设置也跟着卡）；
-    // 打开时等上滑那一下走完（entering 结束）再挂、再淡入：WebGL 建上下文、编着色器那一两百毫秒不落在上滑动画里。
-    // 下滑关上的那一段（exiting）还挂着，跟着一起滑下去。
+    // 手机：有歌即保持播放抽屉 WebGL 热挂载，收起时以 paused + staticMode 极低功耗休眠待命，
+    // 翻开抽屉零 WebGL 上下文重建与着色器编译卡顿。
     const shouldMountVisualizer = phonePlayerInUse
-        ? (baseMountsVisualizer && currentView === 'player' && effectivePhonePlayerTransition !== 'entering')
-            || effectivePhonePlayerTransition === 'exiting'
+        ? (currentView !== 'lattice' && visualizerAroundWall.isUp && Boolean(displaySong))
         : baseMountsVisualizer;
+    const isPhoneVisualizerIdle = phonePlayerInUse && !isPhonePlayerShown && drawerPhase === 'closed';
+    const isPhoneVisualizerPausedForMotion = phonePlayerInUse && (drawerPhase === 'dragging' || drawerPhase === 'closing');
     // 首页墙透出来的 visualizer 加模糊（bravais「墙后的画面」，stage 报告；只在首页墙露着时）。
     const libraryBackdropBlur = useLibraryPlayerOcclusionStore(state => selectLibraryPlayerBackdrop(state).blur);
     const blursVisualizerBackdrop = resolveVisualizerBackdropBlur({ shouldRevealHomeSurface, backdropBlur: libraryBackdropBlur });
@@ -3050,50 +3093,41 @@ export default function App() {
             {/* The visualizer is away while the wall covers it. When it is taken down and put
                 back, and when it comes up in a fade of this layer, is wallLayer.ts's. */}
             <motion.div
-                className={`absolute inset-0 ${phonePlayerInUse && isPhonePlayerLayerActive ? 'z-[94]' : 'z-0'}${(shouldHidePlayerCursor || idleCursorHidden) ? ' cursor-auto-hidden' : ''}${visualizerAroundWall.fadesIn ? ' visualizer-comes-up' : ''}`}
+                className={`absolute inset-0 ${phonePlayerInUse ? 'z-[94] overflow-hidden' : 'z-0'}${(shouldHidePlayerCursor || idleCursorHidden) ? ' cursor-auto-hidden' : ''}${visualizerAroundWall.fadesIn ? ' visualizer-comes-up' : ''}`}
                 data-testid="player-visual-surface"
                 data-library-backdrop-blur={blursVisualizerBackdrop || undefined}
-                initial={false}
-                animate={phonePlayerInUse ? { y: isPhonePlayerShown ? '0%' : '100%' } : { y: '0%' }}
-                transition={phonePlayerInUse
-                    ? (reducePlayerSlideMotion || (!isPhonePlayerShown && isPhonePlayerDismissedByPull)
-                        ? { duration: 0 }
-                        : isPhonePlayerShown
-                            ? APPLE_PLAYER_OPEN_SPRING
-                            : APPLE_PLAYER_CLOSE_SPRING)
-                    : { duration: 0 }}
                 style={{
                     ...visualizerBackdropStyle(blursVisualizerBackdrop),
                     ...(phonePlayerInUse ? {
-                        backgroundColor: isPhonePlayerLayerActive ? theme.backgroundColor : undefined,
+                        y: phonePlayerSheetY,
+                        borderRadius: reducePlayerSlideMotion ? 0 : phonePlayerDragRadius,
+                        backgroundColor: theme.backgroundColor,
+                        boxShadow: isPhonePlayerLayerActive ? '0 -14px 40px rgba(0, 0, 0, 0.32)' : undefined,
                         visibility: isPhonePlayerLayerActive ? 'visible' : 'hidden',
                         pointerEvents: isPhonePlayerShown ? 'auto' : 'none',
                         touchAction: isPhonePlayerShown ? 'none' : undefined,
                         contain: 'strict',
-                        willChange: isPhonePlayerLayerActive ? 'transform' : undefined,
+                        willChange: 'transform',
                     } : null),
                 }}
                 onClick={handleContainerClick}
             >
-                <motion.div
-                    className="relative h-full w-full overflow-hidden"
-                    style={phonePlayerInUse && !reducePlayerSlideMotion ? { y: phonePlayerDragY, borderRadius: phonePlayerDragRadius } : undefined}
-                >
+                <div className="relative h-full w-full">
                     <PlayerBottomBarLayoutContext.Provider value={currentView === 'player'}>
                         {shouldMountVisualizer && (phonePlayerInUse ? (
-                            // 手机：起步上滑避开后立即淡入；下拉手势拖动与关闭滑落期间冻结 WebGL 帧，释放 GPU 保 120fps 顺滑跟手。
-                            <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.22, ease: 'easeOut' }}>
-                                <SceneHost
-                                    {...visualizerRendererModel}
-                                    paused={visualizerRendererModel.paused || effectivePhonePlayerTransition === 'exiting' || isPhonePlayerDragging}
-                                    songThemePair={songThemePair}
-                                    animateStyleSwitch
-                                />
-                            </motion.div>
+                            // 手机：热挂载在播放抽屉里，收起时以 paused + staticMode 极低功耗休眠，翻开抽屉瞬间即现零重编。
+                            <SceneHost
+                                {...visualizerRendererModel}
+                                paused={visualizerRendererModel.paused || isPhoneVisualizerIdle || isPhoneVisualizerPausedForMotion}
+                                staticMode={visualizerRendererModel.staticMode || isPhoneVisualizerIdle}
+                                backgroundStaticMode={visualizerRendererModel.backgroundStaticMode || isPhoneVisualizerIdle || isPhoneVisualizerPausedForMotion}
+                                songThemePair={songThemePair}
+                                animateStyleSwitch
+                            />
                         ) : <SceneHost {...visualizerRendererModel} songThemePair={songThemePair} animateStyleSwitch />)}
                     </PlayerBottomBarLayoutContext.Provider>
                     <PlayerPerformance active={shouldMountVisualizer && currentView === 'player'} paused={visualizerRendererModel.paused} />
-                </motion.div>
+                </div>
             </motion.div>
 
             <StageSessionEmptyState

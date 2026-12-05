@@ -20,8 +20,8 @@ import { getContrastRatio } from '../../utils/themeColorMath';
 import PhoneLyrics from './PhoneLyrics';
 import PhonePlayerMoreSheet from './PhonePlayerMoreSheet';
 import {
-    APPLE_PLAYER_CLOSE_SPRING, APPLE_PLAYER_OPEN_SPRING, APPLE_SHEET_SPRING, APPLE_SNAP_BACK_SPRING,
-    applyPlayerPullDamping, phonePlayerDragY, triggerLightHaptic,
+    ANDROID_DRAWER_SNAP_BACK, APPLE_SHEET_SPRING, applyPlayerPullDamping,
+    getPhoneDrawerClosedY, phonePlayerSheetY, triggerLightHaptic,
 } from './phonePlayerMotion';
 import PhoneQueue from './PhoneQueue';
 import PhoneScrubber from './PhoneScrubber';
@@ -121,12 +121,11 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
         locked: boolean;
     } | null>(null);
     const lightHud = useMemo(() => isLightBackdrop(isDaylight, theme?.backgroundColor), [isDaylight, theme?.backgroundColor]);
-    const dragBorderRadius = useTransform(phonePlayerDragY, [0, 64], [0, 28]);
+    const dragBorderRadius = useTransform(phonePlayerSheetY, [0, 72], [0, 26]);
 
     const isPlaying = playerState === PlayerState.PLAYING;
     const smallArt = coverUrl ? getSizedCoverUrl(coverUrl, 120) : null;
     const close = useCallback(() => {
-        phonePlayerDragY.set(0);
         onNavigateBackFromPlayer?.();
     }, [onNavigateBackFromPlayer]);
     const touched = useCallback(() => setTouchSeq(seq => seq + 1), []);
@@ -162,22 +161,12 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
             : { icon: <Repeat size={18} />, label: t('phonePlayer.modeSequential') };
 
     const suppressClickUntilRef = useRef(0);
-    const dismissedByPull = usePhonePlayerStore(state => state.dismissedByPull);
 
-    // 离开播放页时收起抽屉、复位下拉位移与系统栏设定；进入时确保位移从 0 起步。
-    useEffect(() => {
-        phonePlayerDragY.set(0);
-        const store = usePhonePlayerStore.getState();
-        store.setDragging(false);
-        store.setDismissedByPull(false);
-        return () => {
-            phonePlayerDragY.set(0);
-            const current = usePhonePlayerStore.getState();
-            current.closeSheet();
-            current.setDragging(false);
-            setAndroidSystemBarsHidden(false);
-            setAndroidScreenOrientation('auto');
-        };
+    // 离开播放抽屉时收起子抽屉并恢复系统栏/屏幕方向（位移由 App 统一驱动 phonePlayerSheetY）。
+    useEffect(() => () => {
+        usePhonePlayerStore.getState().closeSheet();
+        setAndroidSystemBarsHidden(false);
+        setAndroidScreenOrientation('auto');
     }, []);
 
     // 横竖屏切换：横屏自动隐藏系统栏并进入纯净全屏；竖屏恢复系统栏与 HUD。
@@ -225,7 +214,8 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
 
         const beginPull = (id: number, x: number, y: number, target: Element | null) => {
             if (dismissing) return;
-            if (usePhonePlayerStore.getState().sheet !== 'none') return;
+            const store = usePhonePlayerStore.getState();
+            if (store.sheet !== 'none' || store.drawerPhase === 'closing' || store.drawerPhase === 'closed') return;
             if (document.querySelector(TOP_OVERLAY_SELECTOR)) return;
             if (!target) return;
             if (target.closest(PULL_IGNORE_SELECTOR)) return;
@@ -254,7 +244,7 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
                 }
                 if (dy > 8 && dy > Math.abs(dx) * 1.1) {
                     pull.locked = true;
-                    usePhonePlayerStore.getState().setDragging(true);
+                    usePhonePlayerStore.getState().setDrawerPhase('dragging');
                 } else {
                     return;
                 }
@@ -266,7 +256,7 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
             pull.velocityY = pull.velocityY * 0.4 + instantV * 0.6;
             pull.lastY = y;
             pull.lastTime = now;
-            phonePlayerDragY.set(applyPlayerPullDamping(dy));
+            phonePlayerSheetY.set(applyPlayerPullDamping(dy));
         };
 
         const endPull = (id: number, cancelled: boolean) => {
@@ -275,32 +265,28 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
             pullStateRef.current = null;
             if (!pull.locked) return;
             suppressClickUntilRef.current = performance.now() + 300;
-            const currentY = phonePlayerDragY.get();
-            if (!cancelled && (currentY > 100 || (currentY > 36 && pull.velocityY > 480))) {
+            const currentY = phonePlayerSheetY.get();
+            if (!cancelled && (currentY > 95 || (currentY > 36 && pull.velocityY > 440))) {
                 dismissing = true;
                 triggerLightHaptic(12);
-                const store = usePhonePlayerStore.getState();
-                store.setDismissedByPull(true);
-                const targetY = Math.max(window.innerHeight, 760);
-                animate(phonePlayerDragY, targetY, {
-                    type: 'spring',
-                    stiffness: 380,
-                    damping: 38,
-                    mass: 0.82,
-                    velocity: Math.max(pull.velocityY, 520),
-                    restDelta: 2,
-                    restSpeed: 10,
+                usePhonePlayerStore.getState().setDrawerPhase('closing');
+                const targetY = getPhoneDrawerClosedY();
+                const remaining = Math.max(40, targetY - currentY);
+                const duration = Math.min(0.24, Math.max(0.11, remaining / Math.max(pull.velocityY, 1800)));
+                animate(phonePlayerSheetY, targetY, {
+                    type: 'tween',
+                    duration,
+                    ease: [0.2, 0, 0, 1],
                     onComplete: () => {
                         dismissing = false;
-                        usePhonePlayerStore.getState().setDragging(false);
                         close();
                     },
                 });
                 return;
             }
-            animate(phonePlayerDragY, 0, {
-                ...APPLE_SNAP_BACK_SPRING,
-                onComplete: () => usePhonePlayerStore.getState().setDragging(false),
+            animate(phonePlayerSheetY, 0, {
+                ...ANDROID_DRAWER_SNAP_BACK,
+                onComplete: () => usePhonePlayerStore.getState().setDrawerPhase('open'),
             });
         };
 
@@ -499,20 +485,15 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
             key="phone-visual-player"
             data-phone-player={landscape ? 'landscape' : 'visual'}
             data-hud-tone={lightHud ? 'light' : 'dark'}
-            className={`pp-root pointer-events-none fixed inset-0 z-[95] ${lightHud ? 'is-light' : ''}`}
-            initial={reduced ? { opacity: 0 } : { y: '100%' }}
-            animate={reduced
-                ? { opacity: 1, transition: FADE }
-                : { y: '0%', transition: APPLE_PLAYER_OPEN_SPRING }}
-            exit={reduced || dismissedByPull
-                ? { opacity: 0, transition: { duration: 0 } }
-                : { y: '100%', transition: APPLE_PLAYER_CLOSE_SPRING }}
-            style={{ willChange: 'transform', touchAction: 'none' }}
+            className={`pp-root pointer-events-none fixed inset-0 z-[95] overflow-hidden ${lightHud ? 'is-light' : ''}`}
+            style={{
+                y: phonePlayerSheetY,
+                borderRadius: reduced ? 0 : dragBorderRadius,
+                willChange: 'transform',
+                touchAction: 'none',
+            }}
         >
-            <motion.div
-                className="relative h-full w-full overflow-hidden"
-                style={reduced ? undefined : { y: phonePlayerDragY, borderRadius: dragBorderRadius }}
-            >
+            <div className="relative h-full w-full">
             <AnimatePresence>
                 {chromeShown && (
                     <motion.div
@@ -733,7 +714,7 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
                 </AnimatePresence>,
                 document.body,
             )}
-            </motion.div>
+            </div>
         </motion.div>
     );
 };

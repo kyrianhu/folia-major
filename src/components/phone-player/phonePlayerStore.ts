@@ -2,32 +2,27 @@ import { create } from 'zustand';
 import { usePhoneScreenShape } from '../../hooks/usePhoneViewport';
 
 // src/components/phone-player/phonePlayerStore.ts
-// 手机视觉播放页（PhoneNowPlaying）的抽屉状态。
-// 类 Apple Music 封面页已移除：进入播放页直接就是 Folia 视觉主舞台（SceneHost 始终保持挂载，
-// 打开歌词列表 / 待播队列 / 调校抽屉时绝不卸载 WebGL 上下文）。
-// 无论资料库选择「列表」「网格」还是「布拉维晶格」，手机视口统一进入同一套 Folia 视觉播放页。
+// 手机全屏播放抽屉（PhoneNowPlaying + player-visual-surface）的状态：
+// - drawerPhase 控制抽屉所处阶段（收起停泊 / 翻开中 / 已展开 / 手指拖动 / 收起中），
+//   让视觉舞台与 HUD 严格同步可见性并在收起态以极低功耗休眠待命，打开零重建。
 
 export type PhonePlayerSheet = 'none' | 'lyrics' | 'queue' | 'more';
+export type PhoneDrawerPhase = 'closed' | 'opening' | 'open' | 'dragging' | 'closing';
 
 type PhonePlayerState = {
     sheet: PhonePlayerSheet;
-    dragging: boolean;
-    /** 本次关闭是否由跟手下拉手势一路拖出屏幕完成（避免再叠一次重复的退出动画）。 */
-    dismissedByPull: boolean;
+    drawerPhase: PhoneDrawerPhase;
     setSheet: (sheet: PhonePlayerSheet) => void;
     closeSheet: () => void;
-    setDragging: (dragging: boolean) => void;
-    setDismissedByPull: (dismissed: boolean) => void;
+    setDrawerPhase: (phase: PhoneDrawerPhase) => void;
 };
 
 export const usePhonePlayerStore = create<PhonePlayerState>(set => ({
     sheet: 'none',
-    dragging: false,
-    dismissedByPull: false,
+    drawerPhase: 'closed',
     setSheet: sheet => set({ sheet }),
     closeSheet: () => set({ sheet: 'none' }),
-    setDragging: dragging => set({ dragging }),
-    setDismissedByPull: dismissedByPull => set({ dismissedByPull }),
+    setDrawerPhase: drawerPhase => set({ drawerPhase }),
 }));
 
 export { usePhoneScreenShape };

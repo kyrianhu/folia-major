@@ -1,10 +1,9 @@
 import React, { useMemo } from 'react';
-import { AnimatePresence } from 'framer-motion';
 import FloatingPlayerControls from '../../FloatingPlayerControls';
 import DockedPlayerBar from '../../docked-player/DockedPlayerBar';
 import { useUsesDockedPlayerBar } from '../../docked-player/dockedPlayerLayout';
 import PhoneNowPlaying from '../../phone-player/PhoneNowPlaying';
-import { usePhonePlayerInUse } from '../../phone-player/phonePlayerStore';
+import { usePhonePlayerInUse, usePhonePlayerStore } from '../../phone-player/phonePlayerStore';
 import { useAllSearchSourcesRegistration } from '../search/useAllSearchSourcesRegistration';
 import SearchWorkspace from '../search/SearchWorkspace';
 import DevDebugOverlay from '../../DevDebugOverlay';
@@ -51,11 +50,12 @@ const AppOverlays: React.FC<AppOverlaysProps> = ({ model }) => {
     }, [model.floatingControls, isTrackEndCountdownActive]);
 
     // 手机上所有资料库界面（列表 / 网格 / 布拉维晶格）统一使用移动端底部迷你条与视觉播放页，
-    // 不再在网格 / 布拉维晶格退回桌面浮动胶囊，保证三套界面交互与设计语言完全一致。
+    // 迷你条与底部四页签在播放页打开期间保持常驻挂载（位于播放抽屉 z-[94] 之下），关闭抽屉零重建零重绘。
     const usesDockedBar = useUsesDockedPlayerBar();
     const phonePlayerInUse = usePhonePlayerInUse();
-    const showsDockedBar = (usesDockedBar || phonePlayerInUse) && floatingControls?.currentView === 'home';
-    const showsPhonePlayer = phonePlayerInUse && floatingControls?.currentView === 'player';
+    const drawerPhase = usePhonePlayerStore(state => state.drawerPhase);
+    const showsDockedBar = (usesDockedBar || phonePlayerInUse) && floatingControls?.currentView !== 'lattice';
+    const showsPhonePlayer = phonePlayerInUse && (floatingControls?.currentView === 'player' || drawerPhase !== 'closed');
     const showsCapsule = !showsDockedBar
         && !showsPhonePlayer
         && Boolean(floatingControls)
@@ -81,9 +81,7 @@ const AppOverlays: React.FC<AppOverlaysProps> = ({ model }) => {
 
             {floatingControls && showsDockedBar && <DockedPlayerBar {...floatingControls} hasTabDock={usesDockedBar || phonePlayerInUse} />}
 
-            <AnimatePresence>
-                {floatingControls && showsPhonePlayer && <PhoneNowPlaying key="phone-now-playing" {...floatingControls} />}
-            </AnimatePresence>
+            {floatingControls && showsPhonePlayer && <PhoneNowPlaying key="phone-now-playing" {...floatingControls} />}
 
             {/* 手机上不画正在播放卡片：主页有迷你条、播放页有 HUD、Lattice 有正中那张海报；它在 Lattice 上会盖住左下角的格子。 */}
             {nowPlayingToast && !showsDockedBar && !showsPhonePlayer && !phonePlayerInUse && (!capsuleCarriesCard || isPositioningCard) && <NowPlayingToast {...nowPlayingToast} />}

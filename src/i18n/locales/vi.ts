@@ -707,7 +707,7 @@ export default {
     "qualityLossless": "Lossless",
     "qualityHires": "Hi-Res",
     "phoneHome": "Trang chủ",
-    "phoneSongs": "Bài hát",
+    "phoneSongs": "Tất cả bài hát",
     "enqueue": "Thêm vào hàng đợi",
     "refreshAll": "Làm mới mọi nguồn",
     "phoneSearchPlaceholder": "Nghệ sĩ, bài hát, album",

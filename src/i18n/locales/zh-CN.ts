@@ -707,7 +707,7 @@ export default {
     "qualityLossless": "无损",
     "qualityHires": "Hi-Res",
     "phoneHome": "主页",
-    "phoneSongs": "歌曲",
+    "phoneSongs": "全部歌曲",
     "enqueue": "加入队列",
     "refreshAll": "刷新所有来源",
     "phoneSearchPlaceholder": "歌手、歌曲、专辑",

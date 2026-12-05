@@ -707,7 +707,7 @@ export default {
     "qualityLossless": "Lossless",
     "qualityHires": "Hi-Res",
     "phoneHome": "Home",
-    "phoneSongs": "Songs",
+    "phoneSongs": "All songs",
     "enqueue": "Add to queue",
     "refreshAll": "Refresh all sources",
     "phoneSearchPlaceholder": "Artists, songs, albums",

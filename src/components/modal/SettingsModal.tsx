@@ -62,7 +62,6 @@ import { selectThemeSettingsSnapshot, useThemeSettingsStore } from '../../stores
 import { selectDesktopSettingsSnapshot, useDesktopSettingsStore } from '../../stores/useDesktopSettingsStore';
 import { useSettingsModalStore } from '../../stores/useSettingsModalStore';
 import { useAppViewStore } from '../../stores/useAppViewStore';
-import { usePhonePlayerStore } from '../phone-player/phonePlayerStore';
 import { setNavidromeEnabledState, useLibraryStore } from '../../stores/useLibraryStore';
 import { isDirectAiTextRuntime, useAiClientSettingsStore } from '../../stores/useAiClientSettingsStore';
 import { openAIEndpointOf } from '../../utils/openAIEndpoint';
@@ -998,11 +997,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         || showAiHelpPrompt
         || showReleaseNotes;
     const currentAppView = useAppViewStore(state => state.view);
-    const isPhonePlayerDragging = usePhonePlayerStore(state => state.dragging);
-    // 手机端设置与主页/搜索/资料库处于同一底部标签层级（非模态弹窗）；打开全屏子工作窗时才升为顶层。
+    // 手机端设置与主页/搜索/资料库处于同一底部标签层级（非模态弹窗），播放抽屉浮在其上方；
+    // 保持可见不切换 visibility/display，确保打开和关闭播放抽屉时设置页零重绘。
     const isPhonePeerTab = isPhoneSettingsPage && !isAnySubviewOpen;
     const isPhonePeerTabHiddenUnderPlayer = isPhonePeerTab && currentAppView !== 'home';
-    const isPhonePeerTabVisible = !isPhonePeerTabHiddenUnderPlayer || isPhonePlayerDragging;
+    const isPhonePeerTabVisible = !isPhonePeerTab || currentAppView !== 'lattice';
 
     // Escape reaches this window only with none of its four dialogs open: they are sheets, and an
     // open sheet takes the key on the document and stops it (shared/Sheet.tsx). A menu or a pick
