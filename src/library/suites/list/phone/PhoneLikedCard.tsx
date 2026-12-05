@@ -30,8 +30,8 @@ const BigCover: React.FC<{ item: ShelfItem; size: number; onPlay: () => void }> 
             className="phone-pressable block text-left"
             style={{ width: size }}
         >
-            <span className="relative block overflow-hidden rounded-[20px] shadow-[0_18px_40px_-12px_rgba(0,0,0,0.55)]" style={{ width: size, height: size }}>
-                <ListCover url={getSongCoverUrl(item.song)} size={size} className="list-shelf-cover h-full w-full !rounded-[20px]" />
+            <span className="relative block overflow-hidden rounded-[18px] shadow-[0_10px_24px_-10px_rgba(0,0,0,0.42)]" style={{ width: size, height: size }}>
+                <ListCover url={getSongCoverUrl(item.song)} size={size} className="list-shelf-cover h-full w-full !rounded-[18px]" />
                 {state && (
                     <span className="absolute inset-0 grid place-items-center bg-black/30">
                         <PlayingBars paused={state === 'paused'} className="!h-9 !w-9 text-white" />
@@ -112,8 +112,8 @@ const PhoneLikedCard: React.FC<{ liked: Liked }> = ({ liked }) => {
             aria-label={t('libraryList.liked')}
             data-list-shelf={selected || 'all'}
             data-list-phone-liked
-            className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-[28px] text-white shadow-[0_24px_50px_-24px_rgba(0,0,0,0.6)]"
-            style={{ background: panelBackground(color), transition: 'background 420ms ease' }}
+            className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-[24px] text-white shadow-[0_14px_32px_-16px_rgba(0,0,0,0.48)]"
+            style={{ background: panelBackground(color) }}
         >
             <div className="flex shrink-0 items-center gap-2 px-5 pt-4">
                 {isSearching ? (

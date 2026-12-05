@@ -267,8 +267,11 @@ const SheetFrame: React.FC<SheetFrameProps> = ({
         };
     }, [isPresent, opener]);
 
-    // Where the panel comes from and goes back to: a little lower and a little smaller.
-    const away = { opacity: 0, x: 0, y: 12, scale: 0.985 };
+    // 手机布局下抽屉从底部平滑滑入；桌面保持原样轻微上浮。
+    const isPhoneSheet = typeof document !== 'undefined' && document.documentElement.hasAttribute('data-list-phone');
+    const away = isPhoneSheet
+        ? { opacity: 0, x: 0, y: 48, scale: 1 }
+        : { opacity: 0, x: 0, y: 12, scale: 0.985 };
     // Read once, when the sheet arrives: a change of `from` afterwards moves nothing.
     const [cameFrom] = useState(() => (from ? { opacity: 0, x: from.x, y: from.y, scale: 0.9 } : away));
     const exit = leave === 'through'

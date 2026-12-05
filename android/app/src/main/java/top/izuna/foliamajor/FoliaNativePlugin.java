@@ -316,10 +316,42 @@ public class FoliaNativePlugin extends Plugin {
      * 改窗口的 preferredRefreshRate；fps<=0 表示撤回申请，交回系统自适应。系统不保证照办
      * （省电策略、温度、屏幕档位都会把它压下来），所以只把申请值交回去，不承诺结果。
      */
+    /** 最近一次向系统申请的高刷帧率；用于切后台返回前台（onResume）时自动重申。 */
+    private static volatile float lastRequestedDisplayFps = 0f;
+
+    /** 在 onResume 中补一次窗口刷新率申请，避免部分定制 ROM 切后台后将窗口回落至 60Hz。 */
+    static void reapplyDisplayFrameRate(Activity activity) {
+        final float fps = lastRequestedDisplayFps;
+        if (activity == null || fps <= 0f) return;
+        activity.runOnUiThread(() -> applyDisplayFrameRateOnUi(activity, fps));
+    }
+
+    private static void applyDisplayFrameRateOnUi(Activity activity, float fps) {
+        try {
+            WebView frameWebView = activity instanceof com.getcapacitor.BridgeActivity
+                ? ((com.getcapacitor.BridgeActivity) activity).getBridge().getWebView()
+                : null;
+            if (Build.VERSION.SDK_INT >= 36 && frameWebView != null) {
+                frameWebView.setRequestedFrameRate(fps);
+            }
+            WindowManager.LayoutParams attributes = activity.getWindow().getAttributes();
+            attributes.preferredRefreshRate = fps;
+            writeRefreshRateBounds(attributes, fps);
+            int modeId = displayModeIdFor(activity, fps);
+            if (modeId != 0 || fps <= 0f) {
+                attributes.preferredDisplayModeId = modeId;
+            }
+            activity.getWindow().setAttributes(attributes);
+        } catch (Throwable ignored) {
+            // Re-applying refresh rate on resume is best-effort.
+        }
+    }
+
     @PluginMethod
     public void setDisplayFrameRate(PluginCall call) {
         Integer requested = call.getInt("fps");
         final float fps = requested == null || requested <= 0 ? 0f : Math.max(24f, Math.min(144f, requested));
+        lastRequestedDisplayFps = fps;
         Activity activity = getActivity();
         if (activity == null) {
             call.reject("No activity");
@@ -327,25 +359,7 @@ public class FoliaNativePlugin extends Plugin {
         }
         activity.runOnUiThread(() -> {
             try {
-                WebView frameWebView = activity instanceof com.getcapacitor.BridgeActivity
-                    ? ((com.getcapacitor.BridgeActivity) activity).getBridge().getWebView()
-                    : null;
-                if (Build.VERSION.SDK_INT >= 36 && frameWebView != null) {
-                    frameWebView.setRequestedFrameRate(fps);
-                }
-                // 三条路一起走。preferredRefreshRate 是旧接口，很多定制 ROM 只看它做一次切换；
-                // 安卓 15 起新增的 min/max 才是「不允许这个窗口低于 N Hz」的正式说法，
-                // 一加这类按内容帧率投票的系统只认这一对。
-                WindowManager.LayoutParams attributes = activity.getWindow().getAttributes();
-                attributes.preferredRefreshRate = fps;
-                writeRefreshRateBounds(attributes, fps);
-                // preferredDisplayModeId 是 API 23 就有的公开字段：直接指定「这块窗口用哪个显示模式」，
-                // 比 preferredRefreshRate 那种建议式字段更硬。fps=0 时归零，交回系统。
-                int modeId = displayModeIdFor(activity, fps);
-                if (modeId != 0 || fps <= 0f) {
-                    attributes.preferredDisplayModeId = modeId;
-                }
-                activity.getWindow().setAttributes(attributes);
+                applyDisplayFrameRateOnUi(activity, fps);
                 JSObject result = new JSObject();
                 result.put("fps", fps);
                 // 真实读回：View 认不认这个请求，看这里，不看上面回显的 fps。
@@ -390,7 +404,7 @@ public class FoliaNativePlugin extends Plugin {
         }
     }
 
-    /** 屏幕支持的显示模式里最接近 fps 的那个 id；0 表示不指定。 */
+    /** 屏幕当前物理分辨率下最接近 fps 的显示模式 id；0 表示不指定。 */
     private static int displayModeIdFor(Activity activity, float fps) {
         if (fps <= 0f) return 0;
         try {
@@ -399,9 +413,16 @@ public class FoliaNativePlugin extends Plugin {
             android.view.Display display = manager == null
                 ? null : manager.getDisplay(android.view.Display.DEFAULT_DISPLAY);
             if (display == null) return 0;
+            android.view.Display.Mode current = display.getMode();
+            int curW = current != null ? current.getPhysicalWidth() : 0;
+            int curH = current != null ? current.getPhysicalHeight() : 0;
             int bestId = 0;
             float bestDelta = Float.MAX_VALUE;
             for (android.view.Display.Mode mode : display.getSupportedModes()) {
+                if (curW > 0 && curH > 0
+                    && (mode.getPhysicalWidth() != curW || mode.getPhysicalHeight() != curH)) {
+                    continue;
+                }
                 float delta = Math.abs(mode.getRefreshRate() - fps);
                 if (delta < bestDelta) {
                     bestDelta = delta;

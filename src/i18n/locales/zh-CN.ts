@@ -9200,6 +9200,7 @@ export default {
     "lyrics": "歌词",
     "lyricsList": "歌词列表",
     "exitLandscape": "退出横屏",
-    "showArtwork": "回到封面"
+    "showArtwork": "回到封面",
+    "controls": "调校"
   }
 } as const;

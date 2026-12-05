@@ -9202,6 +9202,7 @@ export default {
     "lyrics": "Lyrics",
     "lyricsList": "Lyrics list",
     "exitLandscape": "Exit landscape",
-    "showArtwork": "Show cover"
+    "showArtwork": "Show cover",
+    "controls": "Controls"
   }
 } as const;

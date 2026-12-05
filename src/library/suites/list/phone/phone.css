@@ -1,53 +1,51 @@
-/* src/library/suites/list/phone/phone.css：手机排法（窄于 640px）里 Tailwind 写不顺的几处：
-   浮着的光胶囊、主页的两段吸附、内容从胶囊后面滚过去时垫的底、设置窗口铺成整页。 */
+/* src/library/suites/list/phone/phone.css
+ * 手机排法样式：与 src/styles/phoneDesignSystem.css 共享同一套 --ph-* token 与材质。
+ */
 
-/* —— 光胶囊：学 ColorOS 设置顶上那颗搜索胶囊，半透明、透光：底色很淡，后面的内容糊开透上来，
-   一圈细亮边，上沿一道高光，影子轻。页签胶囊、迷你播放条、设置的搜索框共用。 —— */
-/* 不写 position：用它的元素自己给（fixed / relative），这里写了会盖掉 Tailwind 的 fixed。 */
+/* 与 .ph-chrome 完全同源：消除 ColorOS 强光边与页面其他弹层的割裂感 */
 .phone-glass {
     isolation: isolate;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--bg-color) 52%, transparent);
-    /* 模糊半径越大、滤镜越多，每帧（底下内容在滚）重算得越久：16px 加一道饱和度，看着还是透光的玻璃。 */
-    -webkit-backdrop-filter: blur(16px) saturate(1.6);
-    backdrop-filter: blur(16px) saturate(1.6);
-    border: 0.5px solid color-mix(in srgb, var(--text-primary) 12%, transparent);
-    box-shadow:
-        0 10px 28px -10px rgba(0, 0, 0, 0.30),
-        0 1px 3px rgba(0, 0, 0, 0.06),
-        inset 0 0.5px 0 rgba(255, 255, 255, 0.55),
-        inset 0 -0.5px 0 rgba(255, 255, 255, 0.10);
+    border-radius: var(--ph-radius-pill);
+    background: var(--ph-chrome-bg);
+    -webkit-backdrop-filter: blur(12px) saturate(1.4);
+    backdrop-filter: blur(12px) saturate(1.4);
+    border: 1px solid var(--ph-border);
+    box-shadow: var(--ph-chrome-shadow);
 }
 
-/* 光：从上往下淡去的一层高光，像透光的胶囊上沿那一道亮。 */
-.phone-glass::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.05) 42%, transparent 68%);
-    pointer-events: none;
-}
-
-/* 选中页签底下那颗发光的小胶囊。 */
+/* 选中页签底下克制的柔光指示层 */
 .phone-tab-glow {
-    background: color-mix(in srgb, var(--text-accent) 15%, transparent);
-    box-shadow:
-        0 0 18px color-mix(in srgb, var(--text-accent) 28%, transparent),
-        inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    background: color-mix(in srgb, var(--text-accent) 16%, transparent);
 }
 
 .phone-pressable {
-    transition: transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+    transition: transform 140ms var(--ph-ease);
     -webkit-tap-highlight-color: transparent;
 }
 
 .phone-pressable:active {
-    transform: scale(0.94);
+    transform: scale(0.95);
 }
 
-/* —— 主页：两段。停在两段之间时由 PhoneHome 的 useTwoStopScroll 弹到一段上；不用 CSS 吸附（它会掐掉第二段里的惯性）。 —— */
+/* 折叠区块：纯 CSS grid-template-rows，替代每帧 JS 测量的 height: 'auto' 动画 */
+.phone-fold {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition: grid-template-rows 240ms var(--ph-ease), opacity 200ms ease;
+}
+
+.phone-fold[data-open='true'] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+}
+
+.phone-fold > div {
+    min-height: 0;
+    overflow: hidden;
+}
+
+/* 主页两段滚动与横向吸附 */
 .phone-snap {
     overscroll-behavior-y: contain;
     scrollbar-width: none;
@@ -69,38 +67,14 @@
     scroll-snap-align: start;
 }
 
-/* —— 内容一直铺到底，滚动区底下垫出胶囊占的高度。 —— */
+/* 内容一直铺到底，滚动区底下垫出胶囊占的高度 */
 html[data-list-phone] [data-library-home='list'] .list-scroll,
 html[data-list-phone] [data-library-renderer='list'] .list-scroll,
 html[data-list-phone] .phone-scroll {
     padding-bottom: var(--list-scroll-pad, 12px);
 }
 
-/* —— 设置不弹窗：铺成一整页，底色和页面一样（状态栏透出来的也是它）；内容从胶囊后面滚过去，底下垫出胶囊的高度。 —— */
-html[data-list-phone][data-list-phone] [data-folia-settings-overlay] {
-    inset: 0 !important;
-    padding: 0 !important;
-    align-items: stretch !important;
-    background: var(--bg-color) !important;
-}
-
-html[data-list-phone][data-list-phone] [data-folia-settings-panel] {
-    width: 100% !important;
-    max-width: 100% !important;
-    height: 100% !important;
-    max-height: 100% !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-    /* 画到屏幕顶上：页眉让出状态栏。第一层的分类目录（SettingsPhoneMenu）铺满整块面板，自己让。 */
-    padding: calc(var(--folia-safe-top, 0px) + 4px) 14px 0 !important;
-    background: var(--bg-color) !important;
-}
-
-html[data-list-phone][data-list-phone] [data-folia-settings-content] {
-    padding-bottom: var(--list-scroll-pad, 24px) !important;
-}
-
-/* 手机上不画滚动条（手指滑，不拖条）。 */
+/* 手机上隐藏滚动条 */
 html[data-list-phone] .list-scroll,
 html[data-list-phone] .phone-scroll,
 html[data-list-phone] [data-folia-settings-content] {
@@ -115,19 +89,20 @@ html[data-list-phone] [data-folia-settings-content]::-webkit-scrollbar {
     display: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .phone-pressable,
-    .phone-pressable:active {
-        transition: none;
-        transform: none;
-    }
-}
-
-/* —— 界面画到屏幕顶上（安卓，PhoneFitCutout）：宿主的搜索结果页盖在列表上，顶边让出状态栏。 —— */
+/* 宿主的搜索结果页让出状态栏安全区 */
 html[data-list-phone] .search-workspace {
     padding-top: calc(var(--folia-safe-top, 0px) + 20px) !important;
 }
 
 html[data-list-phone] .search-workspace.is-plain {
     padding-top: calc(var(--folia-safe-top, 0px) + 40px) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .phone-pressable,
+    .phone-pressable:active,
+    .phone-fold {
+        transition: none;
+        transform: none;
+    }
 }

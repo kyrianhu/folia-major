@@ -23,6 +23,8 @@ const LONG_TASK_THRESHOLD_MS = 50;
 const LONG_ANIMATION_FRAME_THRESHOLD_MS = 50;
 /** 触摸/滚动结束后仍算「移动中」的余量：一次滑动收尾的那几帧同样是用户看到的掉帧。 */
 const MOTION_WINDOW_MS = 250;
+/** 静止超过该时长暂停常驻 rAF，避免静态页面 120Hz 空转耗电并触发手机温控降刷到 60Hz。 */
+const IDLE_RAF_STOP_MS = 2000;
 const MOTION_INTERVAL_CAPACITY = 2048;
 /** 逐秒帧率时间线：300 个点 = 最近 5 分钟，和原生的刷新率日志同一个窗口。 */
 const FPS_HISTORY_CAPACITY = 300;
@@ -268,7 +270,13 @@ const readMotionIntervals = (): number[] => {
  * 「日常播放不卡、一移动就掉帧」这种反馈只有把这段拆出来才看得见。
  */
 export const noteMotionActivity = (): void => {
-    motionUntilMs = nowMs() + MOTION_WINDOW_MS;
+    const at = nowMs();
+    motionUntilMs = at + MOTION_WINDOW_MS;
+    if (installed && frameLoopHandle === null && (typeof document === 'undefined' || document.visibilityState !== 'hidden')) {
+        lastFrameAt = null;
+        lastTickAtMs = null;
+        frameLoopHandle = nativeRequestAnimationFrame(onFrame);
+    }
 };
 
 const isMotionActive = (atMs: number): boolean => atMs <= motionUntilMs;
@@ -507,6 +515,12 @@ const onFrame = (timestamp: number): void => {
     frameCount += 1;
     if (lastFrameAt !== null) noteFrameSample(timestamp - lastFrameAt, timestamp);
     lastFrameAt = timestamp;
+    // 无滚动/触控超过 IDLE_RAF_STOP_MS 即停表，有交互时由 noteMotionActivity 立刻恢复。
+    if (tickAtMs - motionUntilMs > IDLE_RAF_STOP_MS) {
+        lastFrameAt = null;
+        lastTickAtMs = null;
+        return;
+    }
     frameLoopHandle = nativeRequestAnimationFrame(onFrame);
 };
 
@@ -521,11 +535,12 @@ const onVisibilityChange = (): void => {
         hiddenMs += Math.max(0, nowMs() - hiddenSinceMs);
         hiddenSinceMs = null;
     }
-    // 后台期间的时间不算帧间隔，恢复后从新的一帧重新起算。
+    // 后台期间的时间不算帧间隔，恢复后采样一小段再按需休眠。
     lastFrameAt = null;
     lastTickAtMs = null;
     bucketStartedAt = null;
     bucketFrames = 0;
+    motionUntilMs = nowMs();
     if (frameLoopHandle === null) frameLoopHandle = nativeRequestAnimationFrame(onFrame);
 };
 
@@ -614,6 +629,7 @@ export const installFrameTimingDiagnostics = (): void => {
     if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return;
     installed = true;
     installedAtMs = nowMs();
+    motionUntilMs = installedAtMs;
     installLongTaskObserver();
     installLongAnimationFrameObserver();
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') hiddenSinceMs = nowMs();

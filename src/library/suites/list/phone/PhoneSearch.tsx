@@ -94,7 +94,7 @@ const PhoneSearch: React.FC<LibraryHomeSurfaceProps> = (home) => {
             style={LIST_CONTENT_STYLE}
         >
             <div className="phone-scroll min-h-0 flex-1 overflow-y-auto">
-                <h1 className="truncate px-5 pb-3 text-[32px] font-bold leading-tight tracking-tight" data-list-title>{t('libraryList.search')}</h1>
+                <h1 className="truncate px-5 pb-3 text-[28px] font-bold leading-tight tracking-[-0.025em]" data-list-title>{t('libraryList.search')}</h1>
                 <form
                     className="px-4"
                     onSubmit={event => {

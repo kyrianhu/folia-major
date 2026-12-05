@@ -275,6 +275,7 @@ export const CustomSelectMenu: React.FC<CustomSelectMenuProps> = ({
             transition={{ duration: reducedMotion ? 0 : 0.15, ease: 'easeOut' }}
             className={`fixed z-[200] border overscroll-contain custom-scrollbar ${compact ? 'rounded-[10px]' : 'rounded-xl shadow-xl backdrop-blur-md'}${isVirtualized ? '' : ' overflow-y-auto'}`}
             data-wheel-scroll-region
+            data-custom-select-menu
             role="listbox"
             aria-label={ariaLabel}
             aria-labelledby={ariaLabelledBy}

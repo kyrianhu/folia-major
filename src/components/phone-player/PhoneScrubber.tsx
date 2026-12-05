@@ -1,10 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { motion, useMotionValueEvent, useTransform, type MotionValue } from 'framer-motion';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useMotionValueEvent, type MotionValue } from 'framer-motion';
 
 // src/components/phone-player/PhoneScrubber.tsx
-// 手机播放页的进度条（学 Apple Music）：一条细的圆角槽，按住变粗，拖到哪松手就跳到哪；下面左边是已放的时间，
-// 右边是还剩多少（前面带减号）。位置跟着 currentTime（MotionValue）走，时间文字直接改 DOM，不让整页每帧重渲染。
-// 音量条也用它（showTimes 为 false 时不画时间）。
+// 手机视觉播放页的 GPU 合成进度条：
+// - 填充层改用 transform: scaleX(...)（transform-origin: left），每帧 0 Layout / 0 Paint；
+// - 轨道按住变粗用 transform: scaleY(0.45 → 1)，零重排；
+// - 修复切歌后 max 变化时的闭包陈旧问题（通过 maxRef 实时读取）；
+// - 拖动过程仅用 isDragging 布尔值控制样式，不随 pointermove 高频触发 React 重渲染。
 
 const formatTime = (seconds: number): string => {
     if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -19,99 +21,140 @@ type ScrubberProps = {
     onCommit: (value: number) => void;
     disabled?: boolean;
     label: string;
-    /** 画不画下面那一行时间。 */
     showTimes?: boolean;
     className?: string;
-    /** 槽两头的图标（音量条的小喇叭、大喇叭）。 */
-    leading?: React.ReactNode;
-    trailing?: React.ReactNode;
+    /** 拖动开始 / 结束通知外层（例如拖动时暂停 HUD 自动隐藏）。 */
+    onDragStateChange?: (dragging: boolean) => void;
+    /** 浅色视觉背景下的深色墨水模式。 */
+    lightSurface?: boolean;
 };
 
-export const PhoneScrubber: React.FC<ScrubberProps> = ({ value, max, onCommit, disabled = false, label, showTimes = true, className = '', leading, trailing }) => {
+export const PhoneScrubber: React.FC<ScrubberProps> = ({
+    value,
+    max,
+    onCommit,
+    disabled = false,
+    label,
+    showTimes = true,
+    className = '',
+    onDragStateChange,
+    lightSurface = false,
+}) => {
     const trackRef = useRef<HTMLDivElement>(null);
+    const fillRef = useRef<HTMLDivElement>(null);
     const elapsedRef = useRef<HTMLSpanElement>(null);
     const remainingRef = useRef<HTMLSpanElement>(null);
-    const [dragValue, setDragValue] = useState<number | null>(null);
+    const maxRef = useRef(max);
+    maxRef.current = max;
     const dragRef = useRef<number | null>(null);
-    const shown = useTransform(value, current => (dragRef.current ?? current));
-    const width = useTransform(shown, current => `${max > 0 ? Math.min(100, Math.max(0, (current / max) * 100)) : 0}%`);
+    const lastElapsedText = useRef('');
+    const lastRemainingText = useRef('');
+    const [isDragging, setIsDragging] = useState(false);
 
-    const paintTimes = (current: number) => {
-        if (elapsedRef.current) elapsedRef.current.textContent = formatTime(current);
-        if (remainingRef.current) remainingRef.current.textContent = `-${formatTime(Math.max(0, max - current))}`;
-    };
-    useMotionValueEvent(shown, 'change', current => {
-        if (showTimes) paintTimes(current);
+    const paint = useCallback((current: number) => {
+        const total = maxRef.current;
+        const ratio = total > 0 ? Math.min(1, Math.max(0, current / total)) : 0;
+        if (fillRef.current) {
+            fillRef.current.style.transform = `scaleX(${ratio})`;
+        }
+        if (!showTimes) return;
+        const nextElapsed = formatTime(current);
+        if (elapsedRef.current && nextElapsed !== lastElapsedText.current) {
+            lastElapsedText.current = nextElapsed;
+            elapsedRef.current.textContent = nextElapsed;
+        }
+        const nextRemaining = `-${formatTime(Math.max(0, total - current))}`;
+        if (remainingRef.current && nextRemaining !== lastRemainingText.current) {
+            lastRemainingText.current = nextRemaining;
+            remainingRef.current.textContent = nextRemaining;
+        }
+    }, [showTimes]);
+
+    useMotionValueEvent(value, 'change', current => {
+        if (dragRef.current !== null) return;
+        paint(current);
     });
+
+    // 切歌或总时长变化时立刻刷新进度比例与总时长文本。
     useEffect(() => {
-        if (showTimes) paintTimes(dragRef.current ?? value.get());
-    });
+        paint(dragRef.current ?? value.get());
+    }, [max, paint, value]);
 
     const valueAt = (clientX: number): number => {
         const rect = trackRef.current?.getBoundingClientRect();
-        if (!rect || rect.width <= 0) return 0;
-        return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)) * max;
+        const total = maxRef.current;
+        if (!rect || rect.width <= 0 || total <= 0) return 0;
+        return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)) * total;
     };
-    const update = (next: number) => {
-        dragRef.current = next;
-        setDragValue(next);
-        // 拖动时 currentTime 不动，手动刷一下宽度和时间。
-        shown.set(next);
-        if (showTimes) paintTimes(next);
+
+    const finishDrag = (commit: boolean) => {
+        const committed = dragRef.current;
+        dragRef.current = null;
+        setIsDragging(false);
+        onDragStateChange?.(false);
+        if (commit && committed !== null) {
+            onCommit(committed);
+        } else {
+            paint(value.get());
+        }
     };
+
+    const trackBg = lightSurface ? 'bg-black/18' : 'bg-white/24';
+    const fillBg = lightSurface ? 'bg-black/82' : 'bg-white/92';
 
     return (
         <div className={`select-none ${className}`}>
-            <div className="flex items-center gap-3">
-                {leading}
+            <div
+                ref={trackRef}
+                role="slider"
+                tabIndex={disabled ? -1 : 0}
+                aria-label={label}
+                aria-valuemin={0}
+                aria-valuemax={Math.round(max)}
+                aria-valuenow={Math.round(dragRef.current ?? value.get())}
+                aria-disabled={disabled || undefined}
+                className="relative flex h-8 w-full touch-none items-center"
+                onPointerDown={event => {
+                    if (disabled || maxRef.current <= 0) return;
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    const next = valueAt(event.clientX);
+                    dragRef.current = next;
+                    setIsDragging(true);
+                    onDragStateChange?.(true);
+                    paint(next);
+                }}
+                onPointerMove={event => {
+                    if (dragRef.current === null) return;
+                    const next = valueAt(event.clientX);
+                    dragRef.current = next;
+                    paint(next);
+                }}
+                onPointerUp={() => finishDrag(true)}
+                onPointerCancel={() => finishDrag(false)}
+                onKeyDown={event => {
+                    if (disabled || maxRef.current <= 0) return;
+                    const step = maxRef.current / 50;
+                    if (event.key === 'ArrowRight') onCommit(Math.min(maxRef.current, value.get() + step));
+                    if (event.key === 'ArrowLeft') onCommit(Math.max(0, value.get() - step));
+                }}
+            >
                 <div
-                    ref={trackRef}
-                    role="slider"
-                    tabIndex={disabled ? -1 : 0}
-                    aria-label={label}
-                    aria-valuemin={0}
-                    aria-valuemax={Math.round(max)}
-                    aria-valuenow={Math.round(dragValue ?? value.get())}
-                    aria-disabled={disabled || undefined}
-                    className="relative flex h-7 min-w-0 flex-1 touch-none items-center"
-                    onPointerDown={event => {
-                        if (disabled || max <= 0) return;
-                        event.currentTarget.setPointerCapture(event.pointerId);
-                        update(valueAt(event.clientX));
-                    }}
-                    onPointerMove={event => {
-                        if (dragRef.current === null) return;
-                        update(valueAt(event.clientX));
-                    }}
-                    onPointerUp={() => {
-                        const committed = dragRef.current;
-                        dragRef.current = null;
-                        setDragValue(null);
-                        if (committed !== null) onCommit(committed);
-                    }}
-                    onPointerCancel={() => {
-                        dragRef.current = null;
-                        setDragValue(null);
-                    }}
-                    onKeyDown={event => {
-                        if (disabled) return;
-                        const step = max / 50;
-                        if (event.key === 'ArrowRight') onCommit(Math.min(max, value.get() + step));
-                        if (event.key === 'ArrowLeft') onCommit(Math.max(0, value.get() - step));
+                    className={`relative h-[10px] w-full overflow-hidden rounded-[999px] ${trackBg}`}
+                    style={{
+                        transform: `scaleY(${isDragging ? 1 : 0.48})`,
+                        transition: 'transform 160ms var(--ph-ease)',
+                        willChange: 'transform',
                     }}
                 >
-                    <motion.div
-                        className="relative w-full overflow-hidden rounded-[999px] bg-white/25"
-                        animate={{ height: dragValue !== null ? 12 : 6 }}
-                        transition={{ type: 'spring', stiffness: 500, damping: 34 }}
-                    >
-                        <motion.div className="h-full rounded-[999px] bg-white/85" style={{ width, height: '100%' }} />
-                    </motion.div>
+                    <div
+                        ref={fillRef}
+                        className={`h-full w-full origin-left ${fillBg}`}
+                        style={{ transform: 'scaleX(0)', willChange: 'transform' }}
+                    />
                 </div>
-                {trailing}
             </div>
             {showTimes && (
-                <div className={`mt-0.5 flex justify-between text-[11.5px] font-medium tabular-nums transition-opacity ${dragValue !== null ? 'opacity-90' : 'opacity-55'}`}>
+                <div className={`-mt-0.5 flex justify-between text-[11.5px] font-medium tabular-nums transition-opacity duration-150 ${isDragging ? 'opacity-95' : 'opacity-65'}`}>
                     <span ref={elapsedRef}>0:00</span>
                     <span ref={remainingRef}>-0:00</span>
                 </div>

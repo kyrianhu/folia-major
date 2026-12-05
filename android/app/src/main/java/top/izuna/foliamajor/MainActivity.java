@@ -247,6 +247,7 @@ public class MainActivity extends BridgeActivity {
             }
         }
         PhoneFitCutout.apply(this);
+        FoliaNativePlugin.reapplyDisplayFrameRate(this);
     }
 
     @Override

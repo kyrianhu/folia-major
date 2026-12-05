@@ -9202,6 +9202,7 @@ export default {
     "lyrics": "Lời bài hát",
     "lyricsList": "Danh sách lời",
     "exitLandscape": "Thoát ngang",
-    "showArtwork": "Hiện ảnh bìa"
+    "showArtwork": "Hiện ảnh bìa",
+    "controls": "Điều chỉnh"
   }
 } as const;

@@ -159,6 +159,7 @@ export const StudioWindow: React.FC<StudioWindowProps> = ({
 
     return (
         <div
+            data-folia-studio-overlay="true"
             className="fixed inset-0 z-[140] flex items-center justify-center p-3 sm:p-5"
             // Only a press that began on the dim layer closes: a slider let go outside the window does not.
             onMouseDown={(event) => {
@@ -184,6 +185,7 @@ export const StudioWindow: React.FC<StudioWindowProps> = ({
                 aria-labelledby={titleId}
                 tabIndex={-1}
                 inert={!isPresent}
+                data-folia-studio-window="true"
                 data-ponder={ponderId}
                 onKeyDown={keepTabInside}
                 initial={ARRIVE_FROM}

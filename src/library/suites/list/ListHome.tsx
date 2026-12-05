@@ -24,6 +24,7 @@ import HomeLoginPanel from '../../../components/login/HomeLoginPanel';
 import { closeLoginWindow, useLoginWindowStore } from '../../../components/login/loginWindowStore';
 import { openFoliaPlaylistDialog } from '../../../components/folia-playlists/foliaPlaylistDialogStore';
 import { openSettings, useSettingsModalStore } from '../../../stores/useSettingsModalStore';
+import { useAppViewStore } from '../../../stores/useAppViewStore';
 import { useSearchNavigationStore } from '../../../stores/useSearchNavigationStore';
 import { IS_ANDROID_WEBVIEW } from '../../../utils/platform';
 import ListCardGrid from './ListCardGrid';
@@ -437,6 +438,8 @@ const ListPhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
         applyPhoneDefaultsOnce();
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key !== 'Escape' || event.defaultPrevented) return;
+            // 仅在首页视图生效，避免全屏视觉播放页下被保活的首页误消费返回键。
+            if (useAppViewStore.getState().view !== 'home') return;
             // 登录窗口自己不接返回键：这里替它关上（不然返回键会换掉它底下的页签）。
             if (useLoginWindowStore.getState().isOpen) {
                 closeLoginWindow();
@@ -484,8 +487,8 @@ const ListPhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                     aria-hidden={tab !== phoneTab || undefined}
                     data-list-phone-page={tab}
                 >
-                    {tab === 'home' && <PhoneHome {...props} />}
-                    {tab === 'search' && <PhoneSearch {...props} />}
+                    {tab === 'home' && <PhoneHome {...props} isInteractive={props.isInteractive && tab === phoneTab} />}
+                    {tab === 'search' && <PhoneSearch {...props} isInteractive={props.isInteractive && tab === phoneTab} />}
                     {tab === 'library' && (
                         <AnimatePresence initial={false} custom={libraryPage === 'index' ? -1 : 1}>
                             <motion.div
@@ -497,9 +500,9 @@ const ListPhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                                 exit="exit"
                                 className="fixed inset-0"
                             >
-                                {libraryPage === 'index' && <PhoneLibrary {...props} />}
-                                {libraryPage === 'mine' && <ListMine {...props} phone onBack={backToIndex} />}
-                                {libraryPage === 'browse' && <ListBrowse {...props} onBack={backToIndex} />}
+                                {libraryPage === 'index' && <PhoneLibrary {...props} isInteractive={props.isInteractive && tab === phoneTab} />}
+                                {libraryPage === 'mine' && <ListMine {...props} isInteractive={props.isInteractive && tab === phoneTab} phone onBack={backToIndex} />}
+                                {libraryPage === 'browse' && <ListBrowse {...props} isInteractive={props.isInteractive && tab === phoneTab} onBack={backToIndex} />}
                             </motion.div>
                         </AnimatePresence>
                     )}
@@ -514,10 +517,10 @@ const ListHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
     // 总表在这一层读：换到哪一页（主页的推荐、资料库的歌曲）都在读。
     useUnifiedLibraryDriver(props);
     const phone = useListPhone();
-    // 侧栏（舞台）读这一份；首页卸载时拿走。
+    // 侧栏（舞台）读这一份；首页卸载时拿走。仅 props 引用变化时同步。
     useEffect(() => {
         useListShellStore.getState().setHome(props);
-    });
+    }, [props]);
     useEffect(() => () => useListShellStore.getState().setHome(null), []);
 
     // 别处（命令面板、模组）切了首页的页签：那一页在「浏览」这一面。

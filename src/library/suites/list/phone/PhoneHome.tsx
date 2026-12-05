@@ -33,7 +33,14 @@ const useTwoStopScroll = (scroller: React.RefObject<HTMLDivElement | null>, firs
         const element = scroller.current;
         if (!element) return undefined;
         const supportsScrollEnd = 'onscrollend' in window;
-        const firstHeight = () => first.current?.offsetHeight ?? element.clientHeight;
+        let cachedFirstHeight = first.current?.offsetHeight ?? element.clientHeight;
+        const firstHeight = () => cachedFirstHeight || element.clientHeight;
+        const resizeObserver = typeof ResizeObserver === 'function'
+            ? new ResizeObserver(() => {
+                cachedFirstHeight = first.current?.offsetHeight ?? element.clientHeight;
+            })
+            : null;
+        if (first.current) resizeObserver?.observe(first.current);
         let touching = false;
         let startTop = element.scrollTop;
         let fromFirst = false;
@@ -42,10 +49,15 @@ const useTwoStopScroll = (scroller: React.RefObject<HTMLDivElement | null>, firs
         let idleTimer = 0;
         /** 被打断后接着弹的次数：只补一次，免得目标够不着（内容变矮了）时来回弹。 */
         let retries = 0;
+        const setGliding = (active: boolean) => {
+            if (active) element.dataset.phoneGliding = 'true';
+            else delete element.dataset.phoneGliding;
+        };
         const glide = (wanted: number) => {
             const target = Math.max(0, Math.min(wanted, element.scrollHeight - element.clientHeight));
             animatingTo = target;
             startTop = target;
+            setGliding(true);
             element.scrollTo({ top: target, behavior: 'smooth' });
         };
         const settle = () => {
@@ -58,12 +70,14 @@ const useTwoStopScroll = (scroller: React.RefObject<HTMLDivElement | null>, firs
                     animatingTo = null;
                     retries = 0;
                     startTop = top;
+                    setGliding(false);
                 } else {
                     retries += 1;
                     glide(animatingTo);
                 }
                 return;
             }
+            setGliding(false);
             fromFirst = false;
             const height = firstHeight();
             if (top <= 1 || top >= height - 1) {
@@ -77,9 +91,11 @@ const useTwoStopScroll = (scroller: React.RefObject<HTMLDivElement | null>, firs
         const onTouchStart = () => {
             touching = true;
             animatingTo = null;
+            setGliding(false);
             retries = 0;
             window.clearTimeout(idleTimer);
             idleTimer = 0;
+            cachedFirstHeight = first.current?.offsetHeight ?? element.clientHeight;
             const height = firstHeight();
             startTop = Math.min(element.scrollTop, height);
             fromFirst = element.scrollTop < height - 1;
@@ -109,6 +125,8 @@ const useTwoStopScroll = (scroller: React.RefObject<HTMLDivElement | null>, firs
         element.addEventListener('scrollend', settle);
         return () => {
             window.clearTimeout(idleTimer);
+            setGliding(false);
+            resizeObserver?.disconnect();
             element.removeEventListener('touchstart', onTouchStart);
             element.removeEventListener('touchend', onTouchEnd);
             element.removeEventListener('touchcancel', onTouchEnd);
@@ -154,14 +172,14 @@ const PhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                                 {busy && <Loader2 size={12} className="shrink-0 animate-spin" aria-hidden />}
                                 <span className="truncate">{busy ? t('libraryList.reading') : today}</span>
                             </p>
-                            <h1 className="truncate text-[32px] font-bold leading-tight tracking-tight" data-list-title>{t('libraryList.phoneHome')}</h1>
+                            <h1 className="truncate text-[28px] font-bold leading-tight tracking-[-0.025em]" data-list-title>{t('libraryList.phoneHome')}</h1>
                         </div>
                     </header>
                     <div className="min-h-0 flex-1 px-3">
                         <PhoneLikedCard liked={liked} />
                     </div>
                     <p className="flex shrink-0 items-center justify-center gap-1 pt-2 text-[12px] opacity-45" aria-hidden>
-                        <ChevronDown size={14} className={reduced ? '' : 'animate-bounce'} />{t('libraryList.forYou')}
+                        <ChevronDown size={14} />{t('libraryList.forYou')}
                     </p>
                 </section>
                 <section className="phone-scroll min-h-full">

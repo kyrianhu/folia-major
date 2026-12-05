@@ -65,8 +65,32 @@ export const installListeningRecorder = (): (() => void) => {
     const unsubscribe = usePlaybackStore.subscribe((state, previous) => {
         if (state.currentSong !== previous.currentSong || state.playerState !== previous.playerState) read();
     });
+    // 页面退到后台或即将销毁时先做一次落盘检查，防止安卓杀后台丢掉当前已听满 30 秒的记录。
+    const onPageHide = () => {
+        const current = session;
+        if (!current) return;
+        const now = Date.now();
+        const listenedMs = current.listenedMs + (current.playingSince === null ? 0 : now - current.playingSince);
+        const durationMs = current.song.durationMs > 0 ? current.song.durationMs : 0;
+        if (playVerdict({ listenedMs, durationMs }) === 'listened') {
+            const playing = current.playingSince !== null;
+            const song = current.song;
+            flush(now);
+            // 仍在后台续播时开启新一轮计数，避免切回前台重复计入。
+            if (playing) {
+                session = { song, key: current.key, startedAt: now, listenedMs: 0, playingSince: now };
+            }
+        }
+    };
+    const onVisibilityChange = () => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') onPageHide();
+    };
+    if (typeof window !== 'undefined') window.addEventListener('pagehide', onPageHide);
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibilityChange);
     installed = () => {
         unsubscribe();
+        if (typeof window !== 'undefined') window.removeEventListener('pagehide', onPageHide);
+        if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibilityChange);
         flush(Date.now());
         installed = null;
     };

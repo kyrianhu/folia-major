@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, ChevronRight, Play } from 'lucide-react';
 import type { SongResult } from '../../../../types';
 import { PlayerState } from '../../../../types';
@@ -57,29 +56,20 @@ export const FoldSection: React.FC<{ title: string; subtitle?: string; children:
                     <span className="block truncate text-[21px] font-bold leading-tight">{title}</span>
                     {subtitle && <span className="mt-0.5 block truncate text-[12.5px] opacity-55">{subtitle}</span>}
                 </span>
-                <motion.span
+                <span
                     aria-hidden
-                    className="mb-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[color-mix(in_srgb,var(--text-primary)_7%,transparent)]"
-                    animate={{ rotate: open ? 180 : 0 }}
-                    transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                    className="mb-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--ph-surface-strong)]"
+                    style={{
+                        transform: `rotate(${open ? 180 : 0}deg)`,
+                        transition: 'transform 220ms var(--ph-ease)',
+                    }}
                 >
                     <ChevronDown size={18} className="opacity-70" />
-                </motion.span>
+                </span>
             </button>
-            <AnimatePresence initial={false}>
-                {open && (
-                    <motion.div
-                        key="body"
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: 'auto', opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ height: { type: 'spring', stiffness: 300, damping: 34 }, opacity: { duration: 0.2 } }}
-                        className="overflow-hidden"
-                    >
-                        {children}
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            <div className="phone-fold" data-open={open || undefined}>
+                <div>{open ? children : null}</div>
+            </div>
         </section>
     );
 };

@@ -49,13 +49,20 @@ const snapshotOf = (song: SongResult): SongResult => {
     return rest;
 };
 
-/** 记一次收听；顺手把太旧、太多的删掉。 */
+/** 每写入这么多次才做一次过期与条数裁剪，避免每次播歌都扫描索引。 */
+const PRUNE_EVERY_WRITES = 20;
+let writesSincePrune = 0;
+
+/** 记一次收听；低频做一次太旧、太多的裁剪。 */
 export const recordListen = async (song: SongResult, play: ListenPlay): Promise<void> => {
     const db = listeningDatabase();
     await db.transaction('rw', db.plays, db.songs, async () => {
         await db.plays.add(play);
         await db.songs.put({ key: play.key, song: snapshotOf(song), lastAt: play.at });
     });
+    writesSincePrune += 1;
+    if (writesSincePrune < PRUNE_EVERY_WRITES) return;
+    writesSincePrune = 0;
     const count = await db.plays.count();
     if (count > MAX_PLAYS) {
         const extra = await db.plays.orderBy('at').limit(count - MAX_PLAYS).primaryKeys();

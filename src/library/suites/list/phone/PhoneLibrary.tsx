@@ -43,7 +43,7 @@ const PhoneLibrary: React.FC<LibraryHomeSurfaceProps> = (home) => {
             style={LIST_CONTENT_STYLE}
         >
             <header className="flex shrink-0 items-end gap-2 px-5 pb-2">
-                <h1 className="min-w-0 flex-1 truncate text-[32px] font-bold leading-tight tracking-tight" data-list-title>{t('libraryList.phoneLibrary')}</h1>
+                <h1 className="min-w-0 flex-1 truncate text-[28px] font-bold leading-tight tracking-[-0.025em]" data-list-title>{t('libraryList.phoneLibrary')}</h1>
                 <button
                     type="button"
                     onClick={() => void refreshUnifiedLibrary(true)}

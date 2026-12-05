@@ -5,12 +5,10 @@ import { useTranslation } from 'react-i18next';
 import type { SettingsNavGroup, SettingsSectionId } from './settingsNavModel';
 
 // src/components/modal/settings/navigation/SettingsPhoneMenu.tsx
-// 手机整页的设置（列表界面的手机排法，<html data-list-phone>）的第一层：学 ColorOS 的设置——大标题，
-// 顶上一颗半透明透光的搜索胶囊（和底部的迷你播放条同一种玻璃），下面按组排成圆角卡片，一行一个分类：
-// 彩色的小图标、名字、右箭头。点一行滑进那一页（页眉左边有返回键）；搜索时卡片换成命中的设置项。
-// 没有菜单键和关闭键：分类就在这一页上，出口是底部的页签胶囊和系统返回。
+// 手机整页设置的一级分类目录：采用统一的 Folia Studio Mobile 设计语言（--ph-surface 卡片、
+// 1px 轻描边、克制的色调图标容器、统一搜索栏与大标题节奏，与主页/资料库/播放页底抽屉完全一致）。
 
-/** 手机整页的设置是否在用：列表界面的手机排法挂着时根元素有 data-list-phone。 */
+/** 手机整页设置是否在用：列表界面的手机排法挂着时根元素有 data-list-phone。 */
 export const usePhoneSettingsPage = (): boolean => {
     const read = () => typeof document !== 'undefined' && document.documentElement.hasAttribute('data-list-phone');
     const [phone, setPhone] = useState(read);
@@ -23,9 +21,6 @@ export const usePhoneSettingsPage = (): boolean => {
     return phone;
 };
 
-/** 分类图标的底色：按出现的顺序轮着用，像系统设置那样一行一种颜色。 */
-const TILE_COLORS = ['#3b82f6', '#f59e0b', '#10b981', '#8b5cf6', '#ef4444', '#06b6d4', '#ec4899', '#64748b', '#f97316', '#14b8a6', '#6366f1', '#84cc16'];
-
 type SettingsPhoneMenuProps = {
     groups: SettingsNavGroup[];
     onSelectSection: (sectionId: SettingsSectionId) => void;
@@ -33,23 +28,25 @@ type SettingsPhoneMenuProps = {
     query: string;
     onQueryChange: (query: string) => void;
     onSubmitQuery: () => void;
-    /** 搜索时画在搜索框下面的命中列表（SettingsSearchResults）。 */
     results: React.ReactNode;
     reducedMotion: boolean;
 };
 
-const Row: React.FC<{ icon: LucideIcon; label: string; color: string; onClick: () => void; last: boolean }> = ({ icon: Icon, label, color, onClick, last }) => (
+const Row: React.FC<{ icon: LucideIcon; label: string; onClick: () => void; last: boolean }> = ({ icon: Icon, label, onClick, last }) => (
     <button
         type="button"
         onClick={onClick}
-        className="flex w-full items-center gap-3.5 pl-4 text-left transition-colors active:bg-[var(--st-fill)]"
+        className="ph-press flex w-full items-center gap-3.5 pl-4 text-left active:bg-[var(--ph-surface-strong)]"
     >
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] text-white" style={{ backgroundColor: color }}>
-            <Icon size={18} />
+        <span
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px] bg-[var(--ph-surface-strong)]"
+            style={{ color: 'var(--text-accent)' }}
+        >
+            <Icon size={18} strokeWidth={2} />
         </span>
-        <span className={`flex min-h-[56px] min-w-0 flex-1 items-center gap-2 pr-3 ${last ? '' : 'border-b border-[var(--st-line)]'}`}>
-            <span className="min-w-0 flex-1 truncate text-[16px] text-[color:var(--st-t1)]">{label}</span>
-            <ChevronRight size={18} className="shrink-0 text-[color:var(--st-t3)]" />
+        <span className={`flex min-h-[54px] min-w-0 flex-1 items-center gap-2 pr-3.5 ${last ? '' : 'border-b border-[var(--ph-border)]'}`}>
+            <span className="min-w-0 flex-1 truncate text-[15.5px] font-medium text-[color:var(--st-t1)]">{label}</span>
+            <ChevronRight size={17} className="shrink-0 text-[color:var(--st-t3)]" />
         </span>
     </button>
 );
@@ -59,29 +56,30 @@ export const SettingsPhoneMenu: React.FC<SettingsPhoneMenuProps> = ({
 }) => {
     const { t } = useTranslation();
     const isSearching = query.trim() !== '';
-    let colorIndex = 0;
 
     return (
         <motion.div
             key="phone-menu"
             data-settings-phone-menu
             className="absolute inset-0 z-30 flex flex-col bg-[var(--bg-color)]"
-            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, x: '-18%' }}
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, x: '-14%' }}
             animate={{ opacity: 1, x: 0 }}
-            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: '-18%' }}
-            transition={{ duration: reducedMotion ? 0.12 : 0.32, ease: [0.05, 0.7, 0.1, 1] }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: '-14%' }}
+            transition={{ duration: reducedMotion ? 0.1 : 0.26, ease: [0.22, 1, 0.36, 1] }}
         >
             <div data-settings-phone-scroll className="phone-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-[calc(var(--folia-safe-top,0px)+10px)]">
-                <h1 className="px-1 pb-3 pt-2 text-[32px] font-bold leading-tight tracking-tight text-[color:var(--st-t1)]">{t('libraryList.settings')}</h1>
+                <h1 className="px-1 pb-3 pt-2 text-[28px] font-bold leading-tight tracking-[-0.025em] text-[color:var(--st-t1)]">
+                    {t('libraryList.settings')}
+                </h1>
                 <form
-                    className="sticky top-0 z-10 -mx-1 px-1 pb-3"
+                    className="sticky top-0 z-10 pb-3"
                     onSubmit={event => {
                         event.preventDefault();
                         onSubmitQuery();
                     }}
                 >
-                    <label className="phone-glass relative flex h-12 items-center gap-2.5 px-4 text-[color:var(--st-t3)]">
-                        <Search size={19} className="shrink-0" aria-hidden />
+                    <label className="ph-chrome relative flex h-11 items-center gap-2.5 px-4 text-[color:var(--st-t3)]">
+                        <Search size={18} className="shrink-0" aria-hidden />
                         <input
                             type="search"
                             value={query}
@@ -96,10 +94,10 @@ export const SettingsPhoneMenu: React.FC<SettingsPhoneMenuProps> = ({
                             enterKeyHint="search"
                             placeholder={t('options.settingsSearchPlaceholder')}
                             aria-label={t('options.settingsSearchPlaceholder')}
-                            className="min-w-0 flex-1 bg-transparent text-[16px] text-[color:var(--st-t1)] outline-none placeholder:text-[color:var(--st-t3)] [&::-webkit-search-cancel-button]:hidden"
+                            className="min-w-0 flex-1 bg-transparent text-[15px] text-[color:var(--st-t1)] outline-none placeholder:text-[color:var(--st-t3)] [&::-webkit-search-cancel-button]:hidden"
                         />
                         {query && (
-                            <button type="button" onClick={() => onQueryChange('')} aria-label={t('options.settingsSearchClear')} className="grid h-7 w-7 place-items-center rounded-full">
+                            <button type="button" onClick={() => onQueryChange('')} aria-label={t('options.settingsSearchClear')} className="ph-press grid h-7 w-7 place-items-center rounded-full">
                                 <X size={16} />
                             </button>
                         )}
@@ -111,14 +109,13 @@ export const SettingsPhoneMenu: React.FC<SettingsPhoneMenuProps> = ({
                     <nav aria-label={t('options.settingsNavMenu')} className="flex flex-col gap-5 pb-4">
                         {groups.map(group => (
                             <section key={group.id}>
-                                <h2 className="px-4 pb-1.5 text-[13px] text-[color:var(--st-t3)]">{group.label}</h2>
-                                <div className="overflow-hidden rounded-[22px] bg-[var(--st-card,var(--st-fill))]">
+                                <h2 className="px-3.5 pb-1.5 text-[12.5px] font-semibold tracking-wide text-[color:var(--st-t3)]">{group.label}</h2>
+                                <div className="overflow-hidden rounded-[20px] border border-[var(--ph-border)] bg-[var(--ph-surface)]">
                                     {group.items.map((item, index) => (
                                         <Row
                                             key={item.id}
                                             icon={item.icon}
                                             label={item.label}
-                                            color={TILE_COLORS[colorIndex++ % TILE_COLORS.length]}
                                             onClick={() => onSelectSection(item.id)}
                                             last={index === group.items.length - 1}
                                         />
@@ -126,8 +123,8 @@ export const SettingsPhoneMenu: React.FC<SettingsPhoneMenuProps> = ({
                                 </div>
                             </section>
                         ))}
-                        <div className="overflow-hidden rounded-[22px] bg-[var(--st-card,var(--st-fill))]">
-                            <Row icon={CircleHelp} label={t('help.title')} color="#71717a" onClick={onSelectHelp} last />
+                        <div className="overflow-hidden rounded-[20px] border border-[var(--ph-border)] bg-[var(--ph-surface)]">
+                            <Row icon={CircleHelp} label={t('help.title')} onClick={onSelectHelp} last />
                         </div>
                     </nav>
                 )}

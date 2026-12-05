@@ -9200,6 +9200,7 @@ export default {
     "lyrics": "Lirik",
     "lyricsList": "Daftar lirik",
     "exitLandscape": "Keluar lanskap",
-    "showArtwork": "Tampilkan sampul"
+    "showArtwork": "Tampilkan sampul",
+    "controls": "Kontrol"
   }
 } as const;

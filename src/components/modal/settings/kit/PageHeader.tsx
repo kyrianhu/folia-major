@@ -43,7 +43,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ title, contents, activeI
                         onClick={onBack}
                         aria-label={backLabel}
                         data-settings-phone-back
-                        className="phone-glass relative -ml-1 grid h-9 w-9 shrink-0 place-items-center !rounded-full text-[color:var(--st-t1)] transition-transform active:scale-90"
+                        className="ph-chrome ph-press relative -ml-0.5 grid h-10 w-10 shrink-0 place-items-center text-[color:var(--st-t1)]"
                     >
                         <ChevronLeft size={20} />
                     </button>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useIsPhoneViewport } from '../../../hooks/usePhoneViewport';
 import { PHONE_DOCK } from '../../../stores/usePhoneDockStore';
 
 // src/library/suites/list/listLayout.ts
@@ -36,7 +37,7 @@ const useViewportBelow = (width: number): boolean => {
 
 export const useListRailCompact = (): boolean => useViewportBelow(COMPACT_BELOW);
 
-export const useListPhone = (): boolean => useViewportBelow(LIST_PHONE_BELOW);
+export const useListPhone = (): boolean => useIsPhoneViewport();
 
 /** 舞台挂着时写侧栏宽度的变量，卸载时撤掉。 */
 export const useListRailVariable = (width: number): void => {

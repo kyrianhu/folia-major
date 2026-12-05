@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import type { SongResult } from '../../../../types';
 import { readListening, type ListenPlayRow, type ListenSongRow } from '../../../../services/listening/listeningDatabase';
 import { useListeningStore } from '../../../../services/listening/listeningRecorder';
@@ -7,13 +7,16 @@ import type { MineEntry } from '../mine/useMineData';
 
 // src/library/suites/list/phone/useListenHome.ts
 // 主页下半截要的推荐与总结：把本机的收听记录和合成一张的总表交给 services/listening/recommend 算。
-// 总表里的一行可能有几个平台的版本，收听记录按哪个版本的 key 记的都算到这一行；听过但不在曲库里的歌（搜索里点的）也算候选。
+// 使用 useDeferredValue 让出高优先级交互（滑动/切歌），避免大曲库全量打分阻塞主线程。
 
 type Listening = { plays: ListenPlayRow[]; songs: ListenSongRow[] };
 
 export const useListenHome = (entries: readonly MineEntry[]): ListenHome<SongResult> | null => {
     const revision = useListeningStore(state => state.revision);
     const [listening, setListening] = useState<Listening | null>(null);
+    const deferredEntries = useDeferredValue(entries);
+    const deferredListening = useDeferredValue(listening);
+
     useEffect(() => {
         let cancelled = false;
         readListening()
@@ -30,8 +33,8 @@ export const useListenHome = (entries: readonly MineEntry[]): ListenHome<SongRes
     }, [revision]);
 
     return useMemo(() => {
-        if (!listening) return null;
-        const candidates: ListenCandidate<SongResult>[] = entries.map((entry, index) => ({
+        if (!deferredListening) return null;
+        const candidates: ListenCandidate<SongResult>[] = deferredEntries.map((entry, index) => ({
             key: entry.keys[0] ?? entry.row.id,
             aliases: entry.keys,
             song: entry.song,
@@ -40,11 +43,11 @@ export const useListenHome = (entries: readonly MineEntry[]): ListenHome<SongRes
             liked: entry.row.liked.size > 0,
             libraryIndex: index,
         }));
-        const known = new Set(entries.flatMap(entry => entry.keys));
-        for (const row of listening.songs) {
+        const known = new Set(deferredEntries.flatMap(entry => entry.keys));
+        for (const row of deferredListening.songs) {
             if (known.has(row.key)) continue;
             candidates.push({ key: row.key, song: row.song, title: row.song.name, artist: row.song.artists[0]?.name ?? '', liked: false });
         }
-        return buildListenHome(listening.plays, candidates, Date.now());
-    }, [entries, listening]);
+        return buildListenHome(deferredListening.plays, candidates, Date.now());
+    }, [deferredEntries, deferredListening]);
 };

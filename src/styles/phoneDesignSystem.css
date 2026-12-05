@@ -1,0 +1,291 @@
+/* src/styles/phoneDesignSystem.css
+ * Folia Android 统一移动设计语言（Folia Studio Mobile）。
+ * 所有规则以 html[data-list-phone] 作用域限定，保证主页、资料库、搜索、设置、底部抽屉、
+ * 对话框（Sheet / ThemedDialog）、工作窗（StudioWindow）、命令面板与 Toast 共享同一套
+ * 材质、圆角、字阶、触控尺寸与 GPU 合成动效。
+ */
+
+:root {
+    /* 统一动效曲线：指数缓出，干净利落不拖尾 */
+    --ph-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --ph-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+    /* 统一圆角体系 */
+    --ph-radius-sheet: 28px;
+    --ph-radius-dialog: 24px;
+    --ph-radius-card: 20px;
+    --ph-radius-control: 14px;
+    --ph-radius-pill: 999px;
+
+    /* 统一层级表面：全部从当前主题 --bg-color / --text-primary / --text-accent 派生 */
+    --ph-bg: var(--bg-color);
+    --ph-surface: color-mix(in srgb, var(--text-primary) 5.5%, var(--bg-color));
+    --ph-surface-strong: color-mix(in srgb, var(--text-primary) 9.5%, var(--bg-color));
+    --ph-sheet: color-mix(in srgb, var(--text-primary) 4.5%, var(--bg-color));
+    --ph-border: color-mix(in srgb, var(--text-primary) 10%, transparent);
+    --ph-border-strong: color-mix(in srgb, var(--text-primary) 16%, transparent);
+    --ph-scrim: rgba(0, 0, 0, 0.52);
+
+    /* 浮动栏材质：克制的半透明磨砂，单层轻阴影，不与滚动抢 GPU */
+    --ph-chrome-bg: color-mix(in srgb, var(--bg-color) 78%, transparent);
+    --ph-chrome-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.34), 0 1px 2px rgba(0, 0, 0, 0.08);
+
+    /* 视觉播放页 HUD 胶囊（无 backdrop-filter：底层动画每帧重绘，避免 GPU 模糊重算） */
+    --ph-hud-bg: rgba(16, 16, 20, 0.58);
+    --ph-hud-bg-active: rgba(255, 255, 255, 0.94);
+    --ph-hud-ink: #ffffff;
+    --ph-hud-ink-active: #101014;
+    --ph-hud-border: rgba(255, 255, 255, 0.16);
+}
+
+/* 统一触控反馈：纯 transform，零重排 */
+.ph-press {
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 140ms var(--ph-ease), background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+
+.ph-press:active:not(:disabled) {
+    transform: scale(0.95);
+}
+
+/* 统一浮动栏材质（用于底栏胶囊、悬浮返回/操作钮、设置搜索栏） */
+.ph-chrome {
+    isolation: isolate;
+    border-radius: var(--ph-radius-pill);
+    background: var(--ph-chrome-bg);
+    -webkit-backdrop-filter: blur(12px) saturate(1.4);
+    backdrop-filter: blur(12px) saturate(1.4);
+    border: 1px solid var(--ph-border);
+    box-shadow: var(--ph-chrome-shadow);
+}
+
+/* 统一底部抽屉把手 */
+.ph-sheet-handle {
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-primary) 24%, transparent);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 1. 设置整页（SettingsModal）统一移动设计语言
+ * ═══════════════════════════════════════════════════════════════════════════ */
+html[data-list-phone] [data-folia-settings-overlay] {
+    inset: 0 !important;
+    padding: 0 !important;
+    align-items: stretch !important;
+    background: var(--bg-color) !important;
+}
+
+html[data-list-phone] [data-folia-settings-panel] {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: calc(var(--folia-safe-top, 0px) + 4px) 0 0 !important;
+    background: var(--bg-color) !important;
+    display: flex !important;
+    flex-direction: column !important;
+}
+
+html[data-list-phone] [data-folia-settings-panel] .st-card {
+    border-radius: var(--ph-radius-card) !important;
+    background: var(--ph-surface) !important;
+    box-shadow: none !important;
+    border: 1px solid var(--ph-border) !important;
+}
+
+html[data-list-phone] [data-folia-settings-panel] .st-row {
+    min-height: 52px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+}
+
+html[data-list-phone] [data-folia-settings-content] {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+    padding-bottom: var(--list-scroll-pad, 28px) !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 2. 所有 Sheet / ThemedDialog / ConfirmDialog / TextInputDialog → 统一原生底部抽屉
+ * ═══════════════════════════════════════════════════════════════════════════ */
+html[data-list-phone] [data-folia-themed-overlay='true'] {
+    align-items: flex-end !important;
+    justify-content: center !important;
+    padding: calc(var(--folia-safe-top, 0px) + 12px) 0 0 0 !important;
+}
+
+html[data-list-phone] [data-folia-themed-dialog='true'] {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: calc(100dvh - var(--folia-safe-top, 0px) - 24px) !important;
+    border-radius: var(--ph-radius-sheet) var(--ph-radius-sheet) 0 0 !important;
+    background: var(--ph-sheet) !important;
+    border: 1px solid var(--ph-border) !important;
+    border-bottom: none !important;
+    box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.36) !important;
+    padding: 0 0 calc(var(--folia-safe-bottom, 0px) + 8px) 0 !important;
+}
+
+/* 顶部统一拖拽提示条 */
+html[data-list-phone] [data-folia-themed-dialog='true']::before {
+    content: '';
+    display: block;
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    margin: 10px auto 2px;
+    background: color-mix(in srgb, var(--text-primary) 22%, transparent);
+    flex-shrink: 0;
+}
+
+html[data-list-phone] [data-folia-themed-dialog='true'] > header,
+html[data-list-phone] [data-folia-themed-dialog='true'] > div > div > header {
+    padding: 10px 18px 12px !important;
+    align-items: center !important;
+}
+
+html[data-list-phone] [data-folia-themed-dialog='true'] header h2 {
+    font-size: 18px !important;
+    line-height: 24px !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.02em;
+}
+
+html[data-list-phone] [data-folia-themed-dialog='true'] header button[aria-label] {
+    width: 36px !important;
+    height: 36px !important;
+    border-radius: 999px !important;
+    background: var(--ph-surface-strong) !important;
+}
+
+html[data-list-phone] [data-folia-themed-dialog='true'] footer {
+    padding: 12px 18px calc(var(--folia-safe-bottom, 0px) + 12px) !important;
+    gap: 10px !important;
+    border-top-color: var(--ph-border) !important;
+}
+
+html[data-list-phone] [data-folia-themed-dialog='true'] footer button {
+    height: 44px !important;
+    border-radius: var(--ph-radius-pill) !important;
+    padding-inline: 20px !important;
+    font-size: 14.5px !important;
+    font-weight: 600 !important;
+    flex: 1 1 auto;
+}
+
+html[data-list-phone] [data-folia-themed-dialog='true'] input[type='text'],
+html[data-list-phone] [data-folia-themed-dialog='true'] input[type='search'],
+html[data-list-phone] [data-folia-themed-dialog='true'] textarea {
+    min-height: 44px;
+    border-radius: var(--ph-radius-control) !important;
+    font-size: 15px !important;
+    padding-inline: 14px !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 3. 工作窗（StudioWindow：样式预览、主题工坊、场景、模组）→ 满屏移动视图
+ * ═══════════════════════════════════════════════════════════════════════════ */
+html[data-list-phone] [data-folia-studio-overlay='true'] {
+    padding: 0 !important;
+}
+
+html[data-list-phone] [data-folia-studio-window='true'] {
+    width: 100% !important;
+    height: 100% !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    border-radius: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: var(--bg-color) !important;
+    padding-top: var(--folia-safe-top, 0px) !important;
+    padding-bottom: var(--folia-safe-bottom, 0px) !important;
+}
+
+html[data-list-phone] [data-folia-studio-window='true'] > header button:first-child {
+    width: 38px !important;
+    height: 38px !important;
+    border-radius: 999px !important;
+    background: var(--ph-surface) !important;
+    border: 1px solid var(--ph-border) !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 4. 命令面板（CommandPalette：含视觉样式选择器、背景选择器、定时关闭、队列等）→ 统一移动底部抽屉
+ * ═══════════════════════════════════════════════════════════════════════════ */
+html[data-list-phone] [data-folia-command-overlay='true'] {
+    align-items: flex-end !important;
+    padding: calc(var(--folia-safe-top, 0px) + 12px) 0 0 0 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: var(--ph-scrim) !important;
+}
+
+html[data-list-phone] [data-folia-command-overlay='true'] > div {
+    max-width: 100% !important;
+    width: 100% !important;
+}
+
+html[data-list-phone] [data-testid='command-palette-panel'] {
+    border-radius: var(--ph-radius-sheet) var(--ph-radius-sheet) 0 0 !important;
+    background: var(--ph-sheet) !important;
+    border: 1px solid var(--ph-border) !important;
+    border-bottom: none !important;
+    box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.36) !important;
+    padding-bottom: calc(var(--folia-safe-bottom, 0px) + 8px);
+}
+
+html[data-list-phone] [data-testid='command-palette-panel']::before {
+    content: '';
+    display: block;
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    margin: 10px auto 2px;
+    background: color-mix(in srgb, var(--text-primary) 22%, transparent);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 5. StatusToast 统一与安全区对齐
+ * ═══════════════════════════════════════════════════════════════════════════ */
+html[data-list-phone] .status-toast {
+    border-radius: var(--ph-radius-pill) !important;
+    background: var(--ph-chrome-bg) !important;
+    border: 1px solid var(--ph-border) !important;
+    box-shadow: var(--ph-chrome-shadow) !important;
+    color: var(--text-primary) !important;
+    -webkit-backdrop-filter: blur(12px) saturate(1.4) !important;
+    backdrop-filter: blur(12px) saturate(1.4) !important;
+    font-size: 13.5px !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 6. 下拉菜单（CustomSelect / ListMenu）统一圆角与触控行高
+ * ═══════════════════════════════════════════════════════════════════════════ */
+html[data-list-phone] [role='menu'],
+html[data-list-phone] [role='listbox'][data-custom-select-menu] {
+    border-radius: var(--ph-radius-card) !important;
+    background: var(--ph-sheet) !important;
+    border: 1px solid var(--ph-border-strong) !important;
+    box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.42) !important;
+}
+
+html[data-list-phone] [role='menu'] [role='menuitem'] {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    font-size: 14.5px;
+    border-radius: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ph-press,
+    .ph-press:active {
+        transition: none !important;
+        transform: none !important;
+    }
+}

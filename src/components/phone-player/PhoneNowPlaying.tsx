@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AnimatePresence, LayoutGroup, motion, useDragControls, type PanInfo } from 'framer-motion';
+import { AnimatePresence, motion, type PanInfo } from 'framer-motion';
 import {
-    ChevronDown, Disc3, Heart, ListMusic, ListOrdered, Loader2, MessageSquareQuote, Palette, Pause, Play,
-    SkipBack, SkipForward, Smartphone,
+    ChevronDown, Disc3, Heart, ListMusic, ListOrdered, Loader2, Palette, Pause, Play,
+    SkipBack, SkipForward, SlidersHorizontal, Smartphone,
 } from 'lucide-react';
 import type FloatingPlayerControls from '../FloatingPlayerControls';
 import { PlayerState } from '../../types';
@@ -13,74 +13,41 @@ import { setAndroidScreenOrientation, setAndroidSystemBarsHidden, useSafeAreaSto
 import { selectDisplayCoverUrl, selectDisplayPlayerState, selectDisplaySong, usePlaybackStore } from '../../stores/usePlaybackStore';
 import { getSizedCoverUrl } from '../../utils/coverUrl';
 import { formatSongName } from '../../utils/songNameFormatter';
+import { getContrastRatio } from '../../utils/themeColorMath';
 import PhoneLyrics from './PhoneLyrics';
+import PhonePlayerMoreSheet from './PhonePlayerMoreSheet';
 import PhoneQueue from './PhoneQueue';
 import PhoneScrubber from './PhoneScrubber';
-import { usePhonePlayerStore, usePhoneScreenShape, type PhonePlayerPane } from './phonePlayerStore';
+import { usePhonePlayerStore, usePhoneScreenShape, type PhonePlayerSheet } from './phonePlayerStore';
 import './phonePlayer.css';
 
 // src/components/phone-player/PhoneNowPlaying.tsx
-// 手机的播放页：Apple Music「正在播放」的样子和 Folia 的歌词动画合成一页。
-// - 封面：从底下滑上来的一整页，底色是糊开的封面；大封面（暂停时缩小）、歌名歌手、喜欢；进度条；
-//   上一首 / 播放 / 下一首收在一颗胶囊里；最底下两颗胶囊：歌词、接下来播放。按住顶上往下拉收回去。
-// - 歌词：就是 Folia 的歌词动画（App 这时才挂 visualizer），这一页变透明，只在上下留胶囊：顶上是歌名、歌词样式、
-//   「歌词列表」（Apple 那种整篇歌词，点一行跳过去，盖在动画上的一张单子），底下是进度和播放胶囊。
-//   点动画任何地方收起 / 露出胶囊，不碰它几秒也自己收起。
-// - 横屏：一律歌词动画全屏（系统栏也藏起来），点一下露出播放胶囊和「退出横屏」。
-// 没有音量条（用手机的音量键），没有「更多」。收到的 props 和底部胶囊同一份（buildAppOverlaysModel 的 floatingControls）。
-// 胶囊不用 backdrop-filter：底下的歌词动画每帧都在变，模糊要每帧重算，手机上就卡；用半透明的实色。
+// 统一的移动端 Folia 视觉播放页（方案 A）：
+// - 移除类 Apple Music 大封面页与模糊背景，进入播放页直接展示全屏 Folia 视觉舞台（SceneHost）；
+// - 竖屏与横屏共用一套自适应明暗的极简 HUD（无 backdrop-filter，保证底层动画 120Hz 流畅）与统一底部抽屉；
+// - 底部抽屉承接「歌词列表 / 待播队列 / 调校」，打开抽屉时不卸载底层 SceneHost，切换零卡顿。
 
 type PhoneNowPlayingProps = React.ComponentProps<typeof FloatingPlayerControls>;
 
-/** 往下拉过这么多，或者甩得够快，松手就收回去。 */
-const DISMISS_OFFSET = 140;
-const DISMISS_VELOCITY = 700;
-const SHEET_SPRING = { type: 'spring' as const, stiffness: 340, damping: 38, mass: 0.9 };
-const ART_SPRING = { type: 'spring' as const, stiffness: 260, damping: 26 };
-/** 歌词动画上的胶囊，不碰它这么久就收起。 */
 const CHROME_IDLE_MS = 4000;
-const FADE = { duration: 0.22, ease: [0.2, 0, 0, 1] as const };
+const DISMISS_OFFSET = 96;
+const DISMISS_VELOCITY = 520;
+const FADE = { duration: 0.2, ease: [0.22, 1, 0.36, 1] as const };
+const SHEET_TRANSITION = { duration: 0.28, ease: [0.22, 1, 0.36, 1] as const };
 
-/** 糊开的封面：画进一块 48px 的 canvas（canvas 自带的 filter 只算这一次），再用 CSS 放大铺满。跨域封面画进去也照样显示。 */
-const BlurredCover: React.FC<{ url: string | null; drifting: boolean }> = ({ url, drifting }) => {
-    const canvasRef = useRef<HTMLCanvasElement>(null);
-    const [ready, setReady] = useState(false);
-    useEffect(() => {
-        setReady(false);
-        if (!url) return undefined;
-        let cancelled = false;
-        const image = new Image();
-        image.decoding = 'async';
-        image.onload = () => {
-            const canvas = canvasRef.current;
-            const context = canvas?.getContext('2d');
-            if (cancelled || !canvas || !context) return;
-            context.clearRect(0, 0, canvas.width, canvas.height);
-            context.filter = 'blur(5px) saturate(1.7)';
-            context.drawImage(image, -6, -6, canvas.width + 12, canvas.height + 12);
-            setReady(true);
-        };
-        image.src = url;
-        return () => {
-            cancelled = true;
-        };
-    }, [url]);
-    return (
-        <div aria-hidden className="absolute inset-0 overflow-hidden bg-[#1d1d20]">
-            <canvas
-                ref={canvasRef}
-                width={48}
-                height={48}
-                className={`phone-player-bg ${drifting ? 'is-spinning' : ''}`}
-                style={{ opacity: ready ? 1 : 0 }}
-            />
-            <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.12)_0%,rgba(0,0,0,0.28)_45%,rgba(0,0,0,0.58)_100%)]" />
-        </div>
-    );
+/** 判断视觉舞台底色是否偏浅，决定 HUD 胶囊用浅色墨水还是深色墨水。 */
+const isLightBackdrop = (isDaylight: boolean, bgColor?: string): boolean => {
+    if (!bgColor || !bgColor.startsWith('#')) return isDaylight;
+    return getContrastRatio('#101014', bgColor) > getContrastRatio('#ffffff', bgColor);
 };
 
-const IconButton: React.FC<{
-    label: string; onClick: () => void; disabled?: boolean; active?: boolean; className?: string; children: React.ReactNode;
+const HudIconButton: React.FC<{
+    label: string;
+    onClick: () => void;
+    disabled?: boolean;
+    active?: boolean;
+    className?: string;
+    children: React.ReactNode;
 }> = ({ label, onClick, disabled, active, className = '', children }) => (
     <button
         type="button"
@@ -89,21 +56,26 @@ const IconButton: React.FC<{
         aria-pressed={active}
         onClick={onClick}
         disabled={disabled}
-        className={`phone-player-press grid place-items-center rounded-full transition disabled:opacity-30 ${active ? 'bg-white/90 text-black' : ''} ${className}`}
+        className={`pp-hud ph-press grid place-items-center rounded-full disabled:opacity-35 ${active ? 'is-active' : ''} ${className}`}
     >
         {children}
     </button>
 );
 
-/** 一颗胶囊按钮：图标加一个字，选中时白底黑字。 */
-const PillButton: React.FC<{ icon: React.ReactNode; label: string; active?: boolean; onClick: () => void; compact?: boolean }> = ({ icon, label, active = false, onClick, compact = false }) => (
+const HudPillButton: React.FC<{
+    icon: React.ReactNode;
+    label: string;
+    active?: boolean;
+    compact?: boolean;
+    onClick: () => void;
+}> = ({ icon, label, active = false, compact = false, onClick }) => (
     <button
         type="button"
         onClick={onClick}
         aria-pressed={active}
         aria-label={label}
         title={label}
-        className={`pp-capsule phone-player-press flex h-11 shrink-0 items-center justify-center gap-2 ${compact ? 'w-11' : 'px-4'} text-[14px] font-semibold ${active ? 'is-active' : ''}`}
+        className={`pp-hud ph-press flex h-11 shrink-0 items-center justify-center gap-2 ${compact ? 'w-11' : 'px-4'} text-[13.5px] font-semibold ${active ? 'is-active' : ''}`}
     >
         {icon}
         {!compact && <span>{label}</span>}
@@ -112,129 +84,154 @@ const PillButton: React.FC<{ icon: React.ReactNode; label: string; active?: bool
 
 const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
     currentTime, lyricCurrentTime, duration, canTogglePlay = false, controlsDisabled = false, lyrics, loopMode,
-    onSeek, onTogglePlay, onToggleLoop, onNavigateBackFromPlayer, onSeekLyricTime, onPlayQueueSong, trackNavigation, slotContext,
+    theme, isDaylight, onSeek, onTogglePlay, onToggleLoop, onNavigateBackFromPlayer, onSeekLyricTime, onPlayQueueSong,
+    trackNavigation, slotContext,
 }) => {
     const { t } = useTranslation();
     const song = usePlaybackStore(selectDisplaySong);
     const coverUrl = usePlaybackStore(selectDisplayCoverUrl);
     const playerState = usePlaybackStore(selectDisplayPlayerState);
     const isLoading = usePlaybackStore(state => state.isLoadingToPlay);
-    const pane = usePhonePlayerStore(state => state.pane);
-    const setPane = usePhonePlayerStore(state => state.setPane);
+    const sheet = usePhonePlayerStore(state => state.sheet);
+    const setSheet = usePhonePlayerStore(state => state.setSheet);
+    const closeSheet = usePhonePlayerStore(state => state.closeSheet);
     const shape = usePhoneScreenShape();
     const landscape = shape === 'landscape';
-    const visual = landscape || pane === 'lyrics';
     const safe = useSafeAreaStore();
     const reduced = useReducedMotionFor('uiMicroMotion');
-    const dragControls = useDragControls();
-    const [lyricsSheet, setLyricsSheet] = useState(false);
-    // 歌词动画上的胶囊露没露出来：竖屏进来时露着，横屏进来时全屏。
     const [chromeShown, setChromeShown] = useState(!landscape);
+    const [scrubbing, setScrubbing] = useState(false);
+    const [touchSeq, setTouchSeq] = useState(0);
     const idleTimer = useRef(0);
+    const topSwipeStartY = useRef<number | null>(null);
+    const lightHud = useMemo(() => isLightBackdrop(isDaylight, theme?.backgroundColor), [isDaylight, theme?.backgroundColor]);
+
     const isPlaying = playerState === PlayerState.PLAYING;
-    const art = coverUrl ? getSizedCoverUrl(coverUrl, 800) : null;
     const smallArt = coverUrl ? getSizedCoverUrl(coverUrl, 120) : null;
     const close = useCallback(() => onNavigateBackFromPlayer?.(), [onNavigateBackFromPlayer]);
+    const touched = useCallback(() => setTouchSeq(seq => seq + 1), []);
 
-    // 离开播放页时回到封面、交回屏幕方向和系统栏：下次进来是正常的样子。
+    // 离开播放页时收起抽屉、恢复系统栏与屏幕方向设定。
     useEffect(() => () => {
-        usePhonePlayerStore.setState({ pane: 'artwork' });
+        usePhonePlayerStore.getState().closeSheet();
         setAndroidSystemBarsHidden(false);
         setAndroidScreenOrientation('auto');
     }, []);
 
-    // 横屏：系统栏藏起来、胶囊收起；转回竖屏时放回来。
+    // 横竖屏切换：横屏自动隐藏系统栏并进入纯净全屏；竖屏恢复系统栏与 HUD。
     useEffect(() => {
         setAndroidSystemBarsHidden(landscape);
         setChromeShown(!landscape);
-        setLyricsSheet(false);
-    }, [landscape]);
+        if (landscape) closeSheet();
+    }, [landscape, closeSheet]);
 
-    // 歌词动画上：不碰它几秒，胶囊自己收起（歌词单子开着时不收；手指碰一下胶囊重新计时）。
-    const [touchSeq, setTouchSeq] = useState(0);
-    const touched = () => setTouchSeq(seq => seq + 1);
+    // 无操作 4 秒自动淡出 HUD；正在拖动进度条或打开底部抽屉时暂停计时。
     useEffect(() => {
         window.clearTimeout(idleTimer.current);
-        if (!visual || lyricsSheet || !chromeShown) return undefined;
+        if (!chromeShown || scrubbing || sheet !== 'none') return undefined;
         idleTimer.current = window.setTimeout(() => setChromeShown(false), CHROME_IDLE_MS);
         return () => window.clearTimeout(idleTimer.current);
-    }, [visual, lyricsSheet, chromeShown, touchSeq]);
-    useEffect(() => {
-        if (!visual) setChromeShown(true);
-    }, [visual]);
+    }, [chromeShown, scrubbing, sheet, touchSeq]);
 
-    // 点歌词动画（不是胶囊）：收起 / 露出胶囊。点击照样传给动画（有的样式点一行能跳过去）。
+    // 点击视觉舞台空白区切换 HUD 显隐（事件照旧传递给支持点行跳转的歌词样式）。
     useEffect(() => {
-        if (!visual) return undefined;
         const onClick = (event: MouseEvent) => {
             const target = event.target as Element | null;
             if (!target?.closest?.('[data-testid="player-visual-surface"]')) return;
+            if (usePhonePlayerStore.getState().sheet !== 'none') {
+                usePhonePlayerStore.getState().closeSheet();
+                return;
+            }
             setChromeShown(shown => !shown);
         };
         document.addEventListener('click', onClick, true);
         return () => document.removeEventListener('click', onClick, true);
-    }, [visual]);
+    }, []);
 
-    // 返回键：先收起歌词单子，再把歌词 / 清单换回封面；都没有才交给宿主（收起播放页）。
+    // 返回键（Escape）：先关底抽屉；没有抽屉时放行给宿主收起播放页。
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key !== 'Escape' || event.defaultPrevented) return;
-            if (document.querySelector('[aria-modal="true"]')) return;
-            const consume = () => {
+            if (document.querySelector('[data-folia-sheet="true"], [data-folia-command-overlay="true"], [data-folia-settings-overlay="true"]')) return;
+            if (usePhonePlayerStore.getState().sheet !== 'none') {
                 event.preventDefault();
                 event.stopImmediatePropagation();
-            };
-            if (lyricsSheet) {
-                consume();
-                setLyricsSheet(false);
-            } else if (!landscape && usePhonePlayerStore.getState().pane !== 'artwork') {
-                consume();
-                usePhonePlayerStore.getState().setPane('artwork');
+                usePhonePlayerStore.getState().closeSheet();
             }
         };
         window.addEventListener('keydown', onKeyDown, true);
         return () => window.removeEventListener('keydown', onKeyDown, true);
-    }, [lyricsSheet, landscape]);
+    }, []);
 
-    const startDrag = (event: React.PointerEvent) => {
-        if (visual) return;
-        dragControls.start(event);
-    };
-    const onDragEnd = (_event: unknown, info: PanInfo) => {
-        if (info.offset.y > DISMISS_OFFSET || info.velocity.y > DISMISS_VELOCITY) close();
-    };
-
-    const seekLine = (lyricSeconds: number) => {
+    const seekLine = useCallback((lyricSeconds: number) => {
         if (onSeekLyricTime) {
             onSeekLyricTime(lyricSeconds);
             return;
         }
         const offset = (lyricCurrentTime?.get() ?? currentTime.get()) - currentTime.get();
         onSeek(Math.max(0, lyricSeconds - offset));
+    }, [currentTime, lyricCurrentTime, onSeek, onSeekLyricTime]);
+
+    const toggleSheet = useCallback((target: Exclude<PhonePlayerSheet, 'none'>) => {
+        touched();
+        setSheet(sheet === target ? 'none' : target);
+    }, [setSheet, sheet, touched]);
+
+    const onSheetDragEnd = (_event: unknown, info: PanInfo) => {
+        if (info.offset.y > DISMISS_OFFSET || info.velocity.y > DISMISS_VELOCITY) {
+            closeSheet();
+        }
     };
 
-    const togglePane = (next: PhonePlayerPane) => setPane(pane === next ? 'artwork' : next);
+    // 顶栏向下划一段收起播放页回到首页。
+    const onTopPointerDown = (event: React.PointerEvent) => {
+        touched();
+        topSwipeStartY.current = event.clientY;
+    };
+    const onTopPointerUp = (event: React.PointerEvent) => {
+        if (topSwipeStartY.current !== null && event.clientY - topSwipeStartY.current > 72) {
+            close();
+        }
+        topSwipeStartY.current = null;
+    };
 
     if (!song) return null;
 
     const playIcon = (size: number) => (isLoading && !canTogglePlay
-        ? <Loader2 size={size - 4} className="animate-spin" />
+        ? <Loader2 size={size - 3} className="animate-spin" />
         : isPlaying
             ? <Pause size={size} fill="currentColor" strokeWidth={0} />
             : <Play size={size} fill="currentColor" strokeWidth={0} className="translate-x-0.5" />);
 
-    /** 上一首 / 播放 / 下一首：一颗胶囊。 */
-    const transport = (small = false) => (
-        <div className={`pp-capsule flex shrink-0 items-center ${small ? 'h-14 gap-1 px-1.5' : 'h-[68px] gap-3 px-2.5'}`}>
-            <IconButton label={t('options.playerControlSlotAction_prev')} onClick={() => trackNavigation?.onPrev()} disabled={!trackNavigation?.canPrev} className={small ? 'h-11 w-11' : 'h-14 w-14'}>
-                <SkipBack size={small ? 21 : 25} fill="currentColor" strokeWidth={1.5} />
-            </IconButton>
-            <IconButton label={t(isPlaying ? 'ui.pause' : 'ui.play')} onClick={onTogglePlay} disabled={!canTogglePlay || controlsDisabled} className={`bg-white text-black ${small ? 'h-11 w-11' : 'h-14 w-14'}`}>
-                {playIcon(small ? 21 : 26)}
-            </IconButton>
-            <IconButton label={t('options.playerControlSlotAction_next')} onClick={() => trackNavigation?.onNext()} disabled={!trackNavigation?.canNext} className={small ? 'h-11 w-11' : 'h-14 w-14'}>
-                <SkipForward size={small ? 21 : 25} fill="currentColor" strokeWidth={1.5} />
-            </IconButton>
+    const transport = (compact = false) => (
+        <div className={`pp-hud flex shrink-0 items-center ${compact ? 'h-[54px] gap-1 px-1.5' : 'h-[66px] gap-2.5 px-2'}`}>
+            <button
+                type="button"
+                aria-label={t('options.playerControlSlotAction_prev')}
+                onClick={() => trackNavigation?.onPrev()}
+                disabled={!trackNavigation?.canPrev}
+                className={`ph-press grid place-items-center rounded-full disabled:opacity-30 ${compact ? 'h-11 w-11' : 'h-[52px] w-[52px]'}`}
+            >
+                <SkipBack size={compact ? 20 : 24} fill="currentColor" strokeWidth={1.5} />
+            </button>
+            <button
+                type="button"
+                aria-label={t(isPlaying ? 'ui.pause' : 'ui.play')}
+                onClick={onTogglePlay}
+                disabled={!canTogglePlay || controlsDisabled}
+                className={`pp-play-primary ph-press grid place-items-center rounded-full disabled:opacity-35 ${compact ? 'h-11 w-11' : 'h-[52px] w-[52px]'}`}
+            >
+                {playIcon(compact ? 20 : 25)}
+            </button>
+            <button
+                type="button"
+                aria-label={t('options.playerControlSlotAction_next')}
+                onClick={() => trackNavigation?.onNext()}
+                disabled={!trackNavigation?.canNext}
+                className={`ph-press grid place-items-center rounded-full disabled:opacity-30 ${compact ? 'h-11 w-11' : 'h-[52px] w-[52px]'}`}
+            >
+                <SkipForward size={compact ? 20 : 24} fill="currentColor" strokeWidth={1.5} />
+            </button>
         </div>
     );
 
@@ -245,218 +242,223 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
             onCommit={onSeek}
             disabled={controlsDisabled || duration <= 0}
             label={t('phonePlayer.progress')}
+            onDragStateChange={setScrubbing}
+            lightSurface={lightHud}
         />
     );
 
-    const likeButton = (size: number, className = 'h-9 w-9') => (
-        <IconButton
-            label={t('options.playerControlSlotAction_like')}
-            onClick={slotContext.onLike}
-            disabled={slotContext.likeDisabled}
-            className={`pp-capsule shrink-0 ${className}`}
-        >
-            <Heart size={size} fill={slotContext.isLiked ? 'currentColor' : 'none'} className={slotContext.isLiked ? 'text-[#ff375f]' : ''} />
-        </IconButton>
-    );
+    const sheetTitle = sheet === 'lyrics'
+        ? t('phonePlayer.lyricsList')
+        : sheet === 'queue'
+            ? t('phonePlayer.upNext')
+            : t('phonePlayer.controls');
 
-    const lyricsSheetView = (
-        <AnimatePresence>
-            {lyricsSheet && (
-                <motion.div
-                    key="lyrics-sheet"
-                    className="pointer-events-auto absolute inset-x-0 bottom-0 z-[3] flex flex-col rounded-t-[28px] bg-[rgba(18,18,22,0.94)] text-white shadow-[0_-18px_48px_rgba(0,0,0,0.45)]"
-                    style={{ top: safe.top + 72, paddingBottom: safe.bottom }}
-                    initial={reduced ? { opacity: 0 } : { y: '100%' }}
-                    animate={reduced ? { opacity: 1 } : { y: 0 }}
-                    exit={reduced ? { opacity: 0 } : { y: '100%' }}
-                    transition={SHEET_SPRING}
-                >
-                    <div className="flex shrink-0 items-center gap-2 px-5 pb-1 pt-3">
-                        <h2 className="min-w-0 flex-1 truncate text-[17px] font-bold">{t('phonePlayer.lyricsList')}</h2>
-                        <IconButton label={t('ui.close')} onClick={() => setLyricsSheet(false)} className="pp-capsule h-9 w-9">
-                            <ChevronDown size={20} />
-                        </IconButton>
-                    </div>
-                    <div className="min-h-0 flex-1">
-                        <PhoneLyrics lyrics={lyrics} time={lyricCurrentTime ?? currentTime} onSeekLine={seekLine} />
-                    </div>
-                </motion.div>
-            )}
-        </AnimatePresence>
-    );
-
-    // —— 横屏：歌词动画全屏，点一下露出播放胶囊和「退出横屏」。 ——
-    if (landscape) {
-        return (
-            <motion.div
-                key="phone-player-landscape"
-                data-phone-player="landscape"
-                className="pointer-events-none fixed inset-0 z-[95] text-white"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-            >
-                <AnimatePresence>
-                    {chromeShown && (
-                        <motion.div key="chrome" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={FADE}>
-                            <div className="absolute inset-x-0 bottom-0 h-40 bg-[linear-gradient(0deg,rgba(0,0,0,0.45),transparent)]" />
-                            <div className="pointer-events-auto absolute right-6 top-4" onPointerDown={touched}>
-                                <PillButton
-                                    icon={<Smartphone size={18} />}
-                                    label={t('phonePlayer.exitLandscape')}
-                                    onClick={() => setAndroidScreenOrientation('portrait')}
-                                />
-                            </div>
-                            <div className="pointer-events-auto absolute bottom-5 left-1/2 flex w-[min(620px,84vw)] items-center gap-4" style={{ transform: 'translateX(-50%)' }} onPointerDown={touched}>
-                                {transport(true)}
-                                <div className="min-w-0 flex-1 pt-4">{scrubber}</div>
-                            </div>
-                        </motion.div>
-                    )}
-                </AnimatePresence>
-            </motion.div>
-        );
-    }
-
-    // —— 歌词（Folia 的歌词动画）：透明的一页，上下几颗胶囊。 ——
-    if (visual) {
-        return (
-            <motion.div
-                key="phone-player-visual"
-                data-phone-player="visual"
-                className="pointer-events-none fixed inset-0 z-[95] text-white"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={FADE}
-            >
-                <AnimatePresence>
-                    {chromeShown && (
-                        <motion.div key="chrome" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={FADE}>
-                            <div className="absolute inset-x-0 top-0 h-36 bg-[linear-gradient(180deg,rgba(0,0,0,0.42),transparent)]" />
-                            <div className="absolute inset-x-0 bottom-0 h-64 bg-[linear-gradient(0deg,rgba(0,0,0,0.5),transparent)]" />
-                            <div className="pointer-events-auto absolute inset-x-0 flex items-center gap-2 px-4" style={{ top: safe.top + 10 }} onPointerDown={touched}>
-                                <button type="button" onClick={() => setPane('artwork')} aria-label={t('phonePlayer.showArtwork')} className="pp-capsule phone-player-press flex h-12 min-w-0 flex-1 items-center gap-2.5 pl-1.5 pr-4 text-left">
-                                    <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-[999px] bg-white/10">
-                                        {smallArt ? <img src={smallArt} alt="" draggable={false} className="h-full w-full object-cover" /> : <Disc3 size={18} />}
-                                    </span>
-                                    <span className="min-w-0 flex-1">
-                                        <span className="block truncate text-[14px] font-semibold leading-[18px]">{formatSongName(song)}</span>
-                                        <span className="block truncate text-[12px] leading-4 opacity-65">{getSongArtistLabel(song)}</span>
-                                    </span>
-                                </button>
-                                {likeButton(18, 'h-11 w-11')}
-                                <PillButton compact icon={<Palette size={19} />} label={t('options.playerControlSlotAction_lyricStyle')} onClick={() => slotContext.invokeCommandById('visualizer-picker')} />
-                                <PillButton compact icon={<ListOrdered size={19} />} label={t('phonePlayer.lyricsList')} active={lyricsSheet} onClick={() => setLyricsSheet(open => !open)} />
-                            </div>
-                            <div className="pointer-events-auto absolute inset-x-0 flex flex-col items-center gap-3 px-6" style={{ bottom: safe.bottom + 14 }} onPointerDown={touched}>
-                                <div className="w-full">{scrubber}</div>
-                                {transport()}
-                                <div className="flex gap-2.5">
-                                    <PillButton icon={<MessageSquareQuote size={18} />} label={t('phonePlayer.lyrics')} active onClick={() => setPane('artwork')} />
-                                    <PillButton icon={<ListMusic size={18} />} label={t('phonePlayer.upNext')} onClick={() => setPane('queue')} />
-                                </div>
-                            </div>
-                        </motion.div>
-                    )}
-                </AnimatePresence>
-                {lyricsSheetView}
-            </motion.div>
-        );
-    }
-
-    // —— 封面和待播清单：从底下滑上来的一整页。 ——
     return (
         <motion.div
-            key="phone-player"
-            role="dialog"
-            aria-label={t('libraryList.expandPlayer')}
-            data-phone-player="artwork"
-            className="fixed inset-0 z-[95] flex flex-col overflow-hidden text-white"
-            initial={reduced ? { opacity: 0 } : { y: '100%' }}
-            animate={reduced ? { opacity: 1 } : { y: 0 }}
-            exit={reduced ? { opacity: 0 } : { y: '100%', transition: { duration: 0.3, ease: [0.3, 0, 0.8, 0.15] } }}
-            transition={SHEET_SPRING}
-            drag="y"
-            dragListener={false}
-            dragControls={dragControls}
-            dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0, bottom: 0.9 }}
-            dragMomentum={false}
-            onDragEnd={onDragEnd}
+            key="phone-visual-player"
+            data-phone-player={landscape ? 'landscape' : 'visual'}
+            data-hud-tone={lightHud ? 'light' : 'dark'}
+            className={`pp-root pointer-events-none fixed inset-0 z-[95] ${lightHud ? 'is-light' : ''}`}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={FADE}
         >
-            <BlurredCover url={smallArt} drifting={isPlaying && !reduced} />
+            <AnimatePresence>
+                {chromeShown && (
+                    <motion.div
+                        key="hud"
+                        className="absolute inset-0"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={FADE}
+                    >
+                        {/* 柔和边缘压暗 / 提亮：提升 HUD 可读性而不遮挡视觉主体 */}
+                        <div className="pp-edge-top pointer-events-none absolute inset-x-0 top-0 h-32" />
+                        <div className="pp-edge-bottom pointer-events-none absolute inset-x-0 bottom-0 h-60" />
 
-            <div className="relative z-[1] flex shrink-0 touch-none justify-center pb-2" style={{ paddingTop: safe.top + 8 }} onPointerDown={startDrag}>
-                <button type="button" onClick={close} aria-label={t('phonePlayer.collapse')} className="flex h-6 w-16 items-start justify-center">
-                    <span className="h-[5px] w-10 rounded-[999px] bg-white/45" />
-                </button>
-            </div>
-
-            <LayoutGroup>
-                <div className="relative z-[1] flex min-h-0 flex-1 flex-col">
-                    {pane === 'artwork' ? (
-                        <div className="flex min-h-0 flex-1 touch-none flex-col" onPointerDown={startDrag}>
-                            <div className="grid min-h-0 flex-1 place-items-center px-7">
-                                <motion.div
-                                    layoutId="phone-player-art"
-                                    className="aspect-square overflow-hidden rounded-[14px] bg-white/10 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.55)]"
-                                    style={{ width: 'min(calc(100vw - 56px), 100%, 50vh)' }}
-                                    animate={{ scale: isPlaying ? 1 : 0.84 }}
-                                    transition={ART_SPRING}
+                        {landscape ? (
+                            <>
+                                {/* 横屏顶栏：左上返回，右上退出横屏 */}
+                                <div
+                                    className="pointer-events-auto absolute inset-x-0 flex items-center justify-between px-5"
+                                    style={{ top: Math.max(12, safe.top + 6) }}
+                                    onPointerDown={touched}
                                 >
-                                    {art ? <img src={art} alt="" draggable={false} decoding="async" className="h-full w-full object-cover" /> : <span className="grid h-full w-full place-items-center"><Disc3 size={64} className="opacity-40" /></span>}
-                                </motion.div>
-                            </div>
-                            <div className="flex shrink-0 items-center gap-2.5 px-7 pt-4">
-                                <div className="min-w-0 flex-1">
-                                    <h1 className="truncate text-[21px] font-bold leading-7">{formatSongName(song)}</h1>
-                                    <p className="truncate text-[17px] leading-6 opacity-65">{getSongArtistLabel(song)}</p>
+                                    <HudIconButton label={t('phonePlayer.collapse')} onClick={close} className="h-11 w-11">
+                                        <ChevronDown size={22} />
+                                    </HudIconButton>
+                                    <HudPillButton
+                                        icon={<Smartphone size={17} />}
+                                        label={t('phonePlayer.exitLandscape')}
+                                        onClick={() => setAndroidScreenOrientation('portrait')}
+                                    />
                                 </div>
-                                {likeButton(18)}
-                            </div>
-                        </div>
-                    ) : (
-                        <>
-                            <div className="flex shrink-0 touch-none items-center gap-3 px-6 pb-3" onPointerDown={startDrag}>
-                                <motion.div layoutId="phone-player-art" className="h-14 w-14 shrink-0 overflow-hidden rounded-[8px] bg-white/10 shadow-[0_8px_20px_-6px_rgba(0,0,0,0.5)]" transition={ART_SPRING}>
-                                    {art ? <img src={art} alt="" draggable={false} className="h-full w-full object-cover" /> : <span className="grid h-full w-full place-items-center"><Disc3 size={22} className="opacity-40" /></span>}
-                                </motion.div>
-                                <div className="min-w-0 flex-1">
-                                    <p className="truncate text-[16px] font-bold leading-6">{formatSongName(song)}</p>
-                                    <p className="truncate text-[14px] leading-5 opacity-65">{getSongArtistLabel(song)}</p>
-                                </div>
-                                {likeButton(17)}
-                            </div>
-                            <motion.div
-                                key="queue"
-                                className="min-h-0 flex-1"
-                                initial={{ opacity: 0, y: 16 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                transition={{ duration: 0.28, ease: [0.05, 0.7, 0.1, 1] }}
-                            >
-                                <PhoneQueue
-                                    onPlaySong={onPlayQueueSong}
-                                    loopMode={loopMode}
-                                    onToggleLoop={onToggleLoop}
-                                    onShuffle={slotContext.onShuffle}
-                                    canShuffle={slotContext.canShuffle && !controlsDisabled}
-                                    controlsDisabled={controlsDisabled}
-                                />
-                            </motion.div>
-                        </>
-                    )}
-                </div>
-            </LayoutGroup>
 
-            <div className="relative z-[1] flex shrink-0 flex-col items-center gap-3 px-7 pt-3" style={{ paddingBottom: safe.bottom + 14 }}>
-                <div className="w-full">{scrubber}</div>
-                {transport()}
-                <div className="flex gap-2.5">
-                    <PillButton icon={<MessageSquareQuote size={18} />} label={t('phonePlayer.lyrics')} onClick={() => togglePane('lyrics')} />
-                    <PillButton icon={<ListMusic size={18} />} label={t('phonePlayer.upNext')} active={pane === 'queue'} onClick={() => togglePane('queue')} />
-                </div>
-            </div>
+                                {/* 横屏底栏：紧凑播控 + 进度条 + 快捷入口 */}
+                                <div
+                                    className="pointer-events-auto absolute left-1/2 flex w-[min(680px,88vw)] items-center gap-3.5"
+                                    style={{ bottom: Math.max(14, safe.bottom + 10), transform: 'translateX(-50%)' }}
+                                    onPointerDown={touched}
+                                >
+                                    {transport(true)}
+                                    <div className="min-w-0 flex-1 pt-3.5">{scrubber}</div>
+                                    <HudIconButton label={t('options.playerControlSlotAction_lyricStyle')} onClick={() => slotContext.invokeCommandById('visualizer-picker')} className="h-11 w-11">
+                                        <Palette size={18} />
+                                    </HudIconButton>
+                                    <HudIconButton label={t('phonePlayer.lyricsList')} active={sheet === 'lyrics'} onClick={() => toggleSheet('lyrics')} className="h-11 w-11">
+                                        <ListOrdered size={18} />
+                                    </HudIconButton>
+                                </div>
+                            </>
+                        ) : (
+                            <>
+                                {/* 竖屏顶栏：返回 + 歌曲胶囊（点开调校）+ 喜欢 + 样式切换；支持下拉收起播放页 */}
+                                <div
+                                    className="pointer-events-auto absolute inset-x-0 flex items-center gap-2 px-4"
+                                    style={{ top: safe.top + 10 }}
+                                    onPointerDown={onTopPointerDown}
+                                    onPointerUp={onTopPointerUp}
+                                >
+                                    <HudIconButton label={t('phonePlayer.collapse')} onClick={close} className="h-11 w-11 shrink-0">
+                                        <ChevronDown size={22} />
+                                    </HudIconButton>
+                                    <button
+                                        type="button"
+                                        onClick={() => toggleSheet('more')}
+                                        aria-label={song.name}
+                                        className="pp-hud ph-press flex h-11 min-w-0 flex-1 items-center gap-2.5 pl-1.5 pr-3.5 text-left"
+                                    >
+                                        <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-black/15">
+                                            {smallArt ? <img src={smallArt} alt="" draggable={false} decoding="async" className="h-full w-full object-cover" /> : <Disc3 size={16} />}
+                                        </span>
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block truncate text-[13.5px] font-semibold leading-[17px]">{formatSongName(song)}</span>
+                                            <span className="block truncate text-[11.5px] leading-[15px] opacity-65">{getSongArtistLabel(song)}</span>
+                                        </span>
+                                    </button>
+                                    <HudIconButton
+                                        label={t('options.playerControlSlotAction_like')}
+                                        onClick={slotContext.onLike}
+                                        disabled={slotContext.likeDisabled}
+                                        className="h-11 w-11 shrink-0"
+                                    >
+                                        <Heart size={19} fill={slotContext.isLiked ? 'currentColor' : 'none'} className={slotContext.isLiked ? 'text-[#ff375f]' : ''} />
+                                    </HudIconButton>
+                                    <HudIconButton
+                                        label={t('options.playerControlSlotAction_lyricStyle')}
+                                        onClick={() => slotContext.invokeCommandById('visualizer-picker')}
+                                        className="h-11 w-11 shrink-0"
+                                    >
+                                        <Palette size={19} />
+                                    </HudIconButton>
+                                </div>
+
+                                {/* 竖屏底栏：进度条 + 播控胶囊 + 三颗统一抽屉入口 */}
+                                <div
+                                    className="pointer-events-auto absolute inset-x-0 flex flex-col items-center gap-3 px-5"
+                                    style={{ bottom: safe.bottom + 14 }}
+                                    onPointerDown={touched}
+                                >
+                                    <div className="w-full">{scrubber}</div>
+                                    {transport(false)}
+                                    <div className="flex items-center justify-center gap-2">
+                                        <HudPillButton
+                                            icon={<ListOrdered size={17} />}
+                                            label={t('phonePlayer.lyricsList')}
+                                            active={sheet === 'lyrics'}
+                                            onClick={() => toggleSheet('lyrics')}
+                                        />
+                                        <HudPillButton
+                                            icon={<ListMusic size={17} />}
+                                            label={t('phonePlayer.upNext')}
+                                            active={sheet === 'queue'}
+                                            onClick={() => toggleSheet('queue')}
+                                        />
+                                        <HudPillButton
+                                            icon={<SlidersHorizontal size={17} />}
+                                            label={t('phonePlayer.controls')}
+                                            active={sheet === 'more'}
+                                            onClick={() => toggleSheet('more')}
+                                        />
+                                    </div>
+                                </div>
+                            </>
+                        )}
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* 统一底部抽屉：采用全端一致的 --ph-sheet 材质，不卸载底层视觉舞台 */}
+            <AnimatePresence>
+                {sheet !== 'none' && (
+                    <div className="pointer-events-auto fixed inset-0 z-[3] flex items-end justify-center">
+                        <motion.div
+                            aria-hidden
+                            className="absolute inset-0 bg-black/45"
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            transition={FADE}
+                            onClick={closeSheet}
+                        />
+                        <motion.section
+                            key={sheet}
+                            role="dialog"
+                            aria-label={sheetTitle}
+                            data-phone-player-sheet={sheet}
+                            className="pp-sheet relative z-[1] flex w-full flex-col overflow-hidden"
+                            style={{
+                                height: sheet === 'more' ? 'min(72dvh, 620px)' : `calc(100dvh - ${safe.top + 84}px)`,
+                                paddingBottom: safe.bottom,
+                            }}
+                            initial={reduced ? { opacity: 0 } : { y: '100%' }}
+                            animate={reduced ? { opacity: 1 } : { y: 0 }}
+                            exit={reduced ? { opacity: 0 } : { y: '100%' }}
+                            transition={SHEET_TRANSITION}
+                            drag={reduced ? false : 'y'}
+                            dragConstraints={{ top: 0, bottom: 0 }}
+                            dragElastic={{ top: 0, bottom: 0.75 }}
+                            dragMomentum={false}
+                            onDragEnd={onSheetDragEnd}
+                        >
+                            <div className="flex shrink-0 flex-col items-center pt-2.5">
+                                <span className="ph-sheet-handle" aria-hidden />
+                                <div className="flex w-full items-center gap-2 px-5 pb-2 pt-2">
+                                    <h2 className="min-w-0 flex-1 truncate text-[18px] font-bold tracking-[-0.02em]">{sheetTitle}</h2>
+                                    <button
+                                        type="button"
+                                        aria-label={t('ui.close')}
+                                        onClick={closeSheet}
+                                        className="ph-press grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--ph-surface-strong)]"
+                                    >
+                                        <ChevronDown size={19} />
+                                    </button>
+                                </div>
+                            </div>
+                            <div className="min-h-0 flex-1" onPointerDown={event => event.stopPropagation()}>
+                                {sheet === 'lyrics' && (
+                                    <PhoneLyrics lyrics={lyrics} time={lyricCurrentTime ?? currentTime} onSeekLine={seekLine} />
+                                )}
+                                {sheet === 'queue' && (
+                                    <PhoneQueue
+                                        onPlaySong={onPlayQueueSong}
+                                        loopMode={loopMode}
+                                        onToggleLoop={onToggleLoop}
+                                        onShuffle={slotContext.onShuffle}
+                                        canShuffle={slotContext.canShuffle && !controlsDisabled}
+                                        controlsDisabled={controlsDisabled}
+                                    />
+                                )}
+                                {sheet === 'more' && (
+                                    <PhonePlayerMoreSheet song={song} slotContext={slotContext} onClose={closeSheet} />
+                                )}
+                            </div>
+                        </motion.section>
+                    </div>
+                )}
+            </AnimatePresence>
         </motion.div>
     );
 };
