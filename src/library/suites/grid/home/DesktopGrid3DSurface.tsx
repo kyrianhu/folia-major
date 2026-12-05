@@ -13,6 +13,7 @@ import { DEFAULT_DIRECTORY_SESSION_ID, hasDirectorySessionState } from '../../..
 import { homeCardToDirectoryItem } from '../../../core/directory/directoryItems';
 import { getLibraryDirectorySession, useLibraryDirectorySessionStore } from '../../../core/directory/useLibraryDirectorySessionStore';
 import { useHomeCardPosition } from '../../../../hooks/useHomeCardPosition';
+import { useIsPhoneViewport } from '../../../../hooks/usePhoneViewport';
 
 // src/library/suites/grid/home/DesktopGrid3DSurface.tsx
 // Shared desktop home surface that keeps Grid3D slider and GridMap controls visually consistent.
@@ -120,6 +121,7 @@ export const DesktopGrid3DSurface: React.FC<DesktopGrid3DSurfaceProps> = ({
         closingDirectoryKeyRef.current = null;
         if (closedKey) useLibraryDirectorySessionStore.getState().closeDirectory(closedKey);
     }, []);
+    const isPhone = useIsPhoneViewport();
     const chrome = gridChromeClassesFor(isDaylight);
     const { hiddenIds: hiddenPlaylistIds, toggleHidden: togglePlaylistHidden } = useHiddenCollections(playlistVisibilityScope);
     const { focusedIndex, onFocusedIndexChange } = useHomeCardPosition(
@@ -154,9 +156,12 @@ export const DesktopGrid3DSurface: React.FC<DesktopGrid3DSurfaceProps> = ({
                 under the search box. The row itself lets clicks through to the grid; only the
                 controls take them. */}
             <div className="pointer-events-none absolute inset-x-0 top-2 z-10">
-                <div className="mx-auto grid w-full max-w-7xl grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 md:px-8">
-                    <div />
-                    <div className="flex justify-center">
+                <div className={isPhone
+                    ? 'mx-auto flex w-full max-w-full flex-wrap items-center justify-center gap-2 px-3'
+                    : 'mx-auto grid w-full max-w-7xl grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 md:px-8'}
+                >
+                    {!isPhone && <div />}
+                    <div className="flex max-w-full justify-center">
                         {(!isLoading || tabs.length > 0) && (
                             <GridViewTabs
                                 tabs={tabs}
@@ -170,9 +175,10 @@ export const DesktopGrid3DSurface: React.FC<DesktopGrid3DSurfaceProps> = ({
                         )}
                     </div>
 
-                    <div className="flex min-w-0 justify-end">
-                        {actions.length > 0 && (
-                            <div data-ponder={ponderControls} className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
+                    {(!isPhone || actions.length > 0) && (
+                        <div className={`flex min-w-0 ${isPhone ? 'justify-center' : 'justify-end'}`}>
+                            {actions.length > 0 && (
+                                <div data-ponder={ponderControls} className={`pointer-events-auto flex flex-wrap items-center gap-2 ${isPhone ? 'justify-center' : 'justify-end'}`}>
                                 {actions.map(action => (
                                     <button
                                         key={action.id}
@@ -189,7 +195,8 @@ export const DesktopGrid3DSurface: React.FC<DesktopGrid3DSurfaceProps> = ({
                                 ))}
                             </div>
                         )}
-                    </div>
+                        </div>
+                    )}
                 </div>
             </div>
 

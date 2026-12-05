@@ -58,6 +58,8 @@ public class FoliaPlaybackService extends Service {
     private volatile long cachedPositionMs = 0L;
     private volatile boolean cachedPlaying = false;
     private static volatile boolean running = false;
+    /** 正在运行的那个服务（同一进程）：只变播放状态时插件直接找它，不再走一遍 startForegroundService。 */
+    private static volatile FoliaPlaybackService instance = null;
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
     private static volatile String powerDiagnostic = "inactive";
@@ -83,6 +85,7 @@ public class FoliaPlaybackService extends Service {
     public void onCreate() {
         super.onCreate();
         running = true;
+        instance = this;
         createNotificationChannel();
         mediaSession = new MediaSession(this, "FoliaPlayback");
         mediaSession.setCallback(new MediaSession.Callback() {
@@ -91,6 +94,16 @@ public class FoliaPlaybackService extends Service {
             @Override public void onSkipToNext() { emit("next"); }
             @Override public void onSkipToPrevious() { emit("previous"); }
             @Override public void onStop() { emit("stop"); }
+            // 个人版：PlaybackState 一直宣称能拖进度（ACTION_SEEK_TO），却没接这一下：
+            // ColorOS 流体云 / 通知卡上拖进度条，松手就弹回原处，看起来像卡住。先把新位置写回系统（不弹回），再交给网页去跳。
+            @Override public void onSeekTo(long position) {
+                long target = Math.max(0L, position);
+                cachedPositionMs = target;
+                if (mediaSession != null) {
+                    mediaSession.setPlaybackState(buildPlaybackState(cachedPlaying, target, cachedSongKey));
+                }
+                FoliaNativePlugin.emitMediaSeek(target);
+            }
         });
         mediaSession.setActive(true);
         PowerManager powerManager = (PowerManager) getSystemService(POWER_SERVICE);
@@ -108,6 +121,35 @@ public class FoliaPlaybackService extends Service {
         }
         recordServiceLifecycle("service-create", "Foreground playback service created");
         mainHandler.post(serviceHeartbeatRunnable);
+    }
+
+    /**
+     * 个人版：只有播放 / 暂停和位置变了（歌名、封面、时长都没变）时走这里，不再 startForegroundService。
+     * 原来网页每秒推一次完整状态，服务每秒重写一遍 metadata（连封面位图和 ColorOS 歌词 JSON）、重建通知、
+     * 再 startForeground：ColorOS 流体云每秒被刷新一次，动画重来、进度跳动，看起来就是一顿一顿地卡。
+     * 系统自己会按 PlaybackState 的位置、速度和时间戳往前推进度，用不着每秒告诉它。
+     * 服务不在时返回 false，调用方改走完整的启动路径。
+     */
+    static boolean updateState(boolean playing, long positionMs) {
+        FoliaPlaybackService service = instance;
+        if (service == null || !running) return false;
+        service.mainHandler.post(() -> service.applyState(playing, Math.max(0L, positionMs)));
+        return true;
+    }
+
+    private void applyState(boolean playing, long positionMs) {
+        if (mediaSession == null || !running) return;
+        boolean changed = playing != cachedPlaying;
+        cachedPlaying = playing;
+        cachedPositionMs = positionMs;
+        lastPlaying = playing;
+        mediaSession.setPlaybackState(buildPlaybackState(playing, positionMs, cachedSongKey));
+        if (!changed) return;
+        updatePlaybackLocks(playing);
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager != null) {
+            manager.notify(NOTIFICATION_ID, buildNotification(cachedTitle, cachedArtist, playing, appliedArtworkBitmap));
+        }
     }
 
     /** ColorOS lyric bridge uses this to decide whether a metadata refresh intent is worth sending. */
@@ -479,6 +521,7 @@ public class FoliaPlaybackService extends Service {
     public void onDestroy() {
         recordServiceLifecycle("service-destroy", "Foreground playback service destroyed");
         running = false;
+        if (instance == this) instance = null;
         mainHandler.removeCallbacks(serviceHeartbeatRunnable);
         updatePlaybackLocks(false);
         artworkExecutor.shutdownNow();

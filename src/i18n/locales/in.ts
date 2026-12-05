@@ -5982,6 +5982,7 @@ export default {
     "playbackEntryViewPhone_player": "Buka pemutar (visual lirik Folia).",
     "playbackEntryViewPhone_lattice": "Buka antrean sebagai dinding sampul.",
     "playbackEntryViewPhone_stay": "Putar saja; buka pemutar dari pemutar mini.",
+    "playbackEntryViewPhone_stayDisabled": "Sementara tidak tersedia (saat ini sama dengan Visualisasi).",
     "latticeWallSection": "Dinding Lattice"
   },
   "releaseNotes": {

@@ -18,6 +18,8 @@ import { beatImpact, downbeatImpact } from '../../../../stores/motionSignals';
 import { getBeatEffectStrength, isBeatFxReady } from '../../../../services/beatFx/beatFxLive';
 import { BEAT_EFFECT_IDS } from '../../../../services/beatFx/beatEffects';
 import { getActiveTransitionCue } from '../../../../services/automix/transitionCue';
+import { IS_ANDROID_WEBVIEW } from '../../../../utils/platform';
+import { useGlobalLyricRenderQuality } from '../../renderQuality/lyricRenderQualityPin';
 
 // src/components/visualizer/backgrounds/latent/LatentBackground.tsx
 // Layers two cover-colored Paper shaders and drives their uniforms without React frame updates.
@@ -43,6 +45,17 @@ interface LatentBackgroundProps {
 }
 
 const MAX_SHADER_PIXELS = 1280 * 720;
+/**
+ * 个人版（安卓）：两层全屏着色器（网格渐变 + 抖动点）再用 soft-light 叠起来，是手机上歌词页最重的一块。
+ * 网格渐变本来就是糊的，抖动点本来就是大颗的像素，画布小一圈看不出来：标准档 960×540（桌面那份的一半多），
+ * 再跟着「动画与性能」的分辨率挡位和动态分辨率一起缩（以前画质调低只缩歌词画布，背景一点不动，所以「降低画质也会卡」）。
+ */
+const ANDROID_SHADER_PIXELS = 960 * 540;
+const shaderPixelCap = (renderScale: number): number => {
+    if (!IS_ANDROID_WEBVIEW) return MAX_SHADER_PIXELS;
+    const scale = Math.min(1, Math.max(0.35, renderScale));
+    return Math.round(ANDROID_SHADER_PIXELS * scale * scale);
+};
 const PAUSED_SPEED_SCALE = 0.12;
 // How fast the speed goes from playing to paused or back, as a time constant: settled in about a second.
 const PAUSE_EASE_MS = 300;
@@ -172,6 +185,7 @@ const LatentBackground: React.FC<LatentBackgroundProps> = ({
     pausedRef.current = paused;
     // A copy mounted for a change of type is ready once the cover's colours are read.
     const colorsDrawn = useFirstFrameDrawn();
+    const shaderPixels = shaderPixelCap(useGlobalLyricRenderQuality().scale);
 
     useEffect(() => {
         let active = true;
@@ -349,7 +363,10 @@ const LatentBackground: React.FC<LatentBackgroundProps> = ({
                 writeLayerStyle(ditheringLayerRef.current, 'transform', `scale(${1.015 + smoothedBass * 0.025})`);
             }
             if (meshLayerRef.current) {
-                writeLayerStyle(meshLayerRef.current, 'filter', `saturate(${1.04 + smoothedMid * 0.34}) brightness(${0.94 + smoothedPower * 0.16})`);
+                // 安卓不跟着声音改整屏的 CSS 滤镜：每帧换一次 filter，合成时就要多一遍整屏的滤镜运算。
+                if (!IS_ANDROID_WEBVIEW) {
+                    writeLayerStyle(meshLayerRef.current, 'filter', `saturate(${1.04 + smoothedMid * 0.34}) brightness(${0.94 + smoothedPower * 0.16})`);
+                }
                 writeLayerStyle(meshLayerRef.current, 'transform', `scale(${1.025 + smoothedPower * 0.018})`);
             }
             // 暂停且缓动已停稳后不再往下跑：把这一帧的后续帧撤掉，省掉每帧的 JS 归一化与样式写入。
@@ -403,7 +420,7 @@ const LatentBackground: React.FC<LatentBackgroundProps> = ({
                         grainOverlay={0.01}
                         speed={staticMode ? 0 : tuning.meshSpeed}
                         minPixelRatio={1}
-                        maxPixelCount={MAX_SHADER_PIXELS}
+                        maxPixelCount={shaderPixels}
                         webGlContextAttributes={PAPER_SHADER_CONTEXT_ATTRIBUTES}
                         style={{ width: '100%', height: '100%' }}
                     />
@@ -431,7 +448,7 @@ const LatentBackground: React.FC<LatentBackgroundProps> = ({
                         size={tuning.ditheringSize}
                         speed={staticMode ? 0 : tuning.ditheringSpeed}
                         minPixelRatio={1}
-                        maxPixelCount={MAX_SHADER_PIXELS}
+                        maxPixelCount={shaderPixels}
                         webGlContextAttributes={PAPER_SHADER_CONTEXT_ATTRIBUTES}
                         style={{ width: '100%', height: '100%' }}
                     />

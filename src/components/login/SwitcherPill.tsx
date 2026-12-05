@@ -26,9 +26,11 @@ type SwitcherPillProps = {
     /** 平台和它们的账号来自账户 controller。 */
     account: LibraryAccountController;
     onBackToPlayer: () => void;
+    /** 手机端页头嵌入式紧凑头像按钮（避免底部浮球遮挡四标签栏与迷你播放条）。 */
+    compactHeader?: boolean;
 };
 
-const SwitcherPill: React.FC<SwitcherPillProps> = ({ account, onBackToPlayer }) => {
+const SwitcherPill: React.FC<SwitcherPillProps> = ({ account, onBackToPlayer, compactHeader = false }) => {
     const { t } = useTranslation();
     const { providers, activeProviderId } = useLibraryAccountProviders(account);
     const { isDaylight, theme } = useSettingsKitTheme();
@@ -106,6 +108,30 @@ const SwitcherPill: React.FC<SwitcherPillProps> = ({ account, onBackToPlayer }) 
     useEffect(() => () => window.clearTimeout(labelTimerRef.current), []);
 
     if (!provider) return null;
+
+    if (compactHeader) {
+        return (
+            <div
+                data-testid="online-provider-switcher"
+                className="pointer-events-auto relative inline-flex shrink-0 items-center"
+                style={{ ...settingsTokens(isDaylight, theme), ...kitMotionTokens(reduced), '--login-edge': 'var(--st-menu)' } as React.CSSProperties}
+            >
+                <button
+                    type="button"
+                    onClick={event => openLoginWindow(provider.providerId, event.currentTarget.querySelector('[data-login-pill]'))}
+                    aria-label={t('home.switchOnlineProvider')}
+                    title={t('home.switchOnlineProvider')}
+                    className="st-t-fast flex h-9 w-9 items-center justify-center rounded-full transition-transform active:scale-95"
+                >
+                    <span data-login-pill={provider.providerId} className="inline-flex" style={landing && status === 'signed-in' ? { opacity: 0 } : undefined}>
+                        {status === 'signed-in' && provider.user
+                            ? <AccountPicture user={provider.user} size={32} providerId={provider.providerId} />
+                            : <PlatformMark providerId={provider.providerId} label={providerDisplayName(t, provider)} size={32} ranOut={status === 'ran-out'} />}
+                    </span>
+                </button>
+            </div>
+        );
+    }
 
     return (
         <div

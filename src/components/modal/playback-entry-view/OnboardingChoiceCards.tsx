@@ -13,6 +13,7 @@ export type OnboardingChoiceCard<Value extends string> = {
     /** 标题旁的小标签（例如「经典」「无限」），可选。 */
     tag?: string;
     description: string;
+    disabled?: boolean;
 };
 
 type OnboardingChoiceCardsProps<Value extends string> = {
@@ -37,17 +38,21 @@ export const OnboardingChoiceCards = <Value extends string>({
     gridClassName = 'grid-cols-2 sm:grid-cols-3',
 }: OnboardingChoiceCardsProps<Value>) => (
     <div className={`grid ${gridClassName} gap-3`}>
-        {cards.map(({ value: optionValue, art: Art, title, tag, description }) => {
-            const isSelected = value === optionValue;
-            const frameClass = isSelected
-                ? (isDaylight ? 'bg-white shadow-md' : 'bg-white/[0.07]')
-                : (isDaylight ? 'bg-zinc-50 hover:bg-white' : 'bg-white/[0.03] hover:bg-white/[0.06]');
+        {cards.map(({ value: optionValue, art: Art, title, tag, description, disabled }) => {
+            const isSelected = !disabled && value === optionValue;
+            const frameClass = disabled
+                ? (isDaylight ? 'bg-zinc-50 opacity-45 cursor-not-allowed' : 'bg-white/[0.02] opacity-45 cursor-not-allowed')
+                : isSelected
+                    ? (isDaylight ? 'bg-white shadow-md' : 'bg-white/[0.07]')
+                    : (isDaylight ? 'bg-zinc-50 hover:bg-white' : 'bg-white/[0.03] hover:bg-white/[0.06]');
 
             return (
                 <button
                     key={optionValue}
                     type="button"
-                    onClick={() => onChange(optionValue)}
+                    disabled={disabled}
+                    aria-disabled={disabled || undefined}
+                    onClick={() => { if (!disabled) onChange(optionValue); }}
                     aria-pressed={isSelected}
                     {...{ [dataAttribute]: optionValue }}
                     className={`text-left rounded-2xl border p-3 transition-colors ${frameClass}`}

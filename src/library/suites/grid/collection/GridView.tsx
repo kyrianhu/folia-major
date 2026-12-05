@@ -1,4 +1,5 @@
 import { useWindowButtonsAtTopLeft } from '../../../../hooks/useWindowButtonsAtTopLeft';
+import { useIsPhoneViewport } from '../../../../hooks/usePhoneViewport';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { motion, useMotionValue, animate, AnimatePresence, useDragControls, useIsPresent } from 'framer-motion';
 import { ChevronLeft, Crosshair, Disc, Download, ImagePlus, Play, Plus, Shuffle, Loader2, Heart, ListOrdered, ListPlus, NotebookPen, Pencil, RefreshCw, Trash2, Star, Tags } from 'lucide-react';
@@ -298,6 +299,8 @@ export const GridView: React.FC<GridViewProps> = ({
 }) => {
     const { t } = useTranslation();
     const lowerBackButton = useWindowButtonsAtTopLeft();
+    const isPhone = useIsPhoneViewport();
+    const phoneTopOffset = isPhone ? 'calc(var(--folia-safe-top, 0px) + 12px)' : undefined;
     const bottomBarPanelBottomPx = useSidePanelBottomPx();
     const fullBleedCover = useGridViewSettingsStore(state => state.gridViewFullBleedCover);
     // Only the full-bleed layout can be square: the polaroid frame needs the extra height for the
@@ -1690,8 +1693,9 @@ export const GridView: React.FC<GridViewProps> = ({
                 // 返回按钮表示看完了（onDone）：宿主清掉浏览会话、让每套 suite 忘掉布局记录（网格的 sessionStorage
                 // 记录经 entry 的 layout.forget），再返回。Escape 与浏览器后退保留（onBack）。P4.5 起不在这里清。
                 onClick={onDone}
-                className={`absolute left-6 ${lowerBackButton ? 'top-12' : 'top-5'} w-10 h-10 rounded-full flex items-center justify-center transition-all shadow-lg hover:scale-105 active:scale-95 z-[70]`}
+                className={`absolute ${isPhone ? 'left-4' : 'left-6'} ${lowerBackButton ? 'top-12' : 'top-5'} w-10 h-10 rounded-full flex items-center justify-center transition-all shadow-lg hover:scale-105 active:scale-95 z-[70]`}
                 style={{
+                    top: phoneTopOffset,
                     backgroundColor: isDaylight ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.08)',
                     backdropFilter: 'blur(8px)',
                 }}
@@ -1704,8 +1708,8 @@ export const GridView: React.FC<GridViewProps> = ({
                     type="button"
                     onClick={resumeBackgroundSync}
                     disabled={!backgroundLoadError}
-                    className="absolute right-6 top-5 z-[70] flex items-center gap-2 rounded-full px-3 py-2 text-xs tabular-nums backdrop-blur-md disabled:cursor-default"
-                    style={{ backgroundColor: 'color-mix(in srgb, var(--bg-color) 65%, transparent)' }}
+                    className={`absolute ${isPhone ? 'right-4' : 'right-6'} top-5 z-[70] flex items-center gap-2 rounded-full px-3 py-2 text-xs tabular-nums backdrop-blur-md disabled:cursor-default`}
+                    style={{ top: phoneTopOffset, backgroundColor: 'color-mix(in srgb, var(--bg-color) 65%, transparent)' }}
                     title={backgroundFailureSaid
                         ? t('playlist.syncFailedHint', {
                             error: backgroundFailureSaid.quote
@@ -1726,15 +1730,16 @@ export const GridView: React.FC<GridViewProps> = ({
                     if (!hasCutInPanel) return;
                     setShowCutInPanel(!showCutInPanel);
                 }}
-                className={`group/grid-title absolute left-1/2 top-5 -translate-x-1/2 z-[70] text-center flex flex-col items-center select-none transition-all px-5 py-2 rounded-2xl backdrop-blur-md ${hasCutInPanel ? 'cursor-pointer hover:scale-[1.01] active:scale-98' : ''}`}
+                className={`group/grid-title absolute left-1/2 top-5 -translate-x-1/2 z-[70] text-center flex flex-col items-center select-none transition-all ${isPhone ? 'px-3.5 py-1.5 max-w-[calc(100vw-7.5rem)]' : 'px-5 py-2'} rounded-2xl backdrop-blur-md ${hasCutInPanel ? 'cursor-pointer hover:scale-[1.01] active:scale-98' : ''}`}
                 style={{
+                    top: phoneTopOffset,
                     backgroundColor: 'color-mix(in srgb, var(--bg-color) 20%, transparent)',
                     color: 'var(--text-primary)',
                 }}
             >
-                <h2 className="text-lg font-bold tracking-tight flex items-center gap-1.5 justify-center">
-                    {infoCollection?.name || collectionName || title}
-                    {hasCutInPanel && <GridPanelToggleIndicator isOpen={showCutInPanel} />}
+                <h2 className={`${isPhone ? 'text-base max-w-full' : 'text-lg'} font-bold tracking-tight flex items-center gap-1.5 justify-center`}>
+                    <span className={isPhone ? 'min-w-0 truncate' : undefined}>{infoCollection?.name || collectionName || title}</span>
+                    {hasCutInPanel && <span className="shrink-0"><GridPanelToggleIndicator isOpen={showCutInPanel} /></span>}
                 </h2>
                 {(infoCollection?.description || subtitle) && (
                     <p className="mt-0.5 max-w-[min(40rem,calc(100vw-8rem))] text-xs leading-relaxed opacity-50 line-clamp-2 whitespace-normal break-words">

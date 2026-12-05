@@ -2,6 +2,7 @@
 // Shared helpers and global RAF gate for optional visualizer frame throttling.
 
 import type { VisualizerFrameRate } from '../types';
+import { IS_ANDROID_WEBVIEW } from './platform';
 
 type AnimationFrameCallback = FrameRequestCallback;
 type RequestAnimationFrameFn = (callback: AnimationFrameCallback) => number;
@@ -143,15 +144,29 @@ export const createFrameRateLimitedRaf = (
     };
 };
 
+/**
+ * 个人版（安卓）：歌词动画「不限制」时按 60 帧画。手机屏多是 90 / 120Hz（启动时还向系统要了最高刷新率），
+ * 不限制时歌词动画跟着 120 帧画，GPU 活儿翻倍、掉帧，动态分辨率又追着 120 一路往下降、每降一档顿一下。
+ * 60 帧在 120Hz 屏上每帧正好显示两次，节奏是匀的；界面的动画（framer-motion 早先拿走了原生的 requestAnimationFrame）
+ * 和滚动不受这个上限管，照样 120。用的人自己选了具体帧数时照选的来。
+ */
+export const ANDROID_UNCAPPED_VISUALIZER_FPS: VisualizerFrameRate = 60;
+
+/** 实际生效的上限：安卓上「不限制」是 60，其余照原值。 */
+export const effectiveVisualizerFrameRate = (frameRate: VisualizerFrameRate): VisualizerFrameRate => (
+    IS_ANDROID_WEBVIEW && frameRate === 'off' ? ANDROID_UNCAPPED_VISUALIZER_FPS : frameRate
+);
+
 let installedLimiter: FrameRateLimitedRaf | null = null;
 
 /** 当前生效的全局上限；没有装限幅器时是 'off'（不限制）。 */
 export const getGlobalVisualizerFrameRate = (): VisualizerFrameRate => installedLimiter?.getFrameRate() ?? 'off';
 
-export const setGlobalVisualizerFrameRate = (frameRate: VisualizerFrameRate) => {
+export const setGlobalVisualizerFrameRate = (requestedFrameRate: VisualizerFrameRate) => {
     if (typeof window === 'undefined') {
         return;
     }
+    const frameRate = effectiveVisualizerFrameRate(requestedFrameRate);
 
     if (frameRate === 'off') {
         restoreGlobalVisualizerFrameRateLimiter();
@@ -205,7 +220,7 @@ export const installGlobalVisualizerFrameRateLimiter = (overrideFrameRate?: Visu
     // 没设置过就按桌面一致的不限制来：帧率上限是用户自己主动选的省电手段（30/60/90/120），
     // 不是默认值。以前安卓未设置时默认 30，把滚动、转场、歌词动画一起压到 30fps，
     // 用的人只会觉得「锁帧」。
-    const effectiveFrameRate = initialFrameRate;
+    const effectiveFrameRate = effectiveVisualizerFrameRate(initialFrameRate);
     if (effectiveFrameRate === 'off') {
         restoreGlobalVisualizerFrameRateLimiter();
         return;

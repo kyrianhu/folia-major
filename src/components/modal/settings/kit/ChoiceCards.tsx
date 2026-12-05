@@ -9,7 +9,7 @@ import { useRowAria } from './Row';
 
 type ChoiceCardsProps<T extends string> = {
     value: T;
-    options: ReadonlyArray<{ value: T; label: string; description?: string; picture?: React.ReactNode }>;
+    options: ReadonlyArray<{ value: T; label: string; description?: string; picture?: React.ReactNode; disabled?: boolean }>;
     /** 点了另一张才调；点正选着的那张什么都不做。 */
     onChange: (value: T) => void;
     disabled?: boolean;
@@ -18,20 +18,24 @@ type ChoiceCardsProps<T extends string> = {
 export const ChoiceCards = <T extends string>({ value, options, onChange, disabled }: ChoiceCardsProps<T>): React.ReactElement => (
     <div role="radiogroup" {...useRowAria()} aria-disabled={disabled || undefined} className={`flex flex-col gap-2${disabled ? ' pointer-events-none opacity-40' : ''}`}>
         {options.map(option => {
-            const selected = option.value === value;
+            const optionDisabled = Boolean(disabled || option.disabled);
+            const selected = !optionDisabled && option.value === value;
             return (
                 <button
                     key={option.value}
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    disabled={disabled}
+                    aria-disabled={optionDisabled || undefined}
+                    disabled={optionDisabled}
                     onClick={() => {
-                        if (!selected) onChange(option.value);
+                        if (!optionDisabled && !selected) onChange(option.value);
                     }}
-                    className={`st-t-fast flex w-full items-center gap-3 rounded-[14px] p-2.5 text-left transition-[box-shadow,background-color] active:scale-[0.985] ${selected
-                        ? 'bg-[color-mix(in_srgb,var(--st-accent)_10%,transparent)] shadow-[inset_0_0_0_1.5px_var(--st-accent)]'
-                        : 'bg-[var(--st-fill)] shadow-[inset_0_0_0_1px_var(--st-line)]'}`}
+                    className={`st-t-fast flex w-full items-center gap-3 rounded-[14px] p-2.5 text-left transition-[box-shadow,background-color] ${optionDisabled
+                        ? 'cursor-not-allowed bg-[var(--st-fill)] opacity-45 shadow-[inset_0_0_0_1px_var(--st-line)]'
+                        : selected
+                            ? 'active:scale-[0.985] bg-[color-mix(in_srgb,var(--st-accent)_10%,transparent)] shadow-[inset_0_0_0_1.5px_var(--st-accent)]'
+                            : 'active:scale-[0.985] bg-[var(--st-fill)] shadow-[inset_0_0_0_1px_var(--st-line)]'}`}
                 >
                     {option.picture && (
                         <span aria-hidden className="relative block h-12 w-[72px] shrink-0 overflow-hidden rounded-[9px] bg-[var(--st-pv)] shadow-[inset_0_0_0_1px_var(--st-line)]">

@@ -312,8 +312,9 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
         && containerSize.height >= (hasFloatingPlayer ? 780 : 720);
 
     const coverSize = useCompactMetrics
-        ? (isDesktopWidth ? 208 : 192)
+        ? (isDesktopWidth ? 208 : (containerSize.height > 0 && containerSize.height < 480 ? 168 : 192))
         : (isDesktopWidth ? (isUltraDesktop ? 360 : isLargeDesktop ? 312 : 218) : 224);
+    const effectiveCardGap = isNarrowLayout ? Math.min(cardGap, 28) : cardGap;
     const edgePadding = Math.max(0, (containerSize.width - coverSize) / 2);
 
     const safeFocusedIndex = clampFocusedIndex(focusedIndex, items.length);
@@ -329,22 +330,22 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
 
     const { start: windowStart, end: windowEnd } = getGrid3DWindowRange(safeFocusedIndex, items.length);
     const windowedItems = items.slice(windowStart, windowEnd);
-    const cardPitch = coverSize + cardGap;
+    const cardPitch = coverSize + effectiveCardGap;
     const leadingSpacerWidth = windowStart * cardPitch;
     const remainingItemCount = items.length - windowEnd;
     const trailingSpacerWidth = remainingItemCount > 0
-        ? remainingItemCount * coverSize + Math.max(0, remainingItemCount - 1) * cardGap
+        ? remainingItemCount * coverSize + Math.max(0, remainingItemCount - 1) * effectiveCardGap
         : 0;
 
     const updateCardTransforms = useCallback(() => {
         const container = scrollContainerRef.current;
         if (!container) return undefined;
-        const maxDist = 600;
+        const viewportWidth = container.clientWidth;
+        const maxDist = isNarrowLayout ? Math.max(300, viewportWidth * 0.9) : 600;
         const isImage = grid3dCardStyle === 'image';
         const peakScale = isImage ? 1.25 : 1.2;
         const minScale = 0.5;
         const cards = container.querySelectorAll<HTMLElement>('[data-grid3d-index]');
-        const viewportWidth = container.clientWidth;
         const containerCenter = container.scrollLeft + viewportWidth / 2;
         const closestIndex = clampFocusedIndex(
             Math.round((containerCenter - edgePadding - coverSize / 2) / cardPitch),
@@ -368,7 +369,7 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
         }
 
         return closestIndex;
-    }, [cardPitch, coverSize, edgePadding, grid3dCardStyle, items.length]);
+    }, [cardPitch, coverSize, edgePadding, grid3dCardStyle, isNarrowLayout, items.length]);
 
     const reportFocusedIndex = useCallback((index: number) => {
         const nextIndex = clampFocusedIndex(index, items.length);
@@ -773,7 +774,7 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
                 onMouseMove={handleMouseMove}
                 onMouseUp={handleMouseUpOrLeave}
                 onMouseLeave={handleMouseUpOrLeave}
-                className={`w-full flex items-center overflow-x-auto overflow-y-hidden py-24 custom-scrollbar focus:outline-none ${
+                className={`w-full flex items-center overflow-x-auto overflow-y-hidden ${isNarrowLayout ? 'py-12 hide-scrollbar' : 'py-24 custom-scrollbar'} focus:outline-none ${
                     isInteractive ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
                 }`}
                 style={{ scrollbarWidth: 'none' }}
@@ -802,7 +803,7 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
                             </div>
                         ))
                     ) : items.length === 0 ? (
-                        <div className="opacity-40 text-sm font-sans flex items-center justify-center w-[20vw] shrink-0 text-center">
+                        <div className="opacity-40 text-sm font-sans flex items-center justify-center min-w-[200px] max-w-xs px-4 shrink-0 text-center">
                             {emptyMessage || t('ui.noItemsFound')}
                         </div>
                     ) : (
@@ -823,7 +824,7 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
                                     key={item.id}
                                     data-grid3d-index={index}
                                     className="shrink-0 cursor-pointer pointer-events-auto select-none"
-                                    style={{ marginRight: index < items.length - 1 ? cardGap : 0 }}
+                                    style={{ marginRight: index < items.length - 1 ? effectiveCardGap : 0 }}
                                     onClick={() => {
                                         if (!isInteractive || dragDistanceRef.current >= 8) return;
                                         if (isFocused) {
@@ -896,14 +897,16 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
 
             {!isLoading && focusedItem && (
                 <div
-                    className={`relative shrink-0 text-center z-10 px-8 pointer-events-none ${
-                        hasFloatingPlayer ? 'pt-6 md:pt-8 pb-0 -mb-4 md:-mb-6' : 'pt-5 md:pt-6 pb-4'
+                    className={`relative shrink-0 text-center z-10 pointer-events-none ${
+                        isNarrowLayout
+                            ? 'px-5 pt-2 pb-1'
+                            : (hasFloatingPlayer ? 'px-8 pt-6 md:pt-8 pb-0 -mb-4 md:-mb-6' : 'px-8 pt-5 md:pt-6 pb-4')
                     }`}
                 >
-                    <h3 className="font-bold text-2xl truncate max-w-xl mx-auto" style={{ color: 'var(--text-primary)' }}>
+                    <h3 className={`font-bold ${isNarrowLayout ? 'text-xl' : 'text-2xl'} truncate max-w-xl mx-auto`} style={{ color: 'var(--text-primary)' }}>
                         {focusedDisplayName}
                     </h3>
-                    <p className="text-xs opacity-50 font-mono mt-1" style={{ color: 'var(--text-secondary)' }}>
+                    <p className="text-xs opacity-50 font-mono mt-1 truncate max-w-full" style={{ color: 'var(--text-secondary)' }}>
                         {focusedItem.trackCount !== undefined ? `${focusedItem.trackCount} ${t('playlist.tracks') || 'songs'}` : ''}
                         {focusedSecondaryText ? ` • ${focusedSecondaryText}` : ''}
                     </p>

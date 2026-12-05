@@ -5982,6 +5982,7 @@ export default {
     "playbackEntryViewPhone_player": "Open the player (Folia's lyric visuals).",
     "playbackEntryViewPhone_lattice": "Open the queue as a wall of covers.",
     "playbackEntryViewPhone_stay": "Just play; open the player from the mini player.",
+    "playbackEntryViewPhone_stayDisabled": "Temporarily unavailable (currently matches Visualizer).",
     "latticeWallSection": "Lattice wall"
   },
   "releaseNotes": {

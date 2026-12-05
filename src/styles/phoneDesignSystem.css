@@ -306,12 +306,30 @@ html[data-list-phone] [role='menu'] [role='menuitem'] {
 /* ═══════════════════════════════════════════════════════════════════════════
  * 7. 三套资料库界面（列表 / 网格 / 布拉维晶格）手机端统一适配
  * ═══════════════════════════════════════════════════════════════════════════ */
-html[data-list-phone] [data-wall-tools-dock] {
-    bottom: calc(var(--docked-player-height, 0px) + var(--folia-safe-bottom, 0px) + 22px) !important;
+/* 资料库页签里：墙的工具按钮浮在迷你播放条与页签栏之上（--list-tabbar-height 已含系统手势条）。 */
+html[data-list-phone][data-phone-view='home'] [data-wall-tools-dock] {
+    bottom: calc(var(--list-tabbar-height, 0px) + var(--docked-player-height, 0px)) !important;
 }
 
-html[data-list-phone] .wall-back-button {
-    top: calc(var(--folia-safe-top, 0px) + 12px) !important;
+/* 网格集合页 / 目录页右下角列表与定位按钮同样浮在迷你播放条与页签栏之上。 */
+html[data-list-phone][data-phone-view='home'] [data-testid='grid-list-search-button'] {
+    bottom: calc(var(--list-tabbar-height, 0px) + var(--docked-player-height, 0px) + 12px) !important;
+}
+
+/* Lattice 全屏：只让开系统手势条。 */
+html[data-list-phone][data-phone-view='lattice'] [data-wall-tools-dock] {
+    bottom: calc(var(--folia-safe-bottom, 0px) + 8px) !important;
+}
+
+/* 左上角返回键让开状态栏与挖孔。 */
+html[data-list-phone] .lattice-back {
+    top: calc(var(--folia-safe-top, 0px) + 10px) !important;
+    left: calc(var(--folia-safe-left, 0px) + 14px) !important;
+}
+
+/* 资料库页签里「回到播放页」那一颗与迷你播放条重复，还压在墙上：藏起（集合里的「返回」照常显示）。 */
+html[data-list-phone][data-phone-view='home'] .lattice-back[data-wall-back='player'] {
+    display: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

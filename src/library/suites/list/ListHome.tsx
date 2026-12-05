@@ -482,7 +482,8 @@ const ListPhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                     initial={false}
                     animate={layer(tab)}
                     className="fixed inset-0"
-                    style={{ pointerEvents: tab === phoneTab ? undefined : 'none', zIndex: tab === phoneTab ? 1 : 0 }}
+                    // 布拉维晶格的墙画在这一层下面的 stage 里：资料库页签整层让点击穿下去（页签栏与迷你播放条在 stage 之上，不受影响）。
+                    style={{ pointerEvents: tab === phoneTab && !(tab === 'library' && props.phoneLibraryOverride && props.phoneLibraryPassThrough) ? undefined : 'none', zIndex: tab === phoneTab ? 1 : 0 }}
                     inert={tab !== phoneTab || undefined}
                     aria-hidden={tab !== phoneTab || undefined}
                     data-list-phone-page={tab}
@@ -491,7 +492,7 @@ const ListPhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                     {tab === 'search' && <PhoneSearch {...props} isInteractive={props.isInteractive && tab === phoneTab} />}
                     {tab === 'library' && (
                         props.phoneLibraryOverride ? (
-                            <div className="fixed inset-0 overflow-hidden" data-phone-suite-library>
+                            <div className={`fixed inset-0 overflow-hidden${props.phoneLibraryPassThrough ? ' pointer-events-none' : ''}`} data-phone-suite-library>
                                 {props.phoneLibraryOverride}
                             </div>
                         ) : (

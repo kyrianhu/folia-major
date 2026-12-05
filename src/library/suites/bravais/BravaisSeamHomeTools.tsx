@@ -20,6 +20,7 @@ import { bravaisPopMotion, seamPopAnchorFor } from './bravaisSeamMotion';
 import { pickQuickCells, quickBusyIcon, quickPriority } from './bravaisSeamQuickCells';
 import { BRAVAIS_PAGE_TOOLS_GAP } from './useBravaisSeamTabsFit';
 import type { BravaisSeamMenuItem } from './bravaisSeamModels';
+import { useIsPhoneViewport } from '../../../hooks/usePhoneViewport';
 
 // src/library/suites/bravais/BravaisSeamHomeTools.tsx
 // 首页窄缝底部的工具格。
@@ -109,8 +110,14 @@ const BravaisSeamHomeTools: React.FC<{
     const dockRef = useRef<HTMLDivElement>(null);
     const moreRef = useRef<HTMLButtonElement>(null);
     const request = useBravaisHomeUiStore(state => state.openRequest);
-    const { dock, page: pageTools, app } = splitHomeTools(home.tools);
-    const notice = dock.find(tool => tool.badge);
+    const isPhone = useIsPhoneViewport();
+    const { dock: rawDock, page: pageTools, app: rawApp } = splitHomeTools(home.tools);
+    // 手机端底部四标签栏已有「搜索」「设置」，从横向缝工具格移入「⋯」菜单，为标签行留出空间。
+    const dock = isPhone ? rawDock.filter(tool => tool.id !== 'search' && tool.id !== 'settings') : rawDock;
+    const app = isPhone
+        ? [...rawDock.filter(tool => tool.id === 'search' || tool.id === 'settings'), ...rawApp]
+        : rawApp;
+    const notice = rawDock.find(tool => tool.badge);
     const layout = homePageLayout(home, compact);
     const pageLimit = limit === undefined ? layout.cells : Math.min(layout.cells, limit);
     const { promoted: pageCells, rest } = pickQuickCells(pageCandidates(home, pageTools), pageLimit);

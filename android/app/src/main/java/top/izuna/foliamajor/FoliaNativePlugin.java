@@ -112,6 +112,19 @@ public class FoliaNativePlugin extends Plugin {
         plugin.getActivity().runOnUiThread(() -> plugin.notifyListeners("mediaAction", payload));
     }
 
+    /** 系统媒体控件（流体云、通知卡、锁屏）拖了进度：position 是毫秒。 */
+    static void emitMediaSeek(long positionMs) {
+        FoliaNativePlugin plugin = instance;
+        if (plugin == null) return;
+        JSObject payload = new JSObject();
+        payload.put("action", "seek");
+        payload.put("position", positionMs);
+        plugin.getActivity().runOnUiThread(() -> plugin.notifyListeners("mediaAction", payload));
+    }
+
+    /** 上一次完整推给服务的歌曲信息；只有播放状态和位置变了时不再重启前台服务（FoliaPlaybackService.updateState）。 */
+    private static volatile String lastPlaybackMetadata = "";
+
     /** True when the WebView handled Back; false lets the activity fall back to normal exit. */
     static boolean emitBackPressed() {
         FoliaNativePlugin plugin = instance;
@@ -1404,6 +1417,20 @@ public class FoliaNativePlugin extends Plugin {
     }
 
     private void applyPlaybackState(PluginCall call) {
+        Double rawPosition = call.getDouble("position");
+        Double rawDuration = call.getDouble("duration");
+        long positionMs = rawPosition == null ? 0L : rawPosition.longValue();
+        long durationMs = rawDuration == null ? 0L : rawDuration.longValue();
+        boolean playing = Boolean.TRUE.equals(call.getBoolean("playing", false));
+        String metadata = call.getString("title", "") + "\u0001" + call.getString("artist", "") + "\u0001"
+            + call.getString("album", "") + "\u0001" + call.getString("coverUrl", "") + "\u0001"
+            + call.getString("songKey", "") + "\u0001" + (durationMs / 1000L);
+        // 歌曲信息没变：只更新播放状态（不重写 metadata、不重建通知、不重启前台服务）。
+        if (metadata.equals(lastPlaybackMetadata) && FoliaPlaybackService.updateState(playing, positionMs)) {
+            call.resolve();
+            return;
+        }
+        lastPlaybackMetadata = metadata;
         Intent intent = new Intent(getContext(), FoliaPlaybackService.class);
         intent.putExtra("title", call.getString("title", ""));
         intent.putExtra("artist", call.getString("artist", ""));
@@ -1421,6 +1448,7 @@ public class FoliaNativePlugin extends Plugin {
 
     @PluginMethod
     public void clearPlaybackState(PluginCall call) {
+        lastPlaybackMetadata = "";
         getContext().stopService(new Intent(getContext(), FoliaPlaybackService.class));
         call.resolve();
     }

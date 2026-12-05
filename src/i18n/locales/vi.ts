@@ -5982,6 +5982,7 @@ export default {
     "playbackEntryViewPhone_player": "Mở trình phát (hiệu ứng lời của Folia).",
     "playbackEntryViewPhone_lattice": "Mở hàng đợi dạng tường ảnh bìa.",
     "playbackEntryViewPhone_stay": "Chỉ phát; mở trình phát từ thanh phát nhỏ.",
+    "playbackEntryViewPhone_stayDisabled": "Tạm thời không khả dụng (hiện giống với Trình trực quan).",
     "latticeWallSection": "Tường Lattice"
   },
   "releaseNotes": {

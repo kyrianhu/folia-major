@@ -222,14 +222,19 @@ const PlayerPage: React.FC = () => {
                         hint={t('options.playbackEntryViewPhoneDesc')}
                         below={(
                             <ChoiceCards
-                                value={playbackEntryView}
+                                value={playbackEntryView === 'stay' ? 'player' : playbackEntryView}
                                 options={ENTRY_VIEWS.map(view => ({
                                     value: view,
                                     label: t(`playbackEntryView.${view}.title`),
-                                    description: t(`options.playbackEntryViewPhone_${view}`),
+                                    description: view === 'stay'
+                                        ? t('options.playbackEntryViewPhone_stayDisabled')
+                                        : t(`options.playbackEntryViewPhone_${view}`),
                                     picture: <EntryViewPicture view={view} />,
+                                    disabled: view === 'stay',
                                 }))}
-                                onChange={setPlaybackEntryView}
+                                onChange={(next) => {
+                                    if (next !== 'stay') setPlaybackEntryView(next);
+                                }}
                             />
                         )}
                     />

@@ -45,13 +45,15 @@ type WallBackButtonProps = {
     onBack: () => void;
     /** 隐藏式（bravais）。缺省常驻显示（Lattice）。 */
     concealed?: boolean;
+    /** 这一下去哪（写在 data-wall-back 上）：'player' 是回到播放页；手机的资料库页签里有迷你播放条，样式据它藏起这一颗。 */
+    step?: string;
 };
 
-export default function WallBackButton({ label, onBack, concealed = false }: WallBackButtonProps) {
+export default function WallBackButton({ label, onBack, concealed = false, step }: WallBackButtonProps) {
     const revealed = useCornerReveal(concealed);
     const className = concealed ? `lattice-back is-concealed${revealed ? ' is-revealed' : ''}` : 'lattice-back';
     return (
-        <button type="button" className={className} onClick={onBack} aria-label={label} title={label}>
+        <button type="button" className={className} onClick={onBack} aria-label={label} title={label} data-wall-back={step}>
             <ChevronLeft size={20} />
         </button>
     );

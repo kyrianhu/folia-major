@@ -48,7 +48,7 @@ export const GridViewTabs: React.FC<GridViewTabsProps> = ({ tabs, isDaylight, on
     const chrome = gridChromeClassesFor(isDaylight);
 
     return (
-        <div data-folia-grid-tabs="true" className={`pointer-events-auto flex h-7 items-center rounded-full p-0.5 backdrop-blur-md ${chrome.pill}`}>
+        <div data-folia-grid-tabs="true" className={`pointer-events-auto flex h-7 max-w-full items-center overflow-x-auto hide-scrollbar rounded-full p-0.5 backdrop-blur-md ${chrome.pill}`}>
             {onOpenMap && (
                 <button
                     type="button"

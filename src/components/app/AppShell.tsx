@@ -13,6 +13,7 @@ import type { TransportButtonAction } from './playback/bridges/useTransportComma
 import { usePlayerOverlayRoot, usePlayerOverlayReservation } from '../../hooks/usePlayerOverlayLayout';
 import { useIsPhoneViewport } from '../../hooks/usePhoneViewport';
 import { usePlayerChromeSettingsStore } from '../../stores/usePlayerChromeSettingsStore';
+import { useAppViewStore } from '../../stores/useAppViewStore';
 import { useNativeTrafficLights } from '../../hooks/useNativeTrafficLights';
 import { useDesktopSettingsStore } from '../../stores/useDesktopSettingsStore';
 import { resolveUiZoomFactor } from '../../utils/uiZoom';
@@ -114,6 +115,15 @@ const AppShell: React.FC<AppShellProps> = ({
             root.removeAttribute('data-phone-shell');
         };
     }, [isPhoneViewport]);
+    // 手机上此刻在哪一页（home / player / lattice）：墙的右下角工具按钮、左上角返回键在资料库页签里要让开页签栏与迷你播放条，
+    // 在 Lattice 全屏时不用（phoneDesignSystem.css 据它分开）。
+    const appView = useAppViewStore(state => state.view);
+    useEffect(() => {
+        const root = document.documentElement;
+        if (isPhoneViewport) root.setAttribute('data-phone-view', appView);
+        else root.removeAttribute('data-phone-view');
+        return () => root.removeAttribute('data-phone-view');
+    }, [appView, isPhoneViewport]);
     // Light or dark and the theme, for the shared parts that colour themselves wherever they open (a dialog's sheet).
     const kitTheme = useMemo(() => ({ isDaylight, theme }), [isDaylight, theme]);
     const [sheetLayer, setSheetLayer] = useState<HTMLDivElement | null>(null);

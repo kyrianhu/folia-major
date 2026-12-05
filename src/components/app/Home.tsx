@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import GridViewOverlayHost from '../../library/app/GridViewOverlayHost';
 import LibraryAccountHost from '../../library/app/LibraryAccountHost';
-import { resolveLibrarySurface } from '../../library/registry';
+import { resolveLibraryStage, resolveLibrarySurface } from '../../library/registry';
 import { useLibrarySuiteStore } from '../../library/core/suite/useLibrarySuiteStore';
 import { useLibraryDirectoryBatchController } from '../../library/app/useLibraryDirectoryBatchController';
 import { useLibraryHomeResources } from '../../library/app/useLibraryHomeResources';
@@ -92,6 +92,7 @@ const Home: React.FC<AppHomeProps> = ({ model, isHomeFullyHidden, isInteractive 
                                         isInteractive={isHomeGridInteractive}
                                         declaredActions={phoneShellSurface.declaredActions}
                                         phoneLibraryOverride={suiteLibraryView}
+                                        phoneLibraryPassThrough={resolveLibraryStage(suiteId) !== null}
                                     />
                                 </React.Suspense>
                             );

@@ -1640,12 +1640,15 @@ export default function App() {
     });
     useNativeBackButton();
     // Android：通知栏 / 耳机键的播放控制（桌面端没有原生通知媒体按钮，是空操作）。
+    // 系统媒体控件（流体云 / 通知卡 / 锁屏）拖进度：seekMainAudio 在下面才定义，经 ref 转一手。
+    const nativeSeekRef = useRef<(seconds: number) => void>(() => undefined);
     useNativeMediaActions({
         play: resumePlayback,
         pause: pausePlayback,
         toggle: () => togglePlay(),
         next: () => { void handleNextTrack(); },
         previous: () => { void handlePrevTrack(); },
+        seek: seconds => nativeSeekRef.current(seconds),
     });
     const {
         isPlayerView,
@@ -2118,6 +2121,7 @@ export default function App() {
             void publishStagePlayerPlaybackUpdate();
         }
     }, [publishStagePlayerPlaybackUpdate]);
+    nativeSeekRef.current = seekMainAudio;
 
     useEffect(() => {
         setNativeStageTheme({
@@ -2498,13 +2502,23 @@ export default function App() {
     // - 退出播放页（左上角下拉按钮 / 顶栏下滑 / 安卓原生返回键）时，视觉舞台与 HUD 一起下滑 270ms 再卸载 SceneHost。
     const reducePlayerSlideMotion = useReducedMotionFor('uiMicroMotion');
     const [phonePlayerTransition, setPhonePlayerTransition] = useState<'entering' | 'exiting' | null>(null);
+    // Lattice 在手机上和播放页一样从底下滑上来：上滑那一段主页留在底下（缩一点、暗一点），滑完再藏。
+    const [phoneLatticeEntering, setPhoneLatticeEntering] = useState(false);
     const prevPhoneViewRef = useRef(currentView);
     useEffect(() => {
         const previous = prevPhoneViewRef.current;
         prevPhoneViewRef.current = currentView;
         if (!phonePlayerInUse || reducePlayerSlideMotion || previous === currentView) {
             setPhonePlayerTransition(null);
+            setPhoneLatticeEntering(false);
             return undefined;
+        }
+        setPhoneLatticeEntering(false);
+        if (currentView === 'lattice' && previous === 'home') {
+            setPhonePlayerTransition(null);
+            setPhoneLatticeEntering(true);
+            const timer = window.setTimeout(() => setPhoneLatticeEntering(false), 520);
+            return () => window.clearTimeout(timer);
         }
         if (currentView === 'player' && previous === 'home') {
             setPhonePlayerTransition('entering');
@@ -2529,8 +2543,14 @@ export default function App() {
             ? 'exiting'
             : phonePlayerTransition;
 
-    const keepHomeDuringPhoneSlide = phonePlayerInUse && effectivePhonePlayerTransition === 'entering';
+    const isJustEnteringPhoneLattice = phonePlayerInUse && !reducePlayerSlideMotion && prevPhoneViewRef.current === 'home' && currentView === 'lattice';
+    const keepHomeDuringPhoneSlide = phonePlayerInUse
+        && (effectivePhonePlayerTransition === 'entering' || phoneLatticeEntering || isJustEnteringPhoneLattice);
     const isPhonePlayerShown = currentView === 'player';
+    /** 手机上 Lattice 整页滑进滑出（翻牌交接时不滑，走交接自己的淡入淡出）。 */
+    const phoneLatticeSlides = phonePlayerInUse && !reducePlayerSlideMotion && !wallHandoff.active;
+    /** 手机上盖在主页上的整页（播放页或 Lattice）开着：主页往后退一点。 */
+    const isPhoneOverlayShown = isPhonePlayerShown || currentView === 'lattice';
     const isPhonePlayerLayerActive = isPhonePlayerShown || (phonePlayerInUse && effectivePhonePlayerTransition === 'exiting');
     const isHomeSurfaceRevealed = shouldRevealHomeSurface || holdsHomeForFlight || keepHomeDuringPhoneSlide;
     useEffect(() => {
@@ -2546,7 +2566,7 @@ export default function App() {
     // 首页一被面板盖住 / 离开就立即重挂；设置弹窗盖着时首页仍显示在遮罩下面，不重挂。App 只认报告，不认识 suite。
     const libraryOccludesPlayer = useLibraryPlayerOcclusionStore(selectLibraryOccludesPlayer);
     const hasLibraryOcclusionSettled = useLibraryOcclusionSettled(shouldRevealHomeSurface && libraryOccludesPlayer);
-    const shouldMountVisualizer = shouldMountPlayerVisualizer({
+    const baseMountsVisualizer = shouldMountPlayerVisualizer({
         currentView,
         // Around a wall, the visualizer is taken down and put back by wallLayer.ts's rule.
         hasLatticeExited: visualizerAroundWall.isUp,
@@ -2554,7 +2574,14 @@ export default function App() {
         libraryOccludesPlayer,
         hasLibraryOcclusionSettled,
         handoffKeepsVisualizer: wallHandoff.keepsVisualizer,
-    }) || (phonePlayerInUse && effectivePhonePlayerTransition === 'exiting');
+    });
+    // 手机：歌词动画只在播放页上挂。合上时卸掉（原来一直挂在主页底下、藏起来照样每帧画，翻资料库、设置也跟着卡）；
+    // 打开时等上滑那一下走完（entering 结束）再挂、再淡入：WebGL 建上下文、编着色器那一两百毫秒不落在上滑动画里。
+    // 下滑关上的那一段（exiting）还挂着，跟着一起滑下去。
+    const shouldMountVisualizer = phonePlayerInUse
+        ? (baseMountsVisualizer && currentView === 'player' && effectivePhonePlayerTransition !== 'entering')
+            || effectivePhonePlayerTransition === 'exiting'
+        : baseMountsVisualizer;
     // 首页墙透出来的 visualizer 加模糊（bravais「墙后的画面」，stage 报告；只在首页墙露着时）。
     const libraryBackdropBlur = useLibraryPlayerOcclusionStore(state => selectLibraryPlayerBackdrop(state).blur);
     const blursVisualizerBackdrop = resolveVisualizerBackdropBlur({ shouldRevealHomeSurface, backdropBlur: libraryBackdropBlur });
@@ -2906,16 +2933,17 @@ export default function App() {
                 }}
             >
                 <motion.div
-                    className="absolute inset-0 overflow-hidden"
+                    className="absolute inset-0"
                     initial={false}
+                    // 只动 transform 和 opacity（合成器自己就能做）：原来还动圆角并裁切整页，每帧都要重画整个主页，打开、合上播放页就卡。
                     animate={phonePlayerInUse && !reducePlayerSlideMotion
-                        ? (isPhonePlayerShown
-                            ? { opacity: 0.72, scale: 0.94, borderRadius: 22 }
-                            : { opacity: isHomeSurfaceRevealed ? 1 : 0, scale: 1, borderRadius: 0 })
-                        : { opacity: isHomeSurfaceRevealed ? 1 : 0, scale: 1, borderRadius: 0 }}
+                        ? (isPhoneOverlayShown
+                            ? { opacity: 0.72, scale: 0.94 }
+                            : { opacity: isHomeSurfaceRevealed ? 1 : 0, scale: 1 })
+                        : { opacity: isHomeSurfaceRevealed ? 1 : 0, scale: 1 }}
                     // 手机端采用类 Apple Music 景深缩放：播放页上滑时主页轻微后退并收出圆角，下拉关闭时弹簧回弹恢复。
                     transition={phonePlayerInUse && !reducePlayerSlideMotion
-                        ? (isPhonePlayerShown ? APPLE_PLAYER_OPEN_SPRING : APPLE_PLAYER_CLOSE_SPRING)
+                        ? (isPhoneOverlayShown ? APPLE_PLAYER_OPEN_SPRING : APPLE_PLAYER_CLOSE_SPRING)
                         : { duration: wallHandoff.active || !visualizerAroundWall.hasWallLeft || phonePlayerInUse ? 0 : 0.25, ease: 'easeInOut' }}
                     style={phonePlayerInUse ? { transformOrigin: 'center top', willChange: 'transform, opacity' } : undefined}
                 >
@@ -2938,17 +2966,25 @@ export default function App() {
                         key="lattice"
                         className={`absolute inset-0 z-10 ${wallHandoff.active ? 'pointer-events-none' : 'pointer-events-auto'}`}
                         data-wall-handoff-layer="lattice"
-                        initial={wallHandoff.latticeOpacity && wallHandoff.latticeOpacity.initial !== false
-                            ? { opacity: wallHandoff.latticeOpacity.initial }
-                            : false}
-                        animate={{ opacity: wallHandoff.latticeOpacity?.animate ?? 1 }}
+                        // 手机：和播放页一样整页从底下滑上来、往下滑走（翻牌交接时照旧走交接自己的淡入淡出）。
+                        style={phoneLatticeSlides ? { willChange: 'transform' } : undefined}
+                        initial={phoneLatticeSlides
+                            ? { y: '100%', opacity: 1 }
+                            : wallHandoff.latticeOpacity && wallHandoff.latticeOpacity.initial !== false
+                                ? { opacity: wallHandoff.latticeOpacity.initial }
+                                : false}
+                        animate={phoneLatticeSlides
+                            ? { y: '0%', opacity: 1 }
+                            : { opacity: wallHandoff.latticeOpacity?.animate ?? 1 }}
                         // 交接期间：淡入淡出交叉用它自己的时长；翻牌交接时 Lattice 在翻完那一刻卸载，不再淡出。
                         // Otherwise how long the layer takes to leave depends on what the wall is left
                         // for, which is known when it leaves and not before (wallLayer.ts).
-                        variants={WALL_LAYER}
+                        variants={phoneLatticeSlides ? undefined : WALL_LAYER}
                         custom={reduceLatticeMotion}
-                        exit={wallHandoff.active ? { opacity: 0 } : 'gone'}
-                        transition={{
+                        exit={phoneLatticeSlides
+                            ? { y: '100%', opacity: 1, transition: APPLE_PLAYER_CLOSE_SPRING }
+                            : wallHandoff.active ? { opacity: 0 } : 'gone'}
+                        transition={phoneLatticeSlides ? APPLE_PLAYER_OPEN_SPRING : {
                             duration: wallHandoff.latticeOpacity
                                 ? wallHandoff.fadeSeconds
                                 : wallHandoff.active || reduceLatticeMotion ? 0 : 0.62,
@@ -3033,7 +3069,12 @@ export default function App() {
                     style={phonePlayerInUse && !reducePlayerSlideMotion ? { y: phonePlayerDragY } : undefined}
                 >
                     <PlayerBottomBarLayoutContext.Provider value={currentView === 'player'}>
-                        {shouldMountVisualizer && <SceneHost {...visualizerRendererModel} songThemePair={songThemePair} animateStyleSwitch />}
+                        {shouldMountVisualizer && (phonePlayerInUse ? (
+                            // 手机：上滑完才挂上，淡入，不是突然出现。
+                            <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.32, ease: 'easeOut' }}>
+                                <SceneHost {...visualizerRendererModel} songThemePair={songThemePair} animateStyleSwitch />
+                            </motion.div>
+                        ) : <SceneHost {...visualizerRendererModel} songThemePair={songThemePair} animateStyleSwitch />)}
                     </PlayerBottomBarLayoutContext.Provider>
                     <PlayerPerformance active={shouldMountVisualizer && currentView === 'player'} paused={visualizerRendererModel.paused} />
                 </motion.div>

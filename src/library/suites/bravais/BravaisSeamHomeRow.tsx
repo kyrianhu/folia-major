@@ -16,6 +16,7 @@ import BravaisSeamFilterField from './BravaisSeamFilterField';
 import { useBravaisUiStore } from './bravaisUiStore';
 import { openBravaisFilter } from './useBravaisSeamFilter';
 import { useBravaisSeamRowFit } from './useBravaisSeamRowFit';
+import { useIsPhoneViewport } from '../../../hooks/usePhoneViewport';
 import './bravaisHome.css';
 import './bravaisSeamRow.css';
 
@@ -95,8 +96,11 @@ const BravaisSeamHomeRow: React.FC<{
     const navRef = useRef<HTMLDivElement>(null);
     const accountRef = useRef<HTMLDivElement>(null);
     const measureRef = useRef<HTMLDivElement>(null);
+    const isPhone = useIsPhoneViewport();
     const fit = useBravaisSeamRowFit({ rowRef, navRef, accountRef, measureRef, pageCells: home ? homePageLayout(home, compact).cells : 0 });
-    const short = fit.level === 'short';
+    // 手机横条可横向平滑滚动，保留完整页签与分组名称，不缩写成难以辨认的单字 / 双字母（如 Fi / N / Fd）。
+    const short = !isPhone && fit.level === 'short';
+    const navOverflowing = fit.overflowing || (isPhone && fit.level === 'short');
     const titled = !compact && fit.level === 'titled';
     const shortcutsInRow = hasRowJumps && fit.shortcuts;
     // 缩减级别变了：导航段淡入新的样子，不硬切。
@@ -128,7 +132,7 @@ const BravaisSeamHomeRow: React.FC<{
                 aria-label={t('libraryBravais.seamFold')} title={t('libraryBravais.seamFold')}>
                 <FoldHorizontal aria-hidden />
             </button>
-            <div ref={navRef} className={`bravais-seam-home-row-nav${fit.overflowing ? ' is-overflowing' : ''}`}>
+            <div ref={navRef} className={`bravais-seam-home-row-nav${navOverflowing ? ' is-overflowing' : ''}`}>
                 {/* 「书库」放不下时视觉隐藏（读屏仍读得到，页签列的 aria-label 也是它）。 */}
                 {!compact && (
                     <div className={`bravais-seam-home-title${titled ? '' : ' is-hidden'}`} data-bravais-home-title={titled ? 'shown' : 'hidden'}>

@@ -1,4 +1,5 @@
 import { useWindowButtonsAtTopLeft } from '../../../../hooks/useWindowButtonsAtTopLeft';
+import { useIsPhoneViewport } from '../../../../hooks/usePhoneViewport';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useDeferredValue } from 'react';
 import { motion, useMotionValue, animate, AnimatePresence, useDragControls } from 'framer-motion';
 import { Check, ChevronLeft, Disc, Eye, EyeOff, ListFilter, X } from 'lucide-react';
@@ -267,6 +268,7 @@ export const GridMap: React.FC<GridMapProps> = ({
 }) => {
     const { t } = useTranslation();
     const lowerBackButton = useWindowButtonsAtTopLeft();
+    const isPhone = useIsPhoneViewport();
     const bottomBarPanelBottomPx = useSidePanelBottomPx();
     const containerRef = useRef<HTMLDivElement>(null);
     const dragControls = useDragControls();
@@ -992,7 +994,10 @@ export const GridMap: React.FC<GridMapProps> = ({
             }}
         >
             {/* Top Floating Glass Header */}
-            <div className="absolute top-0 left-0 right-0 flex items-center justify-between px-6 py-5 z-[70] bg-gradient-to-b from-black/10 to-transparent">
+            <div
+                className={`absolute top-0 left-0 right-0 flex items-center justify-between ${isPhone ? 'px-4 pb-3' : 'px-6 py-5'} z-[70] bg-gradient-to-b from-black/10 to-transparent`}
+                style={isPhone ? { paddingTop: 'calc(var(--folia-safe-top, 0px) + 12px)' } : undefined}
+            >
                 <button
                     onClick={onBack}
                     className={`relative ${lowerBackButton ? 'top-7' : ''} w-10 h-10 rounded-full flex items-center justify-center transition-all pointer-events-auto shadow-lg hover:scale-105 active:scale-95`}

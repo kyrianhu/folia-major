@@ -302,6 +302,11 @@ export type LibraryHomeSurfaceProps = LibrarySurfaceBaseProps & LibraryHomeData 
      * 仅把「资料库」页签内容替换为对应 suite 的首页视图。
      */
     phoneLibraryOverride?: React.ReactNode;
+    /**
+     * 替换进来的 suite 画面不在页签里、而在页签下面的 stage 里（布拉维晶格）：页签这一层要让点击穿下去，
+     * 否则整页透明的页签层盖在墙上，墙上什么都点不到。
+     */
+    phoneLibraryPassThrough?: boolean;
 };
 
 export type LibrarySurfacePropsMap = {

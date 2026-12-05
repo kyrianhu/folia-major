@@ -41,6 +41,7 @@ import { buildOnlineGridTabs, OnlineGridTabsRow } from './OnlineGridTabs';
 import { openSettings } from '../../../../stores/useSettingsModalStore';
 import { useUpdateIndicator } from '../../../../hooks/useUpdateIndicator';
 import { useIsBottomLayoutCompact } from '../../../../stores/useBottomDockStore';
+import { useIsPhoneViewport } from '../../../../hooks/usePhoneViewport';
 
 // src/library/suites/grid/home/Grid3D.tsx
 // Glassmorphic interactive desktop home view replacing the legacy 3D carousel.
@@ -360,7 +361,8 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
     /** 紧凑档页签菜单里未选中的项（桌面档的胶囊在 Grid3DHomeTabs 里自带同样的配色）。 */
     const navPillInactiveText = isDaylight ? 'text-black/60 hover:text-black' : 'text-white/60 hover:text-white';
 
-    const bottomPadding = currentTrack ? 'pb-28 md:pb-32' : '';
+    const isPhone = useIsPhoneViewport();
+    const bottomPadding = isPhone ? '' : (currentTrack ? 'pb-28 md:pb-32' : '');
 
     const focusActiveSlider = () => {
         requestAnimationFrame(() => {
@@ -410,6 +412,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
             ref={gridRootRef}
             data-ponder-page-scope="grid-page"
             className={`relative w-full h-full flex flex-col font-sans overflow-hidden ${mainBg} pointer-events-auto backdrop-blur-sm ${bottomPadding}`}
+            style={isPhone ? { paddingBottom: 'var(--list-scroll-pad, 132px)' } : undefined}
         >
 
             {/* Main Header Container (Fades out when sliding/interacting) */}
@@ -418,7 +421,11 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                     收起时两边各自滑回。进出都只做 transform——不给祖先加 opacity 或 filter，那会把
                     backdrop-filter 的取样根截断在容器里。这一层横着裁切：滑出去的两层由它收掉，
                     纵向不裁：扫库进度气泡是往下弹的，要留它出去。 */}
-                <div data-folia-home-header="true" className="relative overflow-x-clip">
+                <div
+                    data-folia-home-header="true"
+                    className="relative overflow-x-clip"
+                    style={isPhone ? { paddingTop: 'var(--folia-safe-top, 0px)' } : undefined}
+                >
                 {/* 纵向留白两档一致，按桌面档：上内边距一直是 32px（p-8 的纵向那半）。
                     两档都用三等分：两侧各占一份剩余宽度，中间那一块恰好落在页面正中。
                     桌面档中间是页签胶囊；紧凑档页签收进了左侧菜单，中间放当前页签的名字，
@@ -426,7 +433,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                     中间这一块是 auto 宽、不参与伸缩：窗口再窄也不压它，先让两边让出位置。
                     横向在窄窗口收窄到 16px；窗口很窄时只收每个页签的左右内边距。 */}
                 <div
-                    className="items-center w-full max-w-7xl mx-auto px-4 md:px-8 py-8 transition-transform duration-300 ease-out grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+                    className={`items-center w-full max-w-7xl mx-auto px-4 md:px-8 ${isPhone ? 'py-2.5' : 'py-8'} transition-transform duration-300 ease-out grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]`}
                     style={{ transform: isCompact && isCompactSearchOpen ? 'translateX(-100%)' : 'translateX(0)' }}
                 >
                     {/* Left title and settings */}
@@ -449,7 +456,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                                     aria-expanded={isCompactTabsOpen}
                                     aria-haspopup="true"
                                     data-testid="home-tabs-menu-toggle"
-                                    className={`relative flex shrink-0 items-center justify-center rounded-full p-2 transition-all ${isCompactTabsOpen ? 'bg-white/10 opacity-100' : 'opacity-40 hover:bg-white/10 hover:opacity-100'}`}
+                                    className={`relative flex shrink-0 items-center justify-center rounded-full p-2 transition-all ${isCompactTabsOpen ? 'bg-white/10 opacity-100' : (isPhone ? 'opacity-80 active:bg-white/10' : 'opacity-40 hover:bg-white/10 hover:opacity-100')}`}
                                 >
                                     <Menu size={20} style={{ color: 'var(--text-primary)' }} />
                                 </button>
@@ -532,21 +539,24 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                                 </AnimatePresence>
                             </div>
                         )}
-                        <button
-                            onClick={() => onOpenSettings?.('help')}
-                            className={`relative flex items-center gap-1.5 p-2 rounded-full hover:bg-white/10 transition-all ${isCompact ? '' : 'ml-4'} ${showUpdateIndicator
-                                    ? 'opacity-90 hover:opacity-100'
-                                    : 'opacity-40 hover:opacity-100'
-                                }`}
-                            title={t('ui.options')}
-                        >
-                            <Settings size={20} style={{ color: 'var(--text-primary)' }} />
-                            {showUpdateIndicator && (
-                                <span className="text-[10px] font-medium text-zinc-800 dark:text-zinc-200 opacity-80 whitespace-nowrap bg-zinc-200/50 dark:bg-white/10 px-2 py-0.5 rounded-md">
-                                    {t('options.updateAvailable')}
-                                </span>
-                            )}
-                        </button>
+                        {/* 手机端底部四标签栏已有设置入口，页头隐藏重复设置图标 */}
+                        {!isPhone && (
+                            <button
+                                onClick={() => onOpenSettings?.('help')}
+                                className={`relative flex items-center gap-1.5 p-2 rounded-full hover:bg-white/10 transition-all ${isCompact ? '' : 'ml-4'} ${showUpdateIndicator
+                                        ? 'opacity-90 hover:opacity-100'
+                                        : 'opacity-40 hover:opacity-100'
+                                    }`}
+                                title={t('ui.options')}
+                            >
+                                <Settings size={20} style={{ color: 'var(--text-primary)' }} />
+                                {showUpdateIndicator && (
+                                    <span className="text-[10px] font-medium text-zinc-800 dark:text-zinc-200 opacity-80 whitespace-nowrap bg-zinc-200/50 dark:bg-white/10 px-2 py-0.5 rounded-md">
+                                        {t('options.updateAvailable')}
+                                    </span>
+                                )}
+                            </button>
+                        )}
                         {scanProgress?.active && (
                             <div
                                 className="relative ml-3"
@@ -645,27 +655,30 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                     </div>
 
                     {/* Right Search Bar */}
-                    <div className="flex min-w-0 items-center justify-end">
+                    <div className="flex min-w-0 items-center justify-end gap-1">
                         {isCompact ? (
                             // 紧凑档收着的时候这里只有一颗圆钮：点开之后整条页头交给搜索层（见下面），
-                            // 这一排按钮一起向左滑出去。
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setIsCompactTabsOpen(false);
-                                    setIsCompactSearchOpen(open => !open);
-                                }}
-                                data-home-search-layer
-                                title={t('home.searchButton')}
-                                aria-label={t('home.searchButton')}
-                                aria-expanded={isCompactSearchOpen}
-                                data-testid="home-search-toggle"
-                                className={`relative flex shrink-0 items-center justify-center p-2 rounded-full hover:bg-white/10 transition-all ${isSearchingActive ? 'opacity-90' : 'opacity-40 hover:opacity-100'}`}
-                            >
-                                {isSearchingActive
-                                    ? <Loader2 size={20} className="animate-spin" style={{ color: 'var(--text-primary)' }} />
-                                    : <Search size={20} style={{ color: 'var(--text-primary)' }} />}
-                            </button>
+                            // 这一排按钮一起向左滑出去。手机端顺带把账号切换放进页头，避免底部浮球挡住四标签栏。
+                            <>
+                                {isPhone && <SwitcherPill account={account} onBackToPlayer={onBackToPlayer} compactHeader />}
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setIsCompactTabsOpen(false);
+                                        setIsCompactSearchOpen(open => !open);
+                                    }}
+                                    data-home-search-layer
+                                    title={t('home.searchButton')}
+                                    aria-label={t('home.searchButton')}
+                                    aria-expanded={isCompactSearchOpen}
+                                    data-testid="home-search-toggle"
+                                    className={`relative flex shrink-0 items-center justify-center p-2 rounded-full hover:bg-white/10 transition-all ${isSearchingActive ? 'opacity-90' : (isPhone ? 'opacity-75 active:bg-white/10' : 'opacity-40 hover:opacity-100')}`}
+                                >
+                                    {isSearchingActive
+                                        ? <Loader2 size={20} className="animate-spin" style={{ color: 'var(--text-primary)' }} />
+                                        : <Search size={20} style={{ color: 'var(--text-primary)' }} />}
+                                </button>
+                            </>
                         ) : (
                         <form
                             onSubmit={handleSearch}
@@ -736,8 +749,9 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                     收起时滑回右边，同时断掉指针与焦点；输入框里的字留着，下次展开接着改。 */}
                 {isCompact && (
                     <div
-                        className="absolute inset-0 flex items-center px-4 md:px-8 transition-transform duration-300 ease-out"
+                        className="absolute inset-x-0 bottom-0 flex items-center px-4 md:px-8 transition-transform duration-300 ease-out"
                         style={{
+                            top: isPhone ? 'var(--folia-safe-top, 0px)' : 0,
                             transform: isCompactSearchOpen ? 'translateX(0)' : 'translateX(100%)',
                             pointerEvents: isCompactSearchOpen ? 'auto' : 'none',
                         }}
@@ -957,7 +971,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
             </div>
 
             {/* The active account and the way back to the player; the sign-in window opens from it. */}
-            <SwitcherPill account={account} onBackToPlayer={onBackToPlayer} />
+            {!isPhone && <SwitcherPill account={account} onBackToPlayer={onBackToPlayer} />}
 
         </div>
     );

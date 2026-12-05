@@ -5982,6 +5982,7 @@ export default {
     "playbackEntryViewPhone_player": "打开播放页（Folia 的歌词动画）。",
     "playbackEntryViewPhone_lattice": "打开队列拼贴墙，一面封面。",
     "playbackEntryViewPhone_stay": "只放歌，播放页从迷你播放条进。",
+    "playbackEntryViewPhone_stayDisabled": "暂时不可选择（当前与可视化效果一致）。",
     "latticeWallSection": "Lattice 拼贴墙"
   },
   "releaseNotes": {

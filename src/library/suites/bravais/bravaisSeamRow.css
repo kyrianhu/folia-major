@@ -439,8 +439,31 @@
     .bravais-seam .bravais-seam-row.is-spine { gap: 6px; padding: 0 12px; }
     .bravais-seam .bravais-seam-row.is-spine > .bravais-seam-row-count { display: none; }
 
-    .bravais-seam .bravais-seam-home-row { gap: 8px; padding: 0 12px; }
-    .bravais-seam .bravais-seam-home-row > .bravais-seam-home-filter { width: 150px; }
+    .bravais-seam .bravais-seam-home-row { gap: 6px; padding: 0 10px; }
+    .bravais-seam .bravais-seam-home-row.is-compact { gap: 6px; }
+    .bravais-seam .bravais-seam-home-row > .bravais-seam-home-row-nav,
+    .bravais-seam .bravais-seam-home-row .bravais-seam-home-row-measure > .bravais-seam-home-row-nav { gap: 8px; }
+    .bravais-seam .bravais-seam-home-row .bravais-seam-tabs { gap: 2px; }
+    .bravais-seam .bravais-seam-home-row .bravais-seam-home-tab {
+        padding: 5px 8px;
+        font-size: 13px;
+        letter-spacing: 0.02em;
+    }
+    .bravais-seam .bravais-seam-home-row.is-compact .bravais-seam-home-tab {
+        padding: 4px 8px;
+        font-size: 12.5px;
+        letter-spacing: 0.02em;
+    }
+    .bravais-seam .bravais-seam-home-row .bravais-seam-tabs.is-short .bravais-seam-home-tab {
+        min-width: 30px;
+        padding-inline: 6px;
+    }
+    .bravais-seam .bravais-seam-home-row .bravais-seam-section { padding: 5px 7px; gap: 4px; }
+    .bravais-seam .bravais-seam-home-row .bravais-seam-section .is-label { font-size: 12px; letter-spacing: 0.02em; }
+    .bravais-seam .bravais-seam-home-row .bravais-seam-icon,
+    .bravais-seam .bravais-seam-home-row .bravais-seam-tools .bravais-seam-icon { width: 32px; height: 32px; }
+    .bravais-seam .bravais-seam-home-row > .bravais-seam-home-filter { width: 140px; }
+    .bravais-seam .bravais-seam-home-row > .bravais-seam-dock { gap: 6px; }
     .bravais-seam .bravais-seam-home-row .bravais-seam-tools { gap: 2px; }
 }
 

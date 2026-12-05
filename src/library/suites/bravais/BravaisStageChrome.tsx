@@ -103,6 +103,7 @@ const BravaisStageChrome: React.FC<BravaisStageChromeProps> = ({
                     label={back.step === 'player' ? t('libraryBravaisHome.backToPlayer') : t('libraryBravais.seamBack')}
                     onBack={back.run}
                     concealed
+                    step={back.step}
                 />
             )}
             <WallToolsButton

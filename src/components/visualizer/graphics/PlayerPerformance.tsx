@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useGraphicsSettingsStore } from '../../../stores/useGraphicsSettingsStore';
 import { useVisualizerSettingsStore } from '../../../stores/useVisualizerSettingsStore';
 import { createAdaptiveState, stepAdaptive, type AdaptiveState } from '../../../utils/adaptiveResolution';
-import { effectiveFrameIntervalMs } from '../../../utils/frameRateLimiter';
+import { effectiveFrameIntervalMs, effectiveVisualizerFrameRate } from '../../../utils/frameRateLimiter';
 import { formatLyricRenderScale } from '../../../utils/lyricRenderQuality';
 import { measureDisplayRefresh } from './displayRefresh';
 
@@ -31,7 +31,8 @@ const PlayerPerformance: React.FC<{ active: boolean; paused: boolean }> = ({ act
     const target = useGraphicsSettingsStore(state => state.adaptiveTarget);
     const adaptiveScale = useGraphicsSettingsStore(state => state.adaptiveScale);
     const ceiling = useVisualizerSettingsStore(state => state.lyricRenderQuality.scale);
-    const frameRate = useVisualizerSettingsStore(state => state.visualizerFrameRate);
+    // 实际生效的上限（安卓上「不限制」是 60）：动态分辨率按它定目标，不去追 120Hz 屏的 120 帧。
+    const frameRate = effectiveVisualizerFrameRate(useVisualizerSettingsStore(state => state.visualizerFrameRate));
     const mode = useVisualizerSettingsStore(state => state.visualizerMode);
     // 町景自己会按帧时降画质：它开着时两边一起降会互相打架，让它自己来。
     const styleAdapts = useVisualizerSettingsStore(state => mode === 'machi' && state.machiTuning.quality.adaptive);

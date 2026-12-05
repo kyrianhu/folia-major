@@ -1,3 +1,4 @@
+import { EXPANSION_SPAN } from '../../../components/wall/blockTemplates';
 import type { WallMetrics } from '../../../components/wall/layout';
 
 // src/library/suites/bravais/bravaisConstants.ts
@@ -54,9 +55,15 @@ export const BRAVAIS_OVERSCAN = 420;
 /** 离已渲染范围的边缘还剩这么多（世界单位）时重新裁剪。 */
 export const BRAVAIS_CULL_EDGE_MARGIN = 160;
 
-/** 相机缩放档位，与 Lattice 的 PosterWall 相同（<640: .52，<1100: .64，否则 .76）。 */
+// 展开聚焦卡为 6×6 格（808 世界宽），手机端按视口宽自适应缩放并留 16px 边距，避免展开卡超出屏幕。
+const BRAVAIS_EXPANDED_SIZE = EXPANSION_SPAN.cols * (BRAVAIS_METRICS.cellSize + BRAVAIS_METRICS.gap) - BRAVAIS_METRICS.gap;
+const BRAVAIS_PHONE_SIDE_MARGIN = 16;
+
+/** 相机缩放档位，与 Lattice 的 PosterWall 相同（手机自适应留 16px 边距，<1100: .64，否则 .76）。 */
 export const getBravaisScale = (viewportWidth: number) => (
-    viewportWidth < 640 ? 0.52 : viewportWidth < 1100 ? 0.64 : 0.76
+    viewportWidth < 640
+        ? Math.min(0.52, Math.max(0.36, (viewportWidth - BRAVAIS_PHONE_SIDE_MARGIN * 2) / BRAVAIS_EXPANDED_SIZE))
+        : viewportWidth < 1100 ? 0.64 : 0.76
 );
 
 /** 缝开合与相机让位的补间时长（秒）。 */

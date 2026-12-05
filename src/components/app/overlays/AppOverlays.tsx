@@ -85,7 +85,8 @@ const AppOverlays: React.FC<AppOverlaysProps> = ({ model }) => {
                 {floatingControls && showsPhonePlayer && <PhoneNowPlaying key="phone-now-playing" {...floatingControls} />}
             </AnimatePresence>
 
-            {nowPlayingToast && !showsDockedBar && !showsPhonePlayer && (!capsuleCarriesCard || isPositioningCard) && <NowPlayingToast {...nowPlayingToast} />}
+            {/* 手机上不画正在播放卡片：主页有迷你条、播放页有 HUD、Lattice 有正中那张海报；它在 Lattice 上会盖住左下角的格子。 */}
+            {nowPlayingToast && !showsDockedBar && !showsPhonePlayer && !phonePlayerInUse && (!capsuleCarriesCard || isPositioningCard) && <NowPlayingToast {...nowPlayingToast} />}
 
             {/* The one HiFi signal-path sheet: the badge, the controls tab tile and the palette command open it through hifiPanelStore. */}
             <HifiSignalPathPanel />

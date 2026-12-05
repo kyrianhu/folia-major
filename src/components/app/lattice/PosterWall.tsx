@@ -78,7 +78,12 @@ const EXPANDED_SIZE = EXPANSION_SPAN.cols * (CELL_SIZE + GAP) - GAP;
 // under the wall's buttons. A section the explore wall is taken to has its heading put there.
 const CAMERA_HOME = { x: 34, y: 80 };
 
-const getScale = (width: number) => width < 640 ? 0.52 : width < 1100 ? 0.64 : 0.76;
+// 手机（窄于 640）：展开的那张海报（6×6 格，808 的世界宽度）要整个放进屏幕、两边各留 16px。原来一律 0.52，
+// 375 宽的屏上它有 420px 宽，左右两边都伸出屏幕，海报上的歌名、歌词被切掉一截。
+const PHONE_SIDE_MARGIN = 16;
+const getScale = (width: number) => (width < 640
+    ? Math.min(0.52, Math.max(0.36, (width - PHONE_SIDE_MARGIN * 2) / EXPANDED_SIZE))
+    : width < 1100 ? 0.64 : 0.76);
 
 const getWorldBounds = (camera: LatticeCamera, viewport: { width: number; height: number }): Bounds => ({
     left: -camera.x / camera.scale,
