@@ -379,7 +379,7 @@ const PhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                                     className="ph-press mt-2.5 flex h-11 w-full items-center justify-center rounded-full text-[14.5px] font-semibold"
                                     style={{ backgroundColor: 'var(--ph-surface-strong)', color: 'var(--ph-sheet-ink)' }}
                                 >
-                                    {t('common.cancel')}
+                                    {t('ui.cancel')}
                                 </button>
                             </motion.div>
                         </motion.div>

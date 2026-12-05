@@ -742,8 +742,6 @@ export default {
     "topArtists": "常听歌手",
     "topSongs": "常听的歌",
     "last30Days": "最近 30 天",
-    "playOpensPlayer": "点歌时打开播放页",
-    "playOpensPlayerHint": "关着时只放歌，播放页从迷你播放条进",
     "clearListening": "收听记录",
     "clearListeningHint": "主页的推荐和总结从这里算，只存在本机",
     "clearListeningButton": "清除",
@@ -5973,7 +5971,16 @@ export default {
     "nativeStageDescSub": "关闭立即回退现有 WebView 舞台；播放控件、设置和模组全部保留。",
     "phoneFitDesc": "强制使用紧凑的手机布局，避免横屏或高分辨率手机上选项卡、设置和音频效果器超出屏幕。默认关闭，不影响上游原有桌面布局。",
     "autoHideCommandPaletteButton": "自动隐藏命令面板按钮",
-    "autoHideCommandPaletteButtonDesc": "底部命令面板按钮在无操作时自动收起，触摸屏幕后重新出现。"
+    "autoHideCommandPaletteButtonDesc": "底部命令面板按钮在无操作时自动收起，触摸屏幕后重新出现。",
+    "librarySuitePhoneDesc": "只换「资料库」页签里怎么浏览；主页、搜索和底部四个页签都不变。",
+    "librarySuitePhone_list": "一行一首，歌单和来源按目录排好，最省电。",
+    "librarySuitePhone_grid": "整齐的卡片网格，点开一张进入歌曲列表。",
+    "librarySuitePhone_bravais": "一整面磁贴墙，拖着浏览；信息和操作在墙中间的缝里。",
+    "playbackEntryViewPhoneDesc": "点一首歌以后去哪儿。",
+    "playbackEntryViewPhone_player": "打开播放页（Folia 的歌词动画）。",
+    "playbackEntryViewPhone_lattice": "打开队列拼贴墙，一面封面。",
+    "playbackEntryViewPhone_stay": "只放歌，播放页从迷你播放条进。",
+    "latticeWallSection": "Lattice 拼贴墙"
   },
   "releaseNotes": {
     "v0_7_0": {

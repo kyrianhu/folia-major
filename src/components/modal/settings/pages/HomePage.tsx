@@ -17,9 +17,9 @@ import { useGridViewSettingsStore } from '../../../../stores/useGridViewSettings
 import { useHomeLayoutSettingsStore } from '../../../../stores/useHomeLayoutSettingsStore';
 import { useOnlineProviderAccountStore } from '../../../../stores/useOnlineProviderAccountStore';
 import { SCRATCHPAD_HANDLE_STYLE_LABEL_KEYS, SCRATCHPAD_HANDLE_STYLES, useScratchpadSettingsStore } from '../../../../stores/useScratchpadSettingsStore';
-import { Button, Chips, Group, PictureChoice, Reveal, Row, Segmented, Slider, Toggle, option, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
+import { Button, Chips, ChoiceCards, Group, PictureChoice, Reveal, Row, Segmented, Slider, Toggle, option, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
 import { BRAVAIS_WALL_OPTIONS, BravaisWallGroup } from './BravaisWallGroup';
-import { GridCardsPreview, HomeCardStylePicture, ScratchpadHandleStylePicture } from './pictures';
+import { GridCardsPreview, HomeCardStylePicture, LibrarySuitePicture, ScratchpadHandleStylePicture } from './pictures';
 import { UNIFIED_LIBRARY_OPTIONS, UnifiedLibraryGroup } from './home/UnifiedLibraryGroup';
 
 // src/components/modal/settings/pages/HomePage.tsx
@@ -64,6 +64,9 @@ const O = {
 export const OPTIONS: SettingsOptionDef[] = [...Object.values(O), ...UNIFIED_LIBRARY_OPTIONS, ...BRAVAIS_WALL_OPTIONS];
 
 const percent = (value: number) => `${Math.round(value * 100)}%`;
+
+/** 手机上有一句说明的资料库界面（开发用的 TUI 没有）。 */
+const PHONE_SUITE_DESCRIPTIONS: readonly string[] = ['list', 'grid', 'bravais'];
 
 const HomePage: React.FC = () => {
     const { t } = useTranslation();
@@ -115,13 +118,33 @@ const HomePage: React.FC = () => {
         <>
             {hasLibrarySuiteChoice() && (
                 <Group def={SUITE} bare>
-                    <Row option={O.suite} note={t('options.librarySuiteDesc')}>
-                        <Segmented
-                            value={activeSuiteId}
-                            options={listLibrarySuiteOptions().map(suite => ({ value: suite.id, label: t(suite.labelKey) }))}
-                            onChange={chooseLibrarySuite}
+                    {isPhone ? (
+                        // 手机：一套一张整宽的卡片（示意图、名字、一句说明），写明只换「资料库」页签那一块。
+                        <Row
+                            option={O.suite}
+                            hint={t('options.librarySuitePhoneDesc')}
+                            below={(
+                                <ChoiceCards
+                                    value={activeSuiteId}
+                                    options={listLibrarySuiteOptions().map(suite => ({
+                                        value: suite.id,
+                                        label: t(suite.labelKey),
+                                        description: PHONE_SUITE_DESCRIPTIONS.includes(suite.id) ? t(`options.librarySuitePhone_${suite.id}`) : undefined,
+                                        picture: <LibrarySuitePicture suite={suite.id} />,
+                                    }))}
+                                    onChange={chooseLibrarySuite}
+                                />
+                            )}
                         />
-                    </Row>
+                    ) : (
+                        <Row option={O.suite} note={t('options.librarySuiteDesc')}>
+                            <Segmented
+                                value={activeSuiteId}
+                                options={listLibrarySuiteOptions().map(suite => ({ value: suite.id, label: t(suite.labelKey) }))}
+                                onChange={chooseLibrarySuite}
+                            />
+                        </Row>
+                    )}
                 </Group>
             )}
             <BravaisWallGroup />

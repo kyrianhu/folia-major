@@ -742,8 +742,6 @@ export default {
     "topArtists": "Artis teratas",
     "topSongs": "Lagu teratas",
     "last30Days": "30 hari terakhir",
-    "playOpensPlayer": "Buka pemutar saat lagu dimulai",
-    "playOpensPlayerHint": "Mati: lagu langsung diputar; buka pemutar dari pemutar mini",
     "clearListening": "Riwayat mendengar",
     "clearListeningHint": "Pilihan dan ringkasan di Beranda berasal dari sini; hanya di perangkat ini",
     "clearListeningButton": "Hapus",
@@ -5973,7 +5971,16 @@ export default {
     "nativeStageDescSub": "Matikan untuk kembali ke panggung WebView; kontrol, pengaturan, dan mod tetap ada.",
     "phoneFitDesc": "Memaksa tata letak ponsel yang ringkas agar tab, pengaturan, dan efek audio tetap muat di layar ponsel lanskap atau beresolusi tinggi. Nonaktif secara bawaan dan tidak mengubah tata letak desktop upstream.",
     "autoHideCommandPaletteButton": "Sembunyikan otomatis tombol palette perintah",
-    "autoHideCommandPaletteButtonDesc": "Tombol palette perintah di bawah tersembunyi saat diam dan kembali saat disentuh."
+    "autoHideCommandPaletteButtonDesc": "Tombol palette perintah di bawah tersembunyi saat diam dan kembali saat disentuh.",
+    "librarySuitePhoneDesc": "Hanya mengubah cara menelusuri tab Pustaka; Beranda, Cari, dan empat tab bawah tetap sama.",
+    "librarySuitePhone_list": "Satu lagu per baris, daftar putar dan sumber tertata rapi. Paling hemat baterai.",
+    "librarySuitePhone_grid": "Kisi kartu yang rapi; ketuk satu untuk membuka lagunya.",
+    "librarySuitePhone_bravais": "Dinding ubin tanpa ujung yang digeser; info dan aksi ada di celah tengahnya.",
+    "playbackEntryViewPhoneDesc": "Ke mana Anda dibawa setelah mengetuk lagu.",
+    "playbackEntryViewPhone_player": "Buka pemutar (visual lirik Folia).",
+    "playbackEntryViewPhone_lattice": "Buka antrean sebagai dinding sampul.",
+    "playbackEntryViewPhone_stay": "Putar saja; buka pemutar dari pemutar mini.",
+    "latticeWallSection": "Dinding Lattice"
   },
   "releaseNotes": {
     "v0_7_0": {

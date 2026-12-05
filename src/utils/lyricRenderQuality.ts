@@ -63,7 +63,9 @@ export const resolveLyricPixelRatio = (base: number, scale: LyricRenderScale, ma
         ? Math.min(rawBase, ANDROID_DEFAULT_PIXEL_RATIO_CAP)
         : rawBase;
     const ratio = safeBase * scale;
-    return scale > 1 ? Math.max(Math.min(rawBase, effectiveMax), Math.min(ratio, effectiveMax)) : ratio;
+    // 不低于基础密度：桌面照原样（默认密度本来就过了上限也不压下来）；安卓按它自己的上限封顶。
+    const floor = IS_ANDROID_WEBVIEW ? Math.min(rawBase, effectiveMax) : rawBase;
+    return scale > 1 ? Math.max(floor, Math.min(ratio, effectiveMax)) : ratio;
 };
 
 /** 抗锯齿开不开：auto 用样式自己的默认。 */

@@ -3,6 +3,7 @@
 
 export { Button } from './Button';
 export { Chips } from './Chips';
+export { ChoiceCards } from './ChoiceCards';
 export { CopyButton, CopyValue } from './CopyButton';
 export { FoldedGroup } from './FoldedGroup';
 export { Group } from './Group';

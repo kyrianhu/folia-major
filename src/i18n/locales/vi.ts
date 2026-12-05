@@ -742,8 +742,6 @@ export default {
     "topArtists": "Nghệ sĩ hay nghe",
     "topSongs": "Bài hay nghe",
     "last30Days": "30 ngày qua",
-    "playOpensPlayer": "Mở trình phát khi bắt đầu bài",
-    "playOpensPlayerHint": "Tắt: chỉ phát nhạc; mở trình phát từ thanh phát mini",
     "clearListening": "Lịch sử nghe",
     "clearListeningHint": "Đề xuất và tổng kết ở Trang chủ lấy từ đây; chỉ lưu trên máy",
     "clearListeningButton": "Xóa",
@@ -5973,7 +5971,16 @@ export default {
     "urlBackgroundUploadImage": "Tải ảnh lên",
     "urlBackgroundReplaceImage": "Thay ảnh",
     "urlBackgroundImageBadge": "Ảnh cục bộ",
-    "urlBackgroundImageReadFailed": "Không đọc được ảnh. Hãy thử tệp khác."
+    "urlBackgroundImageReadFailed": "Không đọc được ảnh. Hãy thử tệp khác.",
+    "librarySuitePhoneDesc": "Chỉ đổi cách duyệt tab Thư viện; Trang chủ, Tìm kiếm và bốn tab dưới cùng giữ nguyên.",
+    "librarySuitePhone_list": "Mỗi dòng một bài, danh sách phát và nguồn xếp gọn. Tiết kiệm pin nhất.",
+    "librarySuitePhone_grid": "Lưới thẻ gọn gàng; chạm một thẻ để mở danh sách bài.",
+    "librarySuitePhone_bravais": "Một bức tường ô vô tận để kéo duyệt; thông tin và thao tác nằm ở khe giữa.",
+    "playbackEntryViewPhoneDesc": "Chạm vào bài hát sẽ đưa bạn đến đâu.",
+    "playbackEntryViewPhone_player": "Mở trình phát (hiệu ứng lời của Folia).",
+    "playbackEntryViewPhone_lattice": "Mở hàng đợi dạng tường ảnh bìa.",
+    "playbackEntryViewPhone_stay": "Chỉ phát; mở trình phát từ thanh phát nhỏ.",
+    "latticeWallSection": "Tường Lattice"
   },
   "releaseNotes": {
     "v0_7_0": {

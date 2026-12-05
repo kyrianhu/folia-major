@@ -742,8 +742,6 @@ export default {
     "topArtists": "Top artists",
     "topSongs": "Top songs",
     "last30Days": "Last 30 days",
-    "playOpensPlayer": "Open the player when a song starts",
-    "playOpensPlayerHint": "Off: songs just play; open the player from the mini player",
     "clearListening": "Listening history",
     "clearListeningHint": "Home's picks and recap come from it; kept on this device only",
     "clearListeningButton": "Clear",
@@ -5973,7 +5971,16 @@ export default {
     "nativeStageDescSub": "Turn it off to return to the existing WebView stage; controls, settings and mods stay unchanged.",
     "phoneFitDesc": "Forces the compact phone layout so tabs, settings, and audio effects stay inside the screen on landscape or high-resolution phones. Off by default and does not alter the upstream desktop layout.",
     "autoHideCommandPaletteButton": "Auto-hide command palette button",
-    "autoHideCommandPaletteButtonDesc": "The bottom command palette button hides when idle and comes back on touch."
+    "autoHideCommandPaletteButtonDesc": "The bottom command palette button hides when idle and comes back on touch.",
+    "librarySuitePhoneDesc": "Only changes how the Library tab is browsed; Home, Search and the four tabs at the bottom stay the same.",
+    "librarySuitePhone_list": "One song per row, playlists and sources in a tidy index. Lightest on battery.",
+    "librarySuitePhone_grid": "A neat grid of cards; tap one to open its songs.",
+    "librarySuitePhone_bravais": "An endless wall of tiles you drag around; details and actions sit in the seam across it.",
+    "playbackEntryViewPhoneDesc": "Where tapping a song takes you.",
+    "playbackEntryViewPhone_player": "Open the player (Folia's lyric visuals).",
+    "playbackEntryViewPhone_lattice": "Open the queue as a wall of covers.",
+    "playbackEntryViewPhone_stay": "Just play; open the player from the mini player.",
+    "latticeWallSection": "Lattice wall"
   },
   "releaseNotes": {
     "v0_7_0": {

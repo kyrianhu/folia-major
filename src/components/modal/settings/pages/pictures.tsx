@@ -92,6 +92,39 @@ export const EntryViewPicture: React.FC<{ view: 'player' | 'lattice' | 'stay' }>
     )
 );
 
+/**
+ * 资料库界面（手机上是「资料库」页签里那一块）：'list' 是一行一首的列表（小封面加两行字），'grid' 是卡片网格，
+ * 'bravais' 是错落的磁贴墙（中间一道信息缝）。别的 suite（开发用的 TUI）画成列表。
+ */
+export const LibrarySuitePicture: React.FC<{ suite: string }> = ({ suite }) => (
+    suite === 'grid' ? (
+        <span className="grid h-full grid-cols-3 grid-rows-2 gap-1 p-1.5">
+            {Array.from({ length: 6 }, (_, index) => (
+                <span key={index} className="rounded-[3px]" style={{ background: SAMPLE_COVERS[(index * 2 + 1) % SAMPLE_COVERS.length], opacity: index < 3 ? 1 : 0.7 }} />
+            ))}
+        </span>
+    ) : suite === 'bravais' ? (
+        <span className="relative grid h-full grid-cols-4 grid-rows-3 gap-px">
+            {Array.from({ length: 12 }, (_, index) => (
+                <span key={index} style={{ background: WALL_TILES[index], transform: `translateY(${index % 2 ? 3 : -2}px)` }} />
+            ))}
+            <span className="absolute inset-x-0 top-1/2 h-2 bg-[var(--st-raise)] shadow-[0_0_0_1px_var(--st-line)]" style={{ transform: 'translateY(-50%)' }} />
+        </span>
+    ) : (
+        <span className="flex h-full flex-col justify-center gap-[5px] px-2">
+            {[0, 1, 2].map(index => (
+                <span key={index} className="flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-[2px]" style={{ background: SAMPLE_COVERS[index % SAMPLE_COVERS.length] }} />
+                    <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
+                        <span className="block h-[3px] rounded-full bg-[var(--st-t1)] opacity-70" style={{ width: `${80 - index * 14}%` }} />
+                        <span className="block h-[2px] w-2/5 rounded-full bg-[var(--st-t1)] opacity-30" />
+                    </span>
+                </span>
+            ))}
+        </span>
+    )
+);
+
 const PREVIEW_CARD_COUNT = 7;
 const PREVIEW_CARD_GAP = 10;
 

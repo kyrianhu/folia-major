@@ -8,7 +8,6 @@ import { omni } from '../../../../../services/onlineMusic/omni';
 import { effectiveOrder, readySources, refreshUnifiedLibrary, startUnifiedTasks } from '../../../../../services/unifiedLibrary/unifiedLibrary';
 import { useAudioSettingsStore } from '../../../../../stores/useAudioSettingsStore';
 import { useHiddenHomeSongsStore } from '../../../../../stores/useHiddenHomeSongsStore';
-import { usePlaybackEntryViewStore } from '../../../../../stores/usePlaybackEntryViewStore';
 import { setStatusMessage } from '../../../../../stores/useStatusMessageStore';
 import { useUnifiedLibrarySettingsStore } from '../../../../../stores/useUnifiedLibrarySettingsStore';
 import { placeInOrder } from '../../../../../utils/unifiedLibrary';
@@ -16,8 +15,9 @@ import { Button, Group, OrderList, Row, Segmented, Toggle, option, type Settings
 
 // src/components/modal/settings/pages/home/UnifiedLibraryGroup.tsx
 // 「主页与歌单」页里的一组：各平台、本地、音乐服务器合成一张的资料库怎么合（同一首放哪一处、平台先后、收哪些歌、
-// 联网认同一首、国区叫法），以及点歌时去不去播放页、主页推荐用的收听记录。原来在列表界面「我的音乐」右上角的
+// 联网认同一首、国区叫法），以及主页推荐用的收听记录。原来在列表界面「我的音乐」右上角的
 // 选项弹窗里；手机上那颗按钮拿掉了，搬到设置里（用的人要的）。改了立刻生效。
+// 「点歌时打开播放页」原来这里也有一个开关，和「播放页 → 视图 → 播放后进入的视图」管的是同一个值，去掉了，只留那一处。
 
 const UNIFIED: SettingsGroupDef = { id: 'unifiedLibrary', titleKey: 'libraryList.optionsTitle' };
 
@@ -28,7 +28,6 @@ const O = {
     scope: option(UNIFIED, 'unifiedScope', 'libraryList.scopeLabel'),
     match: option(UNIFIED, 'unifiedMatchOnline', 'libraryList.matchLabel'),
     names: option(UNIFIED, 'unifiedDomesticNames', 'libraryList.namesLabel'),
-    openPlayer: option(UNIFIED, 'playOpensPlayer', 'libraryList.playOpensPlayer'),
     restoreHiddenHome: option(UNIFIED, 'restoreHiddenHomeSongs', 'libraryList.restoreHiddenHome'),
     clearHistory: option(UNIFIED, 'clearListeningHistory', 'libraryList.clearListening'),
 };
@@ -49,8 +48,6 @@ export const UnifiedLibraryGroup: React.FC = () => {
     useUnifiedLibrarySettingsStore(state => state.order);
     const quality = useAudioSettingsStore(state => state.audioQuality);
     const setQuality = useAudioSettingsStore(state => state.setAudioQuality);
-    const entryView = usePlaybackEntryViewStore(state => state.playbackEntryView);
-    const setEntryView = usePlaybackEntryViewStore(state => state.setPlaybackEntryView);
     const hiddenHomeCount = useHiddenHomeSongsStore(state => Object.keys(state.hidden).length);
     const clearHiddenHomeSongs = useHiddenHomeSongsStore(state => state.clearAll);
     const ready = new Set(readySources());
@@ -123,10 +120,6 @@ export const UnifiedLibraryGroup: React.FC = () => {
                         startUnifiedTasks();
                     }}
                 />
-            </Row>
-            {/* 「播放页」那一页的「播放后进入」有三档（播放页、拼贴墙、留在原处）；这里只管常用的两档。 */}
-            <Row option={O.openPlayer} hint={t('libraryList.playOpensPlayerHint')}>
-                <Toggle checked={entryView !== 'stay'} onChange={enable => setEntryView(enable ? 'player' : 'stay')} />
             </Row>
             {hiddenHomeCount > 0 && (
                 <Row option={O.restoreHiddenHome} hint={t('libraryList.restoreHiddenHomeHint', { n: hiddenHomeCount })}>

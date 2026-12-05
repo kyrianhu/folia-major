@@ -130,8 +130,9 @@ describe('home stage entry source contracts', () => {
 
         expect(content).toContain("resolveLibrarySurface('home'");
         expect(content).toContain('<HomeSurface');
-        expect(content).toContain('{...model.surfaceProps}');
-        expect(content).toContain('onOpenGridView={openGridView}');
+        // 手机的统一外壳（Home 把同一份 props 交给列表外壳和 suite 的首页）把它们收进 sharedSurfaceProps 再展开。
+        expect(content).toContain('...model.surfaceProps');
+        expect(content).toMatch(/onOpenGridView(=\{|: )openGridView/);
 
         const gridEntry = await readRepoFile('src/library/suites/grid/entry.ts');
         expect(gridEntry).toContain("import Grid3D from './home/Grid3D';");

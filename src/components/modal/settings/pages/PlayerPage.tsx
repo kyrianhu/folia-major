@@ -17,34 +17,41 @@ import { useStageSettingsStore } from '../../../../stores/useStageSettingsStore'
 import { useTypographySettingsStore } from '../../../../stores/useTypographySettingsStore';
 import { ensureVideoLayerFileRestored, useVideoLayerSettingsStore, VIDEO_LAYER_OPACITY_BOUNDS } from '../../../../stores/useVideoLayerSettingsStore';
 import { PLAYER_BOTTOM_BAR_BASE_OFFSET_PX, resolvePlayerBottomBarMaxOffset } from '../../../../utils/playerBottomBarLayout';
-import { Button, FoldedGroup, Group, PictureChoice, Reveal, Row, Segmented, Slider, TextField, Toggle, Value, option, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
+import { Button, ChoiceCards, FoldedGroup, Group, PictureChoice, Reveal, Row, Segmented, Slider, TextField, Toggle, Value, option, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
+import { readPhoneScreenShape, useIsPhoneViewport } from '../../../../hooks/usePhoneViewport';
 import { EntryViewPicture } from './pictures';
 import PlayerControlLayoutEditor from './player/PlayerControlLayoutEditor';
 import { useSettingsPage } from './settingsPageContext';
 
 // src/components/modal/settings/pages/PlayerPage.tsx
-// The 播放页 page: what the playing screen looks like. Which view play opens and the look of the
-// queue collage, the control bar, the now-playing card, the video behind the lyrics, and a folded
-// group of switches that hide or pin parts of the player. The card's 在首页显示 switch is not drawn
+// The 播放页 page: what the playing screen looks like. Which view play opens (and whether the
+// translation subtitle shows), the look of the queue collage, the control bar, the now-playing card,
+// the video behind the lyrics, and a folded group of switches that hide or pin parts of the player.
+// 手机（个人版安卓）：播放页是 phone-player 那一套，控制栏、歌曲信息卡片、播放页界面这三组管的是桌面那套，不画、搜索也不列；
+// 「播放后进入的视图」画成整宽的卡片（PictureChoice 在窄行里会折成两行挤到右边），拼贴墙的设置收成折叠的一组。 The card's 在首页显示 switch is not drawn
 // while the home screen is a wall (bravais): the card is always on the wall, whatever it says.
 
+/** 桌面那套播放页才有的东西（底部控制胶囊、歌曲信息卡片、播放页上那几颗按钮）：手机的播放页是另一套，读不到它们。 */
+const notPhone = () => readPhoneScreenShape() === 'desktop';
+
 const VIEW: SettingsGroupDef = { id: 'playbackEntryView', titleKey: 'options.settingsHeadingView' };
-const BAR: SettingsGroupDef = { id: 'bottomUiSettings', titleKey: 'options.settingsHeadingControlBar' };
-const CARD: SettingsGroupDef = { id: 'stageTrackPill', titleKey: 'options.stageTrackPill' };
+const LATTICE: SettingsGroupDef = { id: 'latticeWall', titleKey: 'options.latticeWallSection' };
+const BAR: SettingsGroupDef = { id: 'bottomUiSettings', titleKey: 'options.settingsHeadingControlBar', available: notPhone };
+const CARD: SettingsGroupDef = { id: 'stageTrackPill', titleKey: 'options.stageTrackPill', available: notPhone };
 const VIDEO: SettingsGroupDef = { id: 'videoLayerSettings', titleKey: 'options.videoLayerSettings' };
-const PLAYER_UI: SettingsGroupDef = { id: 'labPlayerUi', titleKey: 'options.labPlayerUiSection' };
+const PLAYER_UI: SettingsGroupDef = { id: 'labPlayerUi', titleKey: 'options.labPlayerUiSection', available: notPhone };
 
 const O = {
     entryView: option(VIEW, 'playbackEntryViewChoice', 'options.playbackEntryView'),
-    wallForm: option(VIEW, 'latticeWallForm', 'options.latticeWallForm'),
-    radioHideUpcoming: option(VIEW, 'latticeRadioHideUpcoming', 'options.latticeRadioHideUpcoming'),
-    vignette: option(VIEW, 'latticeSettings', 'options.latticeVignette'),
-    performanceMode: option(VIEW, 'latticePerformanceMode', 'options.latticePerformanceMode'),
-    tint: option(VIEW, 'latticePosterTint', 'options.latticePosterTint'),
-    tintCustomColor: option(VIEW, 'latticePosterTintCustomColor', 'options.latticePosterTintCustomColor'),
-    tintColor: option(VIEW, 'latticePosterTintColor', 'options.latticePosterTintColor'),
-    tintIntensity: option(VIEW, 'latticePosterTintIntensity', 'options.latticePosterTintIntensity'),
-    badgeCurrentOnly: option(VIEW, 'latticeBadgeCurrentOnly', 'options.latticeBadgeCurrentOnly'),
+    wallForm: option(LATTICE, 'latticeWallForm', 'options.latticeWallForm'),
+    radioHideUpcoming: option(LATTICE, 'latticeRadioHideUpcoming', 'options.latticeRadioHideUpcoming'),
+    vignette: option(LATTICE, 'latticeSettings', 'options.latticeVignette'),
+    performanceMode: option(LATTICE, 'latticePerformanceMode', 'options.latticePerformanceMode'),
+    tint: option(LATTICE, 'latticePosterTint', 'options.latticePosterTint'),
+    tintCustomColor: option(LATTICE, 'latticePosterTintCustomColor', 'options.latticePosterTintCustomColor'),
+    tintColor: option(LATTICE, 'latticePosterTintColor', 'options.latticePosterTintColor'),
+    tintIntensity: option(LATTICE, 'latticePosterTintIntensity', 'options.latticePosterTintIntensity'),
+    badgeCurrentOnly: option(LATTICE, 'latticeBadgeCurrentOnly', 'options.latticeBadgeCurrentOnly'),
     autoHide: option(BAR, 'autoHidePlayerChrome', 'options.autoHidePlayerChrome'),
     autoHideCursor: option(BAR, 'autoHideCursorWithPlayerChrome', 'options.autoHideCursorWithPlayerChrome'),
     idleCursorHide: option(BAR, 'hideCursorWhenIdle', 'options.hideCursorWhenIdle'),
@@ -64,7 +71,8 @@ const O = {
     videoOpacity: option(VIDEO, 'videoLayerOpacity', 'options.videoLayerOpacity'),
     videoFit: option(VIDEO, 'videoLayerFit', 'options.videoLayerFit'),
     hideProgressBar: option(PLAYER_UI, 'hidePlayerProgressBar', 'options.hidePlayerProgressBar'),
-    hideSubtitle: option(PLAYER_UI, 'hidePlayerTranslationSubtitle', 'options.hidePlayerTranslationSubtitle'),
+    // 译文副标题是歌词动画自己的：手机、桌面都画，放在「视图」里。
+    hideSubtitle: option(VIEW, 'hidePlayerTranslationSubtitle', 'options.hidePlayerTranslationSubtitle'),
     hidePanelButton: option(PLAYER_UI, 'hidePlayerRightPanelButton', 'options.hidePlayerRightPanelButton'),
     alwaysBackButton: option(PLAYER_UI, 'alwaysShowPlayerBackButton', 'options.alwaysShowPlayerBackButton'),
     alwaysTrackSwitch: option(PLAYER_UI, 'alwaysShowTrackSwitchButtons', 'options.alwaysShowTrackSwitchButtons'),
@@ -76,9 +84,14 @@ export const OPTIONS: SettingsOptionDef[] = Object.values(O);
 
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
+const ENTRY_VIEWS = ['player', 'lattice', 'stay'] as const;
+
 const PlayerPage: React.FC = () => {
     const { t } = useTranslation();
     const { isElectron } = useSettingsPage();
+    const isPhone = useIsPhoneViewport();
+    // 拼贴墙的设置：手机上收起来（不常改，又占一整屏）。
+    const LatticeGroup = isPhone ? FoldedGroup : Group;
     const { playbackEntryView, setPlaybackEntryView } = usePlaybackEntryViewStore(useShallow(state => ({
         playbackEntryView: state.playbackEntryView,
         setPlaybackEntryView: state.setPlaybackEntryView,
@@ -200,17 +213,42 @@ const PlayerPage: React.FC = () => {
     return (
         <>
             <Group def={VIEW}>
-                <Row option={O.entryView} hint={t('options.playbackEntryViewDesc')}>
-                    <PictureChoice
-                        value={playbackEntryView}
-                        options={[
-                            { value: 'player', label: t('playbackEntryView.player.title'), picture: <EntryViewPicture view="player" /> },
-                            { value: 'lattice', label: t('playbackEntryView.lattice.title'), picture: <EntryViewPicture view="lattice" /> },
-                            { value: 'stay', label: t('playbackEntryView.stay.title'), picture: <EntryViewPicture view="stay" /> },
-                        ]}
-                        onChange={setPlaybackEntryView}
+                {isPhone ? (
+                    <Row
+                        option={O.entryView}
+                        hint={t('options.playbackEntryViewPhoneDesc')}
+                        below={(
+                            <ChoiceCards
+                                value={playbackEntryView}
+                                options={ENTRY_VIEWS.map(view => ({
+                                    value: view,
+                                    label: t(`playbackEntryView.${view}.title`),
+                                    description: t(`options.playbackEntryViewPhone_${view}`),
+                                    picture: <EntryViewPicture view={view} />,
+                                }))}
+                                onChange={setPlaybackEntryView}
+                            />
+                        )}
                     />
+                ) : (
+                    <Row option={O.entryView} hint={t('options.playbackEntryViewDesc')}>
+                        <PictureChoice
+                            value={playbackEntryView}
+                            options={[
+                                { value: 'player', label: t('playbackEntryView.player.title'), picture: <EntryViewPicture view="player" /> },
+                                { value: 'lattice', label: t('playbackEntryView.lattice.title'), picture: <EntryViewPicture view="lattice" /> },
+                                { value: 'stay', label: t('playbackEntryView.stay.title'), picture: <EntryViewPicture view="stay" /> },
+                            ]}
+                            onChange={setPlaybackEntryView}
+                        />
+                    </Row>
+                )}
+                <Row option={O.hideSubtitle} hint={t('options.hidePlayerTranslationSubtitleDesc')}>
+                    <Toggle checked={hideSubtitle} onChange={setHideSubtitle} />
                 </Row>
+            </Group>
+
+            <LatticeGroup def={LATTICE}>
                 {/* Android 移植：性能优先（默认开）—— 关掉噪点混合、暗角、海报叠层，封面降档。 */}
                 <Row option={O.performanceMode} note={t('options.latticePerformanceModeDesc')}>
                     <Toggle checked={lattice.performanceMode} onChange={lattice.setPerformanceMode} />
@@ -260,94 +298,100 @@ const PlayerPage: React.FC = () => {
                 <Row option={O.badgeCurrentOnly} note={t('options.latticeBadgeCurrentOnlyDesc')}>
                     <Toggle checked={lattice.badgeCurrentOnly} onChange={lattice.setBadgeCurrentOnly} />
                 </Row>
-            </Group>
+            </LatticeGroup>
 
-            <Group def={BAR}>
-                <Row option={O.autoHide} note={t('options.autoHidePlayerChromeDesc')}>
-                    <Toggle checked={chrome.autoHide} onChange={chrome.setAutoHide} />
-                </Row>
-                <Reveal when={chrome.autoHide}>
-                    <Row sub option={O.autoHideCursor} note={t('options.autoHideCursorWithPlayerChromeDesc')}>
-                        <Toggle checked={chrome.autoHideCursor} onChange={chrome.setAutoHideCursor} />
+            {!isPhone && (
+                <Group def={BAR}>
+                    <Row option={O.autoHide} note={t('options.autoHidePlayerChromeDesc')}>
+                        <Toggle checked={chrome.autoHide} onChange={chrome.setAutoHide} />
                     </Row>
-                </Reveal>
-                <Row option={O.idleCursorHide} note={t('options.hideCursorWhenIdleDesc')}>
-                    <Toggle checked={chrome.hideCursorWhenIdle} onChange={chrome.setHideCursorWhenIdle} />
-                </Row>
-                <Row option={O.chorusMarker} note={t('options.progressBarChorusMarkerDesc')}>
-                    <Toggle checked={chrome.chorusMarker} onChange={chrome.setChorusMarker} />
-                </Row>
-                <Row option={O.barOffset} note={t('options.playerBottomBarOffsetDesc')}>
-                    <Button
-                        icon={RotateCcw}
-                        tip={t('options.playerBottomBarReset')}
-                        onClick={() => applyBarOffset(PLAYER_BOTTOM_BAR_BASE_OFFSET_PX)}
-                        disabled={chrome.barOffset === PLAYER_BOTTOM_BAR_BASE_OFFSET_PX}
-                    />
-                    <Slider
-                        value={chrome.barOffset}
-                        min={PLAYER_BOTTOM_BAR_BASE_OFFSET_PX}
-                        max={maxBarOffset}
-                        onChange={applyBarOffset}
-                        format={value => `${value}px`}
-                    />
-                </Row>
-                <Row
-                    option={O.barReposition}
-                    hint={canReposition ? undefined : t('options.playerBottomBarRepositionUnavailable')}
-                    onClick={requestPositioning}
-                    disabled={!canReposition}
-                />
-                {/* 右侧两个按钮和胶囊上方浮出的那一排合在一起摆（像 iOS 控制中心那样拖）。 */}
-                <Row
-                    option={O.controlSlots}
-                    hint={t('options.playerControlSlotsHint')}
-                    note={t('options.playerControlSlotsDesc')}
-                    below={<PlayerControlLayoutEditor />}
-                >
-                    <Button variant="quiet" icon={RotateCcw} onClick={chrome.resetControlLayout}>{t('options.playerControlLayoutReset')}</Button>
-                </Row>
-            </Group>
-
-            <Group def={CARD}>
-                <Row
-                    option={O.cardPosition}
-                    hint={canPositionCard ? undefined : t('options.stageTrackPillRepositionUnavailable')}
-                    onClick={requestCardPosition}
-                    disabled={!canPositionCard}
-                />
-                <Row option={O.cardMode} note={t('options.stageTrackPillDesc')}>
-                    <Segmented
-                        value={card.mode}
-                        options={[
-                            { value: 'auto', label: t('options.stageTrackPillMode_auto') },
-                            { value: 'always', label: t('options.stageTrackPillMode_always') },
-                            { value: 'never', label: t('options.stageTrackPillMode_never') },
-                        ]}
-                        onChange={card.setMode}
-                    />
-                </Row>
-                <Reveal when={card.mode === 'auto'}>
-                    <Row sub option={O.cardTimeout}>
-                        <Slider value={card.timeoutSec} min={3} max={60} onChange={card.setTimeoutSec} format={value => `${value}s`} />
-                    </Row>
-                </Reveal>
-                {!homeIsWall && (
-                    <Reveal when={card.mode !== 'never'}>
-                        <Row option={O.cardOnHome} note={t('options.stageTrackPillOnHomeDesc')}>
-                            <Toggle checked={card.onHome} onChange={card.setOnHome} />
+                    <Reveal when={chrome.autoHide}>
+                        <Row sub option={O.autoHideCursor} note={t('options.autoHideCursorWithPlayerChromeDesc')}>
+                            <Toggle checked={chrome.autoHideCursor} onChange={chrome.setAutoHideCursor} />
                         </Row>
                     </Reveal>
-                )}
-                <Reveal when={card.mode !== 'never'}>
-                    <Row option={O.cardInObs} note={t('options.stageTrackPillInObsDesc')}>
-                        <Toggle checked={card.inObs} onChange={card.setInObs} />
+                    <Row option={O.idleCursorHide} note={t('options.hideCursorWhenIdleDesc')}>
+                        <Toggle checked={chrome.hideCursorWhenIdle} onChange={chrome.setHideCursorWhenIdle} />
                     </Row>
-                </Reveal>
-                <Row option={O.cardCloseButton} hint={t('options.showOpenPanelCloseButtonDesc')}>
-                    <Toggle checked={chrome.cardCloseButton} onChange={chrome.setCardCloseButton} />
-                </Row>
-            </Group>
+                    <Row option={O.chorusMarker} note={t('options.progressBarChorusMarkerDesc')}>
+                        <Toggle checked={chrome.chorusMarker} onChange={chrome.setChorusMarker} />
+                    </Row>
+                    <Row option={O.barOffset} note={t('options.playerBottomBarOffsetDesc')}>
+                        <Button
+                            icon={RotateCcw}
+                            tip={t('options.playerBottomBarReset')}
+                            onClick={() => applyBarOffset(PLAYER_BOTTOM_BAR_BASE_OFFSET_PX)}
+                            disabled={chrome.barOffset === PLAYER_BOTTOM_BAR_BASE_OFFSET_PX}
+                        />
+                        <Slider
+                            value={chrome.barOffset}
+                            min={PLAYER_BOTTOM_BAR_BASE_OFFSET_PX}
+                            max={maxBarOffset}
+                            onChange={applyBarOffset}
+                            format={value => `${value}px`}
+                        />
+                    </Row>
+                    <Row
+                        option={O.barReposition}
+                        hint={canReposition ? undefined : t('options.playerBottomBarRepositionUnavailable')}
+                        onClick={requestPositioning}
+                        disabled={!canReposition}
+                    />
+                    {/* 右侧两个按钮和胶囊上方浮出的那一排合在一起摆（像 iOS 控制中心那样拖）。 */}
+                    <Row
+                        option={O.controlSlots}
+                        hint={t('options.playerControlSlotsHint')}
+                        note={t('options.playerControlSlotsDesc')}
+                        below={<PlayerControlLayoutEditor />}
+                    >
+                        <Button variant="quiet" icon={RotateCcw} onClick={chrome.resetControlLayout}>{t('options.playerControlLayoutReset')}</Button>
+                    </Row>
+                </Group>
+
+            )}
+
+            {!isPhone && (
+                <Group def={CARD}>
+                    <Row
+                        option={O.cardPosition}
+                        hint={canPositionCard ? undefined : t('options.stageTrackPillRepositionUnavailable')}
+                        onClick={requestCardPosition}
+                        disabled={!canPositionCard}
+                    />
+                    <Row option={O.cardMode} note={t('options.stageTrackPillDesc')}>
+                        <Segmented
+                            value={card.mode}
+                            options={[
+                                { value: 'auto', label: t('options.stageTrackPillMode_auto') },
+                                { value: 'always', label: t('options.stageTrackPillMode_always') },
+                                { value: 'never', label: t('options.stageTrackPillMode_never') },
+                            ]}
+                            onChange={card.setMode}
+                        />
+                    </Row>
+                    <Reveal when={card.mode === 'auto'}>
+                        <Row sub option={O.cardTimeout}>
+                            <Slider value={card.timeoutSec} min={3} max={60} onChange={card.setTimeoutSec} format={value => `${value}s`} />
+                        </Row>
+                    </Reveal>
+                    {!homeIsWall && (
+                        <Reveal when={card.mode !== 'never'}>
+                            <Row option={O.cardOnHome} note={t('options.stageTrackPillOnHomeDesc')}>
+                                <Toggle checked={card.onHome} onChange={card.setOnHome} />
+                            </Row>
+                        </Reveal>
+                    )}
+                    <Reveal when={card.mode !== 'never'}>
+                        <Row option={O.cardInObs} note={t('options.stageTrackPillInObsDesc')}>
+                            <Toggle checked={card.inObs} onChange={card.setInObs} />
+                        </Row>
+                    </Reveal>
+                    <Row option={O.cardCloseButton} hint={t('options.showOpenPanelCloseButtonDesc')}>
+                        <Toggle checked={chrome.cardCloseButton} onChange={chrome.setCardCloseButton} />
+                    </Row>
+                </Group>
+
+            )}
 
             <Group def={VIDEO}>
                 <Row
@@ -412,28 +456,27 @@ const PlayerPage: React.FC = () => {
                 </Reveal>
             </Group>
 
-            <FoldedGroup def={PLAYER_UI}>
-                <Row option={O.hideProgressBar} note={t('options.labHidePlayerUiDesc')}>
-                    <Toggle checked={chrome.hideProgressBar} onChange={chrome.setHideProgressBar} />
-                </Row>
-                <Row option={O.hideSubtitle} hint={t('options.hidePlayerTranslationSubtitleDesc')}>
-                    <Toggle checked={hideSubtitle} onChange={setHideSubtitle} />
-                </Row>
-                <Row option={O.hidePanelButton}>
-                    <Toggle checked={chrome.hidePanelButton} onChange={chrome.setHidePanelButton} />
-                </Row>
-                <Row option={O.alwaysBackButton} hint={t('options.alwaysShowPlayerBackButtonDesc')}>
-                    <Toggle checked={chrome.alwaysBackButton} onChange={chrome.setAlwaysBackButton} />
-                </Row>
-                <Row option={O.alwaysTrackSwitch} note={t('options.alwaysShowTrackSwitchButtonsDesc')}>
-                    <Toggle checked={chrome.alwaysTrackSwitch} onChange={chrome.setAlwaysTrackSwitch} />
-                </Row>
-                {isElectron && (
-                    <Row option={O.headerBlur} hint={t('options.playerHeaderBlurDesc')}>
-                        <Toggle checked={chrome.headerBlur} onChange={chrome.setHeaderBlur} />
+            {!isPhone && (
+                <FoldedGroup def={PLAYER_UI}>
+                    <Row option={O.hideProgressBar} note={t('options.labHidePlayerUiDesc')}>
+                        <Toggle checked={chrome.hideProgressBar} onChange={chrome.setHideProgressBar} />
                     </Row>
-                )}
-            </FoldedGroup>
+                    <Row option={O.hidePanelButton}>
+                        <Toggle checked={chrome.hidePanelButton} onChange={chrome.setHidePanelButton} />
+                    </Row>
+                    <Row option={O.alwaysBackButton} hint={t('options.alwaysShowPlayerBackButtonDesc')}>
+                        <Toggle checked={chrome.alwaysBackButton} onChange={chrome.setAlwaysBackButton} />
+                    </Row>
+                    <Row option={O.alwaysTrackSwitch} note={t('options.alwaysShowTrackSwitchButtonsDesc')}>
+                        <Toggle checked={chrome.alwaysTrackSwitch} onChange={chrome.setAlwaysTrackSwitch} />
+                    </Row>
+                    {isElectron && (
+                        <Row option={O.headerBlur} hint={t('options.playerHeaderBlurDesc')}>
+                            <Toggle checked={chrome.headerBlur} onChange={chrome.setHeaderBlur} />
+                        </Row>
+                    )}
+                </FoldedGroup>
+            )}
         </>
     );
 };
