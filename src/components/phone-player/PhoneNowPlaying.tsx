@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { animate, AnimatePresence, motion, useTransform, type PanInfo } from 'framer-motion';
 import {
@@ -536,76 +537,81 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
                 )}
             </AnimatePresence>
 
-            {/* 统一底部抽屉：不透明高对比表面 + Apple 弹簧阻尼，不卸载底层视觉舞台 */}
-            <AnimatePresence>
-                {sheet !== 'none' && (
-                    <div className="pointer-events-auto fixed inset-0 z-[3] flex items-end justify-center">
-                        <motion.div
-                            aria-hidden
-                            className="absolute inset-0 bg-black/42"
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            transition={FADE}
-                            onClick={closeSheet}
-                        />
-                        <motion.section
-                            key={sheet}
-                            role="dialog"
-                            aria-label={sheetTitle}
-                            data-phone-player-sheet={sheet}
-                            className="pp-sheet relative z-[1] flex w-full flex-col overflow-hidden"
-                            style={{
-                                height: sheet === 'more' ? 'min(72dvh, 620px)' : `calc(100dvh - ${safe.top + 84}px)`,
-                                paddingBottom: safe.bottom,
-                            }}
-                            initial={reduced ? { opacity: 0 } : { y: '100%' }}
-                            animate={reduced ? { opacity: 1 } : { y: 0 }}
-                            exit={reduced ? { opacity: 0 } : { y: '100%' }}
-                            transition={reduced ? FADE : APPLE_SHEET_SPRING}
-                            drag={reduced ? false : 'y'}
-                            dragConstraints={{ top: 0, bottom: 0 }}
-                            dragElastic={{ top: 0.04, bottom: 0.65 }}
-                            dragMomentum={false}
-                            onDragEnd={onSheetDragEnd}
-                        >
-                            <div className="flex shrink-0 flex-col items-center pt-2.5">
-                                <span className="ph-sheet-handle" aria-hidden />
-                                <div className="flex w-full items-center gap-2 px-5 pb-2 pt-2">
-                                    <h2 className="min-w-0 flex-1 truncate text-[18px] font-bold tracking-[-0.02em]" style={{ color: 'var(--ph-sheet-ink)' }}>{sheetTitle}</h2>
-                                    <button
-                                        type="button"
-                                        aria-label={t('ui.close')}
-                                        onClick={closeSheet}
-                                        className="ph-press grid h-9 w-9 shrink-0 place-items-center rounded-full"
-                                        style={{ backgroundColor: 'var(--ph-surface-strong)', color: 'var(--ph-sheet-ink)' }}
-                                    >
-                                        <ChevronDown size={19} />
-                                    </button>
+            {/* 统一底部抽屉：Portal 到 document.body（z-[260]），彻底脱离 transform/z-index 容器裁切与遮挡 */}
+            {typeof document !== 'undefined' && createPortal(
+                <AnimatePresence>
+                    {sheet !== 'none' && (
+                        <div className="pointer-events-auto fixed inset-0 z-[260] flex items-end justify-center">
+                            <motion.div
+                                aria-hidden
+                                className="absolute inset-0 bg-black/42"
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                exit={{ opacity: 0 }}
+                                transition={FADE}
+                                onClick={closeSheet}
+                            />
+                            <motion.section
+                                key={sheet}
+                                role="dialog"
+                                aria-label={sheetTitle}
+                                data-phone-player-sheet={sheet}
+                                className="pp-sheet relative z-[1] flex w-full flex-col overflow-hidden"
+                                style={{
+                                    height: sheet === 'more' ? 'min(72dvh, 620px)' : `calc(100dvh - ${safe.top + 84}px)`,
+                                    paddingBottom: safe.bottom,
+                                    backgroundColor: 'var(--ph-sheet)',
+                                    color: 'var(--ph-sheet-ink)',
+                                }}
+                                initial={reduced ? { opacity: 0 } : { y: '100%' }}
+                                animate={reduced ? { opacity: 1 } : { y: 0 }}
+                                exit={reduced ? { opacity: 0 } : { y: '100%' }}
+                                transition={reduced ? FADE : APPLE_SHEET_SPRING}
+                                drag={reduced ? false : 'y'}
+                                dragConstraints={{ top: 0, bottom: 0 }}
+                                dragElastic={{ top: 0.04, bottom: 0.65 }}
+                                dragMomentum={false}
+                                onDragEnd={onSheetDragEnd}
+                            >
+                                <div className="flex shrink-0 flex-col items-center pt-2.5">
+                                    <span className="ph-sheet-handle" aria-hidden />
+                                    <div className="flex w-full items-center gap-2 px-5 pb-2 pt-2">
+                                        <h2 className="min-w-0 flex-1 truncate text-[18px] font-bold tracking-[-0.02em]" style={{ color: 'var(--ph-sheet-ink)' }}>{sheetTitle}</h2>
+                                        <button
+                                            type="button"
+                                            aria-label={t('ui.close')}
+                                            onClick={closeSheet}
+                                            className="ph-press grid h-9 w-9 shrink-0 place-items-center rounded-full"
+                                            style={{ backgroundColor: 'var(--ph-surface-strong)', color: 'var(--ph-sheet-ink)' }}
+                                        >
+                                            <ChevronDown size={19} />
+                                        </button>
+                                    </div>
                                 </div>
-                            </div>
-                            <div className="min-h-0 flex-1" onPointerDown={event => event.stopPropagation()}>
-                                {sheet === 'lyrics' && (
-                                    <PhoneLyrics lyrics={lyrics} time={lyricCurrentTime ?? currentTime} onSeekLine={seekLine} />
-                                )}
-                                {sheet === 'queue' && (
-                                    <PhoneQueue
-                                        onPlaySong={onPlayQueueSong}
-                                        loopMode={loopMode}
-                                        onToggleLoop={onToggleLoop}
-                                        onShuffle={slotContext.onShuffle}
-                                        canShuffle={slotContext.canShuffle && !controlsDisabled}
-                                        controlsDisabled={controlsDisabled}
-                                    />
-                                )}
-                                {sheet === 'more' && (
-                                    <PhonePlayerMoreSheet song={song} slotContext={slotContext} onClose={closeSheet} />
-                                )}
-                            </div>
-                        </motion.section>
-                    </div>
-                )}
-            </AnimatePresence>
+                                <div className="min-h-0 flex-1" onPointerDown={event => event.stopPropagation()}>
+                                    {sheet === 'lyrics' && (
+                                        <PhoneLyrics lyrics={lyrics} time={lyricCurrentTime ?? currentTime} onSeekLine={seekLine} />
+                                    )}
+                                    {sheet === 'queue' && (
+                                        <PhoneQueue
+                                            onPlaySong={onPlayQueueSong}
+                                            loopMode={loopMode}
+                                            onToggleLoop={onToggleLoop}
+                                            onShuffle={slotContext.onShuffle}
+                                            canShuffle={slotContext.canShuffle && !controlsDisabled}
+                                            controlsDisabled={controlsDisabled}
+                                        />
+                                    )}
+                                    {sheet === 'more' && (
+                                        <PhonePlayerMoreSheet song={song} slotContext={slotContext} onClose={closeSheet} />
+                                    )}
+                                </div>
+                            </motion.section>
+                        </div>
+                    )}
+                </AnimatePresence>,
+                document.body,
+            )}
             </motion.div>
         </motion.div>
     );

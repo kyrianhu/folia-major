@@ -235,6 +235,7 @@ html[data-list-phone] [data-folia-studio-window='true'] > header button:first-ch
  * 4. 命令面板（CommandPalette：含视觉样式选择器、背景选择器、定时关闭、队列等）→ 统一移动底部抽屉
  * ═══════════════════════════════════════════════════════════════════════════ */
 html[data-list-phone] [data-folia-command-overlay='true'] {
+    z-index: 260 !important;
     align-items: flex-end !important;
     padding: calc(var(--folia-safe-top, 0px) + 12px) 0 0 0 !important;
     backdrop-filter: none !important;

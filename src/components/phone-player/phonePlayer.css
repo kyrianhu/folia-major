@@ -83,7 +83,7 @@
 
 .phone-lyric-line {
     color: var(--ph-sheet-ink);
-    opacity: 0.48;
+    opacity: 0.56;
     transform: scale(0.975);
     transition: opacity 320ms var(--ph-ease), transform 360ms var(--ph-ease);
     content-visibility: auto;

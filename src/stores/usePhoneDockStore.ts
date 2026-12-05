@@ -35,7 +35,7 @@ export const PHONE_DOCK = {
     tabHeight: 58,
     collapsedHeight: 50,
     /** 收起时页签胶囊的宽度：四个图标。 */
-    collapsedTabWidth: 4 * 44 + 8,
+    collapsedTabWidth: 4 * 40 + 8,
     miniHeight: 52,
 } as const;
 

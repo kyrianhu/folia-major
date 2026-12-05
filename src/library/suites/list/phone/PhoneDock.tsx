@@ -42,13 +42,14 @@ export const goPhoneTab = (tab: PhoneTab, home: LibraryHomeSurfaceProps | null):
     leaveToHome();
 };
 
-const COLLAPSE_AFTER = 12;
-const EXPAND_AFTER = 14;
-const NEAR_TOP = 24;
+const COLLAPSE_AFTER = 28;
+const EXPAND_AFTER = 28;
+const NEAR_TOP = 44;
+const TOGGLE_COOLDOWN_MS = 280;
 
 const IGNORED_SCROLL_ANCESTOR = '[data-folia-settings-overlay], [data-folia-themed-overlay], [data-folia-command-overlay], [data-folia-studio-overlay], [data-phone-player], [data-phone-gliding="true"]';
 
-/** 仅响应资料库主体页面的纵向滚动，避免弹窗/设置/程序化回弹误触发胶囊折叠。 */
+/** 仅响应资料库主体页面的纵向滚动，带防抖冷却，避免微小抖动引发底栏抽搐。 */
 const useCollapseOnScroll = (enabled: boolean): void => {
     useEffect(() => {
         const setCollapsed = usePhoneDockStore.getState().setCollapsed;
@@ -58,6 +59,15 @@ const useCollapseOnScroll = (enabled: boolean): void => {
         }
         const last = new WeakMap<EventTarget, number>();
         const travel = new WeakMap<EventTarget, number>();
+        let lastToggleAt = 0;
+        const applyCollapsed = (next: boolean) => {
+            const store = usePhoneDockStore.getState();
+            if (store.collapsed === next) return;
+            const now = performance.now();
+            if (now - lastToggleAt < TOGGLE_COOLDOWN_MS) return;
+            lastToggleAt = now;
+            setCollapsed(next);
+        };
         const onScroll = (event: Event) => {
             const target = event.target === document ? document.scrollingElement : event.target;
             if (!(target instanceof Element)) return;
@@ -75,8 +85,8 @@ const useCollapseOnScroll = (enabled: boolean): void => {
             const before = travel.get(target) ?? 0;
             const sum = Math.sign(before) === Math.sign(delta) ? before + delta : delta;
             travel.set(target, sum);
-            if (sum > COLLAPSE_AFTER) setCollapsed(true);
-            else if (sum < -EXPAND_AFTER) setCollapsed(false);
+            if (sum > COLLAPSE_AFTER) applyCollapsed(true);
+            else if (sum < -EXPAND_AFTER) applyCollapsed(false);
         };
         document.addEventListener('scroll', onScroll, { capture: true, passive: true });
         return () => {
@@ -135,7 +145,7 @@ const PhoneDock: React.FC<{ home: LibraryHomeSurfaceProps | null; style: React.C
                 padding: pad,
                 zIndex: settingsOpen ? 102 : 91,
                 contain: 'layout style',
-                transition: 'width 360ms var(--ph-ease), height 360ms var(--ph-ease), bottom 360ms var(--ph-ease)',
+                transition: 'width 300ms var(--ph-ease), height 300ms var(--ph-ease), bottom 300ms var(--ph-ease)',
             }}
         >
             {/* 选中指示底光：纯 GPU transform */}
@@ -147,7 +157,7 @@ const PhoneDock: React.FC<{ home: LibraryHomeSurfaceProps | null; style: React.C
                     bottom: pad,
                     width: slotWidth,
                     transform: `translate3d(${glowX}px, 0, 0)`,
-                    transition: 'transform 360ms var(--ph-ease), width 360ms var(--ph-ease)',
+                    transition: 'transform 300ms var(--ph-ease), width 300ms var(--ph-ease)',
                     willChange: 'transform',
                 }}
             />

@@ -52,7 +52,8 @@ const PhoneMiniPlayer: React.FC<PhoneMiniPlayerProps> = ({
     const full = Math.max(240, viewport - PHONE_DOCK.margin * 2);
     const dockBottom = safeBottom + PHONE_DOCK.bottomGap;
     const shrink = PHONE_DOCK.collapsedTabWidth + PHONE_DOCK.gap;
-    const liftY = hasTabDock ? -(PHONE_DOCK.tabHeight + PHONE_DOCK.gap) : 0;
+    const expandedBottom = hasTabDock ? dockBottom + PHONE_DOCK.tabHeight + PHONE_DOCK.gap : dockBottom;
+    const targetBottom = collapsed ? dockBottom + 1 : expandedBottom;
     const targetWidth = collapsed ? Math.max(120, full - shrink) : full;
     const targetLeft = collapsed ? PHONE_DOCK.margin + shrink : PHONE_DOCK.margin;
     const showsTitle = !collapsed || targetWidth >= 146;
@@ -70,16 +71,15 @@ const PhoneMiniPlayer: React.FC<PhoneMiniPlayerProps> = ({
             data-collapsed={collapsed || undefined}
             className="phone-glass pointer-events-auto fixed"
             style={{
-                left: 0,
+                left: targetLeft,
                 width: targetWidth,
-                bottom: dockBottom,
+                bottom: targetBottom,
                 height: collapsed ? PHONE_DOCK.miniHeight - 2 : PHONE_DOCK.miniHeight,
                 color: 'var(--text-primary)',
                 zIndex: settingsOpen ? 101 : 90,
                 contain: 'layout style',
-                transform: `translate3d(${targetLeft}px, ${collapsed ? -1 : liftY}px, 0)`,
-                transition: 'transform 360ms var(--ph-ease), width 360ms var(--ph-ease), height 360ms var(--ph-ease)',
-                willChange: 'transform',
+                // 与 PhoneDock 走完全一致的布局属性与时序，确保任何一帧两者间距恒定为 8px，绝不碰撞重叠。
+                transition: 'left 300ms var(--ph-ease), width 300ms var(--ph-ease), bottom 300ms var(--ph-ease), height 300ms var(--ph-ease)',
             }}
         >
             <div className="flex h-full items-center p-[5px]">
