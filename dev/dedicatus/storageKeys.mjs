@@ -131,6 +131,7 @@ export const STORAGE_KEYS = [
     'web:folia_audio_equalizer_mod_curve',
     'web:folia_auto_play_on_launch',
     'web:folia_auto_skip_unplayable',
+    'web:folia_ovo_phone_defaults_v1',
     'web:folia_play_elsewhere',
     'web:folia_unified_prefer',
     'web:graphics_detail',

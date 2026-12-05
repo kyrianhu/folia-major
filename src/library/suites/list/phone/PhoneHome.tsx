@@ -1,0 +1,191 @@
+import React, { useEffect, useMemo, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ChevronDown, Loader2 } from 'lucide-react';
+import type { LibraryHomeSurfaceProps } from '../../../core/suite/suite.contract';
+import { useReducedMotionFor } from '../../../../hooks/useReducedMotionFor';
+import { LIST_TITLEBAR_GUTTER } from '../ListPageHeader';
+import { LIST_CONTENT_STYLE } from '../listLayout';
+import { useListShellStore } from '../listShellStore';
+import { useLikedShelf, useMineEntries, useMineProgress } from '../mine/useMineData';
+import PhoneForYou, { listedMixes } from './PhoneForYou';
+import PhoneLikedCard from './PhoneLikedCard';
+import PhoneMixPage from './PhoneMixPage';
+import { sharedAxisX } from './phoneMotion';
+import { useListenHome } from './useListenHome';
+
+// src/library/suites/list/phone/PhoneHome.tsx
+// 手机的「主页」页签。上下两段：第一段一整屏是「我的喜欢」那一大块；第二段是推荐和总结（PhoneForYou），比屏幕高，在里面照常滚。
+// 停在两段之间时会弹到一段上（useTwoStopScroll）。原来用 CSS scroll-snap（mandatory + always），可它把第二段里的惯性也掐掉了：
+// 手一离开屏幕就停（用的人说「松手动画立即停下」）。现在滚动全交给系统，惯性照常走完，只在停下来的时候看一眼。
+// 点开一份推荐歌单时整页滑进来（PhoneMixPage），下面这两段不卸载，退回来时还在原来滚到的地方。
+
+/** 往哪个方向滚过第一段的这么多（比例），松手就弹到那一头。 */
+const SNAP_THRESHOLD = 0.18;
+
+/**
+ * 两段之间不悬停：手指离开、惯性也走完（scrollend；没有它的 WebView 退回「140ms 没再滚」）以后，若停在第一段和第二段开头之间，
+ * 就顺着这一下滚的方向弹到一头（滚过一点点不算，弹回原处）。从第一段甩下去的那一下停在第二段开头（像翻一页），
+ * 不冲进第二段里；第二段里面的滚动和惯性完全不管。自己发起的弹回动画被打断时（scrollend 落在半路）接着弹，不重新判方向。
+ */
+const useTwoStopScroll = (scroller: React.RefObject<HTMLDivElement | null>, first: React.RefObject<HTMLElement | null>): void => {
+    useEffect(() => {
+        const element = scroller.current;
+        if (!element) return undefined;
+        const supportsScrollEnd = 'onscrollend' in window;
+        const firstHeight = () => first.current?.offsetHeight ?? element.clientHeight;
+        let touching = false;
+        let startTop = element.scrollTop;
+        let fromFirst = false;
+        /** 自己正弹往的位置；到了或被手指接管时清掉。 */
+        let animatingTo: number | null = null;
+        let idleTimer = 0;
+        /** 被打断后接着弹的次数：只补一次，免得目标够不着（内容变矮了）时来回弹。 */
+        let retries = 0;
+        const glide = (wanted: number) => {
+            const target = Math.max(0, Math.min(wanted, element.scrollHeight - element.clientHeight));
+            animatingTo = target;
+            startTop = target;
+            element.scrollTo({ top: target, behavior: 'smooth' });
+        };
+        const settle = () => {
+            window.clearTimeout(idleTimer);
+            idleTimer = 0;
+            if (touching) return;
+            const top = element.scrollTop;
+            if (animatingTo !== null) {
+                if (Math.abs(top - animatingTo) <= 2 || retries >= 1) {
+                    animatingTo = null;
+                    retries = 0;
+                    startTop = top;
+                } else {
+                    retries += 1;
+                    glide(animatingTo);
+                }
+                return;
+            }
+            fromFirst = false;
+            const height = firstHeight();
+            if (top <= 1 || top >= height - 1) {
+                startTop = top;
+                return;
+            }
+            const goingDown = top >= startTop;
+            const travelled = Math.abs(top - startTop) / height;
+            glide(travelled < SNAP_THRESHOLD ? (goingDown ? 0 : height) : (goingDown ? height : 0));
+        };
+        const onTouchStart = () => {
+            touching = true;
+            animatingTo = null;
+            retries = 0;
+            window.clearTimeout(idleTimer);
+            idleTimer = 0;
+            const height = firstHeight();
+            startTop = Math.min(element.scrollTop, height);
+            fromFirst = element.scrollTop < height - 1;
+        };
+        const onTouchEnd = () => {
+            touching = false;
+            // 有 scrollend 时等它（这一下滚过的话惯性走完它才来）；没有时靠计时。
+            if (!supportsScrollEnd) idleTimer = window.setTimeout(settle, 140);
+        };
+        const onScroll = () => {
+            if (touching || animatingTo !== null) return;
+            // 从第一段甩下来、越过了第二段的开头：停在开头（scrollTo 会截住惯性）。
+            if (fromFirst && element.scrollTop > firstHeight()) {
+                fromFirst = false;
+                glide(firstHeight());
+                return;
+            }
+            if (!supportsScrollEnd && idleTimer) {
+                window.clearTimeout(idleTimer);
+                idleTimer = window.setTimeout(settle, 140);
+            }
+        };
+        element.addEventListener('touchstart', onTouchStart, { passive: true });
+        element.addEventListener('touchend', onTouchEnd, { passive: true });
+        element.addEventListener('touchcancel', onTouchEnd, { passive: true });
+        element.addEventListener('scroll', onScroll, { passive: true });
+        element.addEventListener('scrollend', settle);
+        return () => {
+            window.clearTimeout(idleTimer);
+            element.removeEventListener('touchstart', onTouchStart);
+            element.removeEventListener('touchend', onTouchEnd);
+            element.removeEventListener('touchcancel', onTouchEnd);
+            element.removeEventListener('scroll', onScroll);
+            element.removeEventListener('scrollend', settle);
+        };
+    }, [scroller, first]);
+};
+
+const PhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
+    const { account, playback, isInteractive } = props;
+    const { t, i18n } = useTranslation();
+    const reduced = useReducedMotionFor('uiMicroMotion');
+    const entries = useMineEntries();
+    const liked = useLikedShelf(account, entries, playback);
+    const { isReading, naming, matching } = useMineProgress();
+    const listen = useListenHome(entries);
+    const mixId = useListShellStore(state => state.homeMix);
+    const setMix = useListShellStore(state => state.setHomeMix);
+    const mix = useMemo(() => (listen && mixId ? listedMixes(listen).find(candidate => candidate.id === mixId) ?? null : null), [listen, mixId]);
+
+    const scrollerRef = useRef<HTMLDivElement>(null);
+    const firstRef = useRef<HTMLElement>(null);
+    useTwoStopScroll(scrollerRef, firstRef);
+
+    const today = new Intl.DateTimeFormat(i18n.language, { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
+    const busy = isReading || Boolean(naming) || Boolean(matching);
+
+    return (
+        <div
+            data-library-home="list"
+            data-list-phone-home
+            data-ponder-page-scope="none"
+            inert={!isInteractive || undefined}
+            className={`fixed right-0 top-0 overflow-hidden ${LIST_TITLEBAR_GUTTER}`}
+            style={LIST_CONTENT_STYLE}
+        >
+            <div ref={scrollerRef} className="phone-snap h-full overflow-y-auto" aria-hidden={mix ? true : undefined} data-list-phone-snap>
+                <section ref={firstRef} className="flex h-full flex-col" style={{ paddingBottom: 'calc(var(--list-scroll-pad, 0px) - 4px)' }}>
+                    <header className="flex shrink-0 items-end gap-2 px-5 pb-3">
+                        <div className="min-w-0 flex-1">
+                            <p className="flex items-center gap-1.5 truncate text-[12.5px] font-semibold uppercase tracking-wide opacity-50">
+                                {busy && <Loader2 size={12} className="shrink-0 animate-spin" aria-hidden />}
+                                <span className="truncate">{busy ? t('libraryList.reading') : today}</span>
+                            </p>
+                            <h1 className="truncate text-[32px] font-bold leading-tight tracking-tight" data-list-title>{t('libraryList.phoneHome')}</h1>
+                        </div>
+                    </header>
+                    <div className="min-h-0 flex-1 px-3">
+                        <PhoneLikedCard liked={liked} />
+                    </div>
+                    <p className="flex shrink-0 items-center justify-center gap-1 pt-2 text-[12px] opacity-45" aria-hidden>
+                        <ChevronDown size={14} className={reduced ? '' : 'animate-bounce'} />{t('libraryList.forYou')}
+                    </p>
+                </section>
+                <section className="phone-scroll min-h-full">
+                    <PhoneForYou home={listen} playback={playback} onOpenMix={setMix} />
+                </section>
+            </div>
+            <AnimatePresence custom={1}>
+                {mix && (
+                    <motion.div
+                        key={mix.id}
+                        custom={1}
+                        variants={sharedAxisX(reduced)}
+                        initial="initial"
+                        animate="animate"
+                        exit="exit"
+                        className="absolute inset-0 z-10"
+                        style={{ backgroundColor: 'var(--bg-color)' }}
+                    >
+                        <PhoneMixPage mix={mix} playback={playback} onBack={() => setMix(null)} />
+                    </motion.div>
+                )}
+            </AnimatePresence>
+        </div>
+    );
+};
+
+export default PhoneHome;

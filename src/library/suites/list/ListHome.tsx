@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FileUp, FolderPlus, ListMusic, ListPlus, Loader2, RefreshCw, Smartphone } from 'lucide-react';
+import { AnimatePresence, motion, type TargetAndTransition } from 'framer-motion';
+import { useReducedMotionFor } from '../../../hooks/useReducedMotionFor';
+import { ChevronLeft, FileUp, FolderPlus, ListMusic, ListPlus, Loader2, RefreshCw, Smartphone } from 'lucide-react';
 import type { LocalLibraryGroup } from '../../../types';
 import type { LibraryHomeSurfaceProps } from '../../core/suite/suite.contract';
 import type { LibraryHomeCard, LibraryHomeTabKey } from '../../core/home/homeModel.contract';
@@ -19,16 +21,23 @@ import { LOCAL_ALL_SONGS_ID } from '../../core/home/localHomeModel';
 import { createOnlineGridViewCollection } from '../../../components/app/home/gridViewCollectionAdapters';
 import ExploreSurface from '../../../components/app/home/explore/ExploreSurface';
 import HomeLoginPanel from '../../../components/login/HomeLoginPanel';
+import { closeLoginWindow, useLoginWindowStore } from '../../../components/login/loginWindowStore';
 import { openFoliaPlaylistDialog } from '../../../components/folia-playlists/foliaPlaylistDialogStore';
-import { openSettings } from '../../../stores/useSettingsModalStore';
+import { openSettings, useSettingsModalStore } from '../../../stores/useSettingsModalStore';
 import { useSearchNavigationStore } from '../../../stores/useSearchNavigationStore';
 import { IS_ANDROID_WEBVIEW } from '../../../utils/platform';
 import ListCardGrid from './ListCardGrid';
 import ListFilterInput from './ListFilterInput';
 import { LIST_TITLEBAR_GUTTER, ListButton, ListTabs, type ListTab } from './ListPageHeader';
-import { LIST_CONTENT_STYLE } from './listLayout';
-import { useListShellStore } from './listShellStore';
+import { LIST_CONTENT_STYLE, useListPhone } from './listLayout';
+import { useListShellStore, type PhoneTab } from './listShellStore';
 import ListMine from './mine/ListMine';
+import { useUnifiedLibraryDriver } from './mine/useMineData';
+import PhoneHome from './phone/PhoneHome';
+import PhoneLibrary from './phone/PhoneLibrary';
+import PhoneSearch from './phone/PhoneSearch';
+import { applyPhoneDefaultsOnce } from './phone/phoneDefaults';
+import { EASE_ACCELERATE, EASE_DECELERATE, sharedAxisX } from './phone/phoneMotion';
 import './list.css';
 
 // src/library/suites/list/ListHome.tsx
@@ -57,7 +66,7 @@ const matches = (card: LibraryHomeCard, query: string) => (
     card.name.toLowerCase().includes(query) || Boolean(card.description?.toLowerCase().includes(query))
 );
 
-const ListBrowse: React.FC<LibraryHomeSurfaceProps> = (props) => {
+const ListBrowse: React.FC<LibraryHomeSurfaceProps & { onBack?: () => void }> = (props) => {
     const {
         account, user, playlists, cloudPlaylist, navidromeEnabled, localSongs, localLibraryCatalog, localPlaylists,
         localMusicState, setLocalMusicState, homeResources, onOpenGridView, onPlaySong, isInteractive,
@@ -263,6 +272,7 @@ const ListBrowse: React.FC<LibraryHomeSurfaceProps> = (props) => {
             ) : (
                 <>
                     <HomeHeader
+                        onBack={props.onBack}
                         title={section.title}
                         tabs={noOnlineSources && isOnline ? [] : section.tabs}
                         onSelectTab={section.onSelectTab}
@@ -306,9 +316,12 @@ const ListBrowse: React.FC<LibraryHomeSurfaceProps> = (props) => {
     );
 };
 
-const HomeHeader: React.FC<{ title: string; tabs: ListTab[]; onSelectTab: (key: string) => void; actions: React.ReactNode; filter: React.ReactNode }> = ({ title, tabs, onSelectTab, actions, filter }) => (
+const HomeHeader: React.FC<{ title: string; tabs: ListTab[]; onSelectTab: (key: string) => void; actions: React.ReactNode; filter: React.ReactNode; onBack?: () => void }> = ({ title, tabs, onSelectTab, actions, filter, onBack }) => (
     <header className="shrink-0 px-5 pb-4 max-sm:px-4">
-        <h1 className="truncate text-[26px] font-bold leading-tight" data-list-title>{title}</h1>
+        <div className="flex items-center gap-1">
+            {onBack && <BackButton onBack={onBack} />}
+            <h1 className="min-w-0 flex-1 truncate text-[26px] font-bold leading-tight" data-list-title>{title}</h1>
+        </div>
         <div className="mt-3 flex items-center gap-2 max-sm:flex-wrap max-sm:gap-y-2">
             {tabs.length > 0 && <ListTabs tabs={tabs} label={title} onSelect={onSelectTab} />}
             {actions}
@@ -317,6 +330,16 @@ const HomeHeader: React.FC<{ title: string; tabs: ListTab[]; onSelectTab: (key: 
         </div>
     </header>
 );
+
+/** 手机：资料库里点进来的一页，左上角退回目录。 */
+const BackButton: React.FC<{ onBack: () => void }> = ({ onBack }) => {
+    const { t } = useTranslation();
+    return (
+        <button type="button" onClick={onBack} aria-label={t('libraryList.phoneLibrary')} data-list-back className="phone-pressable -ml-2 grid h-10 w-10 shrink-0 place-items-center rounded-full">
+            <ChevronLeft size={26} />
+        </button>
+    );
+};
 
 const Placeholder: React.FC<{ text: string; children?: React.ReactNode }> = ({ text, children }) => (
     <div className="flex h-full min-h-60 flex-col items-center justify-center gap-4 px-6 text-center" data-list-placeholder>
@@ -398,8 +421,99 @@ const ListNavidrome: React.FC<LibraryHomeSurfaceProps & { query: string; onQuery
     );
 };
 
-/** 首页这一层：「我的音乐」总表，或者侧栏选中的那个来源。 */
+/**
+ * 手机的首页这一层：按页签画主页、搜索、资料库（目录，或目录点进去的那一页）。换页签淡出淡入，资料库里进出一层左右滑。
+ * 返回键：先关登录窗口，再退出资料库里的那一页、收起主页打开的推荐，再回到主页；在主页上没人接，交给宿主（再按一次退出）。
+ * 别的弹窗、设置、搜索结果、打开着的集合开着时不管，它们自己接。
+ */
+const ListPhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
+    const reduced = useReducedMotionFor('uiMicroMotion');
+    const phoneTab = useListShellStore(state => state.phoneTab);
+    const libraryAt = useListShellStore(state => state.libraryAt);
+    const view = useListShellStore(state => state.view);
+    const backToIndex = () => useListShellStore.getState().setLibraryAt('index');
+
+    useEffect(() => {
+        applyPhoneDefaultsOnce();
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
+            // 登录窗口自己不接返回键：这里替它关上（不然返回键会换掉它底下的页签）。
+            if (useLoginWindowStore.getState().isOpen) {
+                closeLoginWindow();
+                event.preventDefault();
+                return;
+            }
+            const shell = useListShellStore.getState();
+            if (shell.openCollection || useSearchNavigationStore.getState().isSearchOpen) return;
+            if (useSettingsModalStore.getState().settingsModalState.isOpen) return;
+            // 别的弹窗开着：返回键是它的，不在它底下换页。
+            if (document.querySelector('[aria-modal="true"]')) return;
+            if (shell.phoneTab === 'home' && shell.homeMix) shell.setHomeMix(null);
+            else if (shell.phoneTab === 'library' && shell.libraryAt === 'page') shell.setLibraryAt('index');
+            else if (shell.phoneTab !== 'home') shell.setPhoneTab('home');
+            else return;
+            event.preventDefault();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, []);
+
+    const libraryPage = libraryAt === 'index' ? 'index' : view;
+    // 去过的页签都留着（只是藏起来）：换页签只做淡入淡出，不在动画里现建整页（手机上那一下最卡），
+    // 回来时也还停在原来滚到的地方。
+    const [visited, setVisited] = useState<readonly PhoneTab[]>(() => [phoneTab]);
+    useEffect(() => {
+        setVisited(tabs => (tabs.includes(phoneTab) ? tabs : [...tabs, phoneTab]));
+    }, [phoneTab]);
+    const layer = (tab: PhoneTab): TargetAndTransition => {
+        const active = tab === phoneTab;
+        return active
+            ? { opacity: 1, scale: 1, visibility: 'visible', transition: { duration: reduced ? 0.12 : 0.22, delay: reduced ? 0 : 0.04, ease: EASE_DECELERATE } }
+            : { opacity: 0, scale: reduced ? 1 : 0.985, transition: { duration: 0.1, ease: EASE_ACCELERATE }, transitionEnd: { visibility: 'hidden' } };
+    };
+    return (
+        <>
+            {(['home', 'search', 'library'] as const).filter(tab => visited.includes(tab)).map(tab => (
+                <motion.div
+                    key={tab}
+                    initial={false}
+                    animate={layer(tab)}
+                    className="fixed inset-0"
+                    style={{ pointerEvents: tab === phoneTab ? undefined : 'none', zIndex: tab === phoneTab ? 1 : 0 }}
+                    inert={tab !== phoneTab || undefined}
+                    aria-hidden={tab !== phoneTab || undefined}
+                    data-list-phone-page={tab}
+                >
+                    {tab === 'home' && <PhoneHome {...props} />}
+                    {tab === 'search' && <PhoneSearch {...props} />}
+                    {tab === 'library' && (
+                        <AnimatePresence initial={false} custom={libraryPage === 'index' ? -1 : 1}>
+                            <motion.div
+                                key={libraryPage}
+                                custom={libraryPage === 'index' ? -1 : 1}
+                                variants={sharedAxisX(reduced)}
+                                initial="initial"
+                                animate="animate"
+                                exit="exit"
+                                className="fixed inset-0"
+                            >
+                                {libraryPage === 'index' && <PhoneLibrary {...props} />}
+                                {libraryPage === 'mine' && <ListMine {...props} phone onBack={backToIndex} />}
+                                {libraryPage === 'browse' && <ListBrowse {...props} onBack={backToIndex} />}
+                            </motion.div>
+                        </AnimatePresence>
+                    )}
+                </motion.div>
+            ))}
+        </>
+    );
+};
+
+/** 首页这一层：「我的音乐」总表，或者侧栏选中的那个来源；手机上换成按页签的那一套（ListPhoneHome）。 */
 const ListHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
+    // 总表在这一层读：换到哪一页（主页的推荐、资料库的歌曲）都在读。
+    useUnifiedLibraryDriver(props);
+    const phone = useListPhone();
     // 侧栏（舞台）读这一份；首页卸载时拿走。
     useEffect(() => {
         useListShellStore.getState().setHome(props);
@@ -408,9 +522,11 @@ const ListHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
 
     // 别处（命令面板、模组）切了首页的页签：那一页在「浏览」这一面。
     useEffect(() => useSearchNavigationStore.subscribe((state, previous) => {
-        if (state.homeViewTab !== previous.homeViewTab) useListShellStore.getState().setView('browse');
+        // 只换「画哪一面」，不切手机的页签：手机上是点资料库里的某一处才切过去（那里自己调 setView）。
+        if (state.homeViewTab !== previous.homeViewTab) useListShellStore.setState({ view: 'browse' });
     }), []);
     const view = useListShellStore(state => state.view);
+    if (phone) return <ListPhoneHome {...props} />;
     return view === 'mine' ? <ListMine {...props} /> : <ListBrowse {...props} />;
 };
 

@@ -6,6 +6,15 @@
  * only add stable data attributes; selectors do not depend on Tailwind class names.
  */
 
+/* 系统栏与挖孔占的边。安卓上界面一直画到屏幕上下边，原生把这几条写在根元素的内联样式里（PhoneFitCutout），
+   这里只是兜底：没有原生值时用浏览器自己的 env()（桌面是 0）。 */
+:root {
+  --folia-safe-top: env(safe-area-inset-top, 0px);
+  --folia-safe-right: env(safe-area-inset-right, 0px);
+  --folia-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --folia-safe-left: env(safe-area-inset-left, 0px);
+}
+
 html[data-folia-phone-fit='true'] [data-folia-app-shell] {
   width: 100%;
   /* 旧 Android System WebView（Chromium 99）不认 dvh：上一行 vh 是它的兜底，
@@ -38,7 +47,7 @@ html[data-folia-phone-fit='true'] [data-folia-app-shell] [role='tab'] {
 }
 
 html[data-folia-phone-fit='true'] [data-folia-grid-tabs] {
-  max-width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 16px);
+  max-width: calc(100vw - var(--folia-safe-left) - var(--folia-safe-right) - 16px);
   min-width: 0;
   height: auto;
   max-height: 40px;
@@ -60,10 +69,10 @@ html[data-folia-phone-fit='true'] [data-folia-grid-tabs] [data-folia-grid-tab-li
 html[data-folia-phone-fit='true'] [data-folia-settings-overlay] {
   align-items: stretch;
   padding:
-    max(6px, env(safe-area-inset-top))
-    max(6px, env(safe-area-inset-right))
-    max(6px, env(safe-area-inset-bottom))
-    max(6px, env(safe-area-inset-left));
+    max(6px, var(--folia-safe-top))
+    max(6px, var(--folia-safe-right))
+    max(6px, var(--folia-safe-bottom))
+    max(6px, var(--folia-safe-left));
 }
 
 /* 手机适配下弹窗的骨架自己定，不再借上游的 `md:grid`。
@@ -93,10 +102,10 @@ html[data-folia-phone-fit='true'] [data-folia-settings-panel] {
   width: 100% !important;
   max-width: 100% !important;
   /* 同上：vh 兜底 dvh（Chromium 99 不认 dvh，会让整条声明失效）。 */
-  height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px) !important;
-  height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px) !important;
-  max-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px) !important;
-  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px) !important;
+  height: calc(100vh - var(--folia-safe-top) - var(--folia-safe-bottom) - 12px) !important;
+  height: calc(100dvh - var(--folia-safe-top) - var(--folia-safe-bottom) - 12px) !important;
+  max-height: calc(100vh - var(--folia-safe-top) - var(--folia-safe-bottom) - 12px) !important;
+  max-height: calc(100dvh - var(--folia-safe-top) - var(--folia-safe-bottom) - 12px) !important;
   min-height: 0;
   padding: 14px !important;
   border-radius: 20px !important;
@@ -120,17 +129,17 @@ html[data-folia-phone-fit='true'] [data-folia-settings-content] {
 html[data-folia-phone-fit='true'] [data-folia-themed-overlay] {
   align-items: stretch;
   padding:
-    max(6px, env(safe-area-inset-top))
-    max(6px, env(safe-area-inset-right))
-    max(6px, env(safe-area-inset-bottom))
-    max(6px, env(safe-area-inset-left));
+    max(6px, var(--folia-safe-top))
+    max(6px, var(--folia-safe-right))
+    max(6px, var(--folia-safe-bottom))
+    max(6px, var(--folia-safe-left));
 }
 
 html[data-folia-phone-fit='true'] [data-folia-themed-dialog] {
   width: 100% !important;
   max-width: 100% !important;
-  max-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px) !important;
-  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px) !important;
+  max-height: calc(100vh - var(--folia-safe-top) - var(--folia-safe-bottom) - 12px) !important;
+  max-height: calc(100dvh - var(--folia-safe-top) - var(--folia-safe-bottom) - 12px) !important;
   overflow-y: auto;
   padding: 16px !important;
   border-radius: 20px !important;
@@ -442,7 +451,7 @@ html[data-folia-phone-fit='true'] [data-folia-track-title='true'] [data-folia-tr
    of the enlarged player capsule. Lift it to the same height as the command-palette button. */
 html[data-folia-phone-fit='true'][data-folia-phone-orientation='portrait'] [data-testid='panel-toggle'] {
   bottom: 120px !important;
-  right: env(safe-area-inset-right, 0px) !important;
+  right: var(--folia-safe-right) !important;
   width: 44px !important;
 }
 
@@ -459,17 +468,17 @@ html[data-folia-phone-fit='true'][data-folia-phone-orientation='portrait'] [data
 
 /* Portrait phones: park the next-up card under the top-left back control instead of over the bar. */
 html[data-folia-phone-fit='true'][data-folia-phone-orientation='portrait'] [data-folia-now-playing-toast='true'] {
-  top: calc(env(safe-area-inset-top, 0px) + 72px) !important;
+  top: calc(var(--folia-safe-top) + 72px) !important;
   bottom: auto !important;
-  left: calc(env(safe-area-inset-left, 0px) + 12px) !important;
+  left: calc(var(--folia-safe-left) + 12px) !important;
 }
 
 /* Landscape phones: the next-up card also parks under the top-left back control instead of
    sitting on the control bar it was overlapping. */
 html[data-folia-phone-fit='true'][data-folia-phone-orientation='landscape'] [data-folia-now-playing-toast='true'] {
-  top: calc(env(safe-area-inset-top, 0px) + 72px) !important;
+  top: calc(var(--folia-safe-top) + 72px) !important;
   bottom: auto !important;
-  left: calc(env(safe-area-inset-left, 0px) + 12px) !important;
+  left: calc(var(--folia-safe-left) + 12px) !important;
 }
 
 /* Landscape phones are short: the desktop-sized grid title chip reads as oversized and the
@@ -526,8 +535,8 @@ html[data-folia-phone-fit='true'] [data-folia-audio-effects] .grid {
 html[data-folia-phone-fit='true'][data-folia-phone-orientation='landscape'] [data-folia-themed-dialog-kind='playlist-selection'] {
   width: min(64vw, 26rem) !important;
   max-width: min(64vw, 26rem) !important;
-  max-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px) !important;
-  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px) !important;
+  max-height: calc(100vh - var(--folia-safe-top) - var(--folia-safe-bottom) - 16px) !important;
+  max-height: calc(100dvh - var(--folia-safe-top) - var(--folia-safe-bottom) - 16px) !important;
   padding: 10px !important;
 }
 

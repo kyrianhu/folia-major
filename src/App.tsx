@@ -211,6 +211,8 @@ import { useFoliumAnimationIntensity } from './mods/runtime/visualizer/hostAnima
 import { refreshPrefetchAfterQueueEdit } from './services/prefetchService';
 import { FoliumStageLayerSlot } from './mods/folium/registries/stageLayers';
 import { runsOnWindows } from './utils/platform';
+import { useAndroidSystemBars } from './services/androidSystemBars';
+import { usePhonePlayerCoversVisualizer, usePhonePlayerInUse } from './components/phone-player/phonePlayerStore';
 import { useNativeBackButton } from './hooks/useNativeBackButton';
 import { useNativeMediaActions } from './hooks/useNativeMediaActions';
 import { useColorOsLyricFeed } from './hooks/useColorOsLyricFeed';
@@ -1680,6 +1682,14 @@ export default function App() {
         playbackRoute,
         stageActiveEntryKind,
     ]);
+    // Android：状态栏和手势条透出来的底色跟着页面走（播放页用播放页的底色）。
+    // 手机上（列表界面）播放页换成 phone-player 那一版，原来的面板和歌词动画不挂（「Folia 视觉」时才挂歌词动画）。
+    const phonePlayerInUse = usePhonePlayerInUse();
+    const phonePlayerCoversVisualizer = usePhonePlayerCoversVisualizer();
+    // 手机播放页（phone-player）是深色的糊封面底：状态栏图标画成浅色。
+    useAndroidSystemBars(isPlayerView
+        ? (phonePlayerInUse ? '#101012' : visualizerTheme.backgroundColor)
+        : (appStyle as { '--bg-color'?: string })['--bg-color']);
     // 播放页空闲时连指针一起隐藏。复用控制栏的自动隐藏时钟（3 秒无鼠标移动），不新开计时器：
     // 只有「自动隐藏」模式下才成立，`always-hidden` 是常驻隐藏、没有唤回时机，不参与。
     // 点击穿透（桌面宠物）也排除：那种状态下控制栏被钉成隐藏、鼠标移动不再唤回，跟着它走会把
@@ -2383,6 +2393,9 @@ export default function App() {
         toggleLoop,
         navigateToPlayer,
         navigateFromPlayerCapsule,
+        navigateBackFromPlayer,
+        seekToLyricTime: handleMonetLyricLineSeek,
+        playQueueSong: (song) => { void playSong(song, playQueue, isFmMode); },
         shouldHidePlayerProgressBar,
         onSeekMainAudio: seekMainAudio,
         onStagePlayerSeek: publishStagePlayerPlaybackUpdate,
@@ -2494,7 +2507,7 @@ export default function App() {
         libraryOccludesPlayer,
         hasLibraryOcclusionSettled,
         handoffKeepsVisualizer: wallHandoff.keepsVisualizer,
-    });
+    }) && !phonePlayerCoversVisualizer;
     // 首页墙透出来的 visualizer 加模糊（bravais「墙后的画面」，stage 报告；只在首页墙露着时）。
     const libraryBackdropBlur = useLibraryPlayerOcclusionStore(state => selectLibraryPlayerBackdrop(state).blur);
     const blursVisualizerBackdrop = resolveVisualizerBackdropBlur({ shouldRevealHomeSurface, backdropBlur: libraryBackdropBlur });
@@ -2991,7 +3004,7 @@ export default function App() {
                 animejs 不进 bootstrap chunk。 */}
             <PonderHost theme={theme} isDaylight={isDaylight} />
 
-            {currentView === 'player' && !(isLyricMatchOpen && isLocalPlaybackSong(currentSong)) && (
+            {currentView === 'player' && !phonePlayerInUse && !(isLyricMatchOpen && isLocalPlaybackSong(currentSong)) && (
                 <PlayerPanel model={playerPanelModel} />
             )}
 
@@ -3013,7 +3026,7 @@ export default function App() {
                 isDaylight={isDaylight}
                 playback={scratchpadPlayback}
                 queue={scratchpadQueue}
-                isHandleHidden={currentView === 'player' && isPlayerChromeHidden}
+                isHandleHidden={currentView === 'player' && (isPlayerChromeHidden || phonePlayerInUse)}
             />
 
             {/* 胶囊槽位「记下这个时刻」弹出的小框：全局一份，钉在点下的那个按钮上方。 */}

@@ -103,6 +103,11 @@ export type AppOverlaysDeps = {
     toggleLoop: FloatingControlsProps['onToggleLoop'];
     navigateToPlayer: () => void;
     navigateFromPlayerCapsule: () => void;
+    navigateBackFromPlayer: () => void;
+    /** 手机播放页点一行歌词：歌词时钟上的秒数（App 的 handleMonetLyricLineSeek）。 */
+    seekToLyricTime: (lyricSeconds: number) => void;
+    /** 手机播放页的待播清单：从这一首放起（同 folium playQueueItem 走的 playSong）。 */
+    playQueueSong: (song: SongResult) => void;
     shouldHidePlayerProgressBar: boolean;
     onSeekMainAudio: (time: number) => void;
     onStagePlayerSeek: () => Promise<unknown>;
@@ -164,6 +169,9 @@ export const buildAppOverlaysModel = ({
     toggleLoop,
     navigateToPlayer,
     navigateFromPlayerCapsule,
+    navigateBackFromPlayer,
+    seekToLyricTime,
+    playQueueSong,
     isPlayerChromeHidden,
     shouldHidePlayerProgressBar,
     onSeekMainAudio,
@@ -294,6 +302,9 @@ export const buildAppOverlaysModel = ({
                 onTogglePlay: togglePlay,
                 onToggleLoop: toggleLoop,
                 onNavigateToPlayer: navigateFromPlayerCapsule,
+                onNavigateBackFromPlayer: navigateBackFromPlayer,
+                onSeekLyricTime: seekToLyricTime,
+                onPlayQueueSong: playQueueSong,
                 onFocusLatticeCurrentSong: locatePlayingSongOnWall,
                 noTrackText,
                 primaryColor: 'var(--text-primary)',

@@ -1,9 +1,9 @@
 import { IS_ANDROID_WEBVIEW } from '../utils/platform';
 
 // src/services/androidDisplayFrameRate.ts
-// 安卓显示刷新率只在这里读，不再申请。动画帧率限制只应该限制 visualizer 的 rAF 回调，不能顺手
+// 安卓显示刷新率只在这里读写。动画帧率限制只应该限制 visualizer 的 rAF 回调，不能顺手
 // 把整个 WebView 窗口的显示模式锁到 30/60Hz：那样内部帧率采样和外部录屏都正常，但屏幕实际呈现
-// 帧率被压低，观感就是卡。启动时撤回历史版本可能留下的申请，之后帧率设置变化也不再写系统。
+// 帧率被压低，观感就是卡。启动时（个人版）向系统要屏幕最高的刷新率，之后帧率设置变化也不再写系统。
 
 type DisplayFrameRatePlugin = {
     setDisplayFrameRate?: (options: { fps: number }) => Promise<unknown>;
@@ -119,7 +119,44 @@ export const readAndroidDisplayFrameRateJournal = async (): Promise<Array<{ ageM
 /** 启动时清理历史版本按帧率档位留下的系统刷新率申请。 */
 export const installAndroidDisplayFrameRate = (): void => {
     if (typeof window === 'undefined') return;
-    clearAndroidDisplayFrameRateRequest();
+    void requestAndroidMaxRefreshRate();
+};
+
+/** 屏幕档位那一行（"1:120.0Hz@1080x2400"）里的刷新率和分辨率。 */
+const parseMode = (text: string): { hz: number; size: string } | null => {
+    const match = /^\d+:([\d.]+)Hz@(\d+x\d+)$/.exec(text);
+    return match ? { hz: Number(match[1]), size: match[2] } : null;
+};
+
+/**
+ * 个人版：向系统要这块屏幕在当前分辨率下最高的刷新率（120Hz 屏就是 120）。
+ * ColorOS 这类系统对没申请的应用默认只给 60Hz，滚动和动画在高刷屏上看着就是一顿一顿的。
+ * 只往高了要，从不往下锁（往下锁就是上面说的「实际呈现帧率被压低」）；屏幕没有高于 60 的档位时照旧撤回申请。
+ */
+export const requestAndroidMaxRefreshRate = async (): Promise<void> => {
+    if (!IS_ANDROID_WEBVIEW) return;
+    const plugin = displayFrameRatePlugin();
+    if (!plugin?.setDisplayFrameRate) return;
+    const info = await readAndroidDisplayFrameRateInfo();
+    const current = info?.modeWidth && info.modeHeight ? `${info.modeWidth}x${info.modeHeight}` : null;
+    const best = (info?.supportedModes ?? [])
+        .map(parseMode)
+        .filter((mode): mode is { hz: number; size: string } => mode !== null && (current === null || mode.size === current))
+        .reduce((max, mode) => Math.max(max, mode.hz), 0);
+    if (best <= 61) {
+        clearAndroidDisplayFrameRateRequest();
+        return;
+    }
+    const fps = Math.round(best);
+    const at = new Date().toISOString();
+    try {
+        await plugin.setDisplayFrameRate({ fps });
+        lastRequest = { fps, at, ok: true };
+        console.info('[DisplayFrameRate] Asked for the screen\'s top refresh rate', { fps });
+    } catch (error) {
+        lastRequest = { fps, at, ok: false, error: error instanceof Error ? error.message : String(error) };
+        console.warn('[DisplayFrameRate] Top refresh-rate request failed', error);
+    }
 };
 
 const withTimeout = async <T>(promise: Promise<T>, timeoutMs: number, fallback: T): Promise<T> => {

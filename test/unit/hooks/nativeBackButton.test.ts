@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyNativeBackPress } from '@/hooks/useNativeBackButton';
+import { applyNativeBackPress, needsExitConfirm } from '@/hooks/useNativeBackButton';
 
 // test/unit/hooks/nativeBackButton.test.ts
 // 现场反馈「退出应用就自动暂停播放」：返回键在没人消费时原来直接 exitApp()，结束 Activity 会
@@ -48,5 +48,20 @@ describe('applyNativeBackPress', () => {
         const plugin = buildPlugin();
         plugin.moveTaskToBack?.mockRejectedValueOnce(new Error('bridge gone'));
         expect(() => applyNativeBackPress(plugin, false)).not.toThrow();
+    });
+});
+
+// 用的人要求：返回到桌面要按两下，防误触。
+describe('needsExitConfirm', () => {
+    it('asks first when nothing was pressed before', () => {
+        expect(needsExitConfirm(10_000, null)).toBe(true);
+    });
+
+    it('lets a second press inside the window through', () => {
+        expect(needsExitConfirm(11_500, 10_000)).toBe(false);
+    });
+
+    it('asks again once the window has passed', () => {
+        expect(needsExitConfirm(12_001, 10_000)).toBe(true);
     });
 });

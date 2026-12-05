@@ -54,7 +54,7 @@ const ListTrackTable: React.FC<ListTrackTableProps> = ({ label, rowProps, listRe
                         overscanCount={8}
                         onScroll={event => setScrolled(event.currentTarget.scrollTop > 0)}
                         className="custom-scrollbar list-scroll"
-                        style={{ height: '100%', width: '100%', paddingBottom: 12 }}
+                        style={{ height: '100%', width: '100%', paddingBottom: 'var(--list-scroll-pad, 12px)' }}
                     />
                 )}
             </div>

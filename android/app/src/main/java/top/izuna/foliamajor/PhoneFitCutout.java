@@ -24,29 +24,38 @@ import org.json.JSONObject;
 import java.util.List;
 
 /**
- * 适配手机厂商的屏幕顶部显示（挖孔 / 刘海 / 曲面），让界面真正铺满整块屏幕。
+ * 系统栏与挖孔：状态栏、底部的手势条 / 导航键照常显示，界面一直画到屏幕的上下边（和系统栏连成一体），
+ * 不再在上下各留一条底色。
  *
- * 只开 cutout 模式不够，实测（0.7.15-android.46 诊断）会出现：
- *   screen=2800  decor=2800  content=2696  safeInset.top=104
- * 窗口已经铺满，但内容视图被系统 inset 顶下来一条，黑边就是它。
+ * targetSdk 36 强制 edge-to-edge。Capacitor 自带的 SystemBars 在 WebView 140 以下会给 decor 垫 padding，
+ * 系统栏那两条于是露出 decor 的底色（第二版的样子：上下各一条和页面不连着的白边 / 黑边），这里在
+ * capacitor.config.json 里把它关掉（insetsHandling: disable），自己在 decor 上听 inset：
+ * 只给键盘让位；系统栏和挖孔的大小以 dp 写进网页根元素的 CSS 变量 --folia-safe-top / right / bottom / left，
+ * 网页自己让（顶上的标题、底下浮着的胶囊）。传下去的 inset 清零：各版本 WebView 的 env(safe-area-inset-*)
+ * 行为不一（140 以下有 bug），统一只认这几个变量，不会让两次。
+ * 系统栏本身透明；图标深浅仍由网页按主题告诉 {@link #setBarColors}（decor 的底色只在键盘弹起时露出一点）。
  *
- * 所以这里做完整的一套：
- * 1. layoutInDisplayCutoutMode = shortEdges，允许窗口覆盖挖孔；
- * 2. FLAG_LAYOUT_NO_LIMITS + setDecorFitsSystemWindows(false)，不再为系统栏留位；
- * 3. 状态栏/导航栏透明并隐藏；
- * 4. 给内容根视图挂 inset 监听，把系统栏 inset 从 padding 里清掉（第 4 步才是黑边的直接原因）。
- *
- * 这套适配不跟「手机适配」开关绑定：挖孔是设备固有特征。布局仍由应用内的安全区变量避让。
+ * 「自适应屏幕分辨率」（{@link AdaptiveLayout}）开着时仍按它隐藏系统栏：那是用的人自己选的。
  */
 final class PhoneFitCutout {
     private static final String TAG = "FoliaPhoneFitCutout";
-    private static final String INSET_LISTENER_TAG = "folia-cutout-inset-listener";
-    private static final String DECOR_PADDING_GUARD_TAG = "folia-cutout-decor-padding-guard";
+    private static final String INSET_LISTENER_TAG = "folia-system-bar-inset-listener";
+
+    /** 最近一次的系统栏 + 挖孔 inset（dp），网页启动时来取（{@link #safeAreaDp}）。 */
+    private static final int[] safeDp = new int[4];
+    /** 网页要的全屏（横屏播放页）：系统栏藏起来，从边上划一下临时露出。 */
+    private static boolean immersive = false;
+    /** 最近一次的底部系统栏高度（px），叠在内容上的原生层（Apple Music 窗口）用。 */
+    private static int bottomInsetPx = 0;
+
+    /** 系统栏透出来的底色与图标深浅；网页没说之前用启动页的深色。 */
+    private static int barColor = 0xFF09090B;
+    private static boolean lightBars = false;
 
     private PhoneFitCutout() {
     }
 
-    /** 应用完整的铺满屏幕策略；启动、回前台、获焦、开关变化时都会调用。 */
+    /** 启动、回前台、获焦、开关变化时都会调用；重复调用是安全的。 */
     static boolean apply(Activity activity) {
         if (activity == null) {
             return false;
@@ -62,162 +71,155 @@ final class PhoneFitCutout {
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
                 window.setAttributes(attributes);
             }
-            // 不再为系统栏留位。
             WindowCompat.setDecorFitsSystemWindows(window, false);
-            window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                | WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-            window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
+            // NO_LIMITS 会让系统不再派发系统栏的 inset，留位就做不成了。
+            window.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                | WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
                 | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
-            // 系统栏透明，避免顶部出现一条不透明色带。
+            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
             window.setStatusBarColor(Color.TRANSPARENT);
             window.setNavigationBarColor(Color.TRANSPARENT);
-            // 直接隐藏系统栏；从边缘划入时临时显示。
-            WindowInsetsControllerCompat controller =
-                WindowCompat.getInsetsController(window, window.getDecorView());
-            controller.hide(WindowInsetsCompat.Type.systemBars());
-            controller.setSystemBarsBehavior(
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            );
-
-            View decor = window.getDecorView();
-            if (decor != null) {
-                decor.setBackgroundColor(0xFF09090B);
-                // 部分 ROM 会把 inset 写进 decor 的 padding，清掉它窗口才真的铺到顶。
-                decor.setPadding(0, 0, 0, 0);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                // 三键导航时系统会自己加一层半透明的遮罩，颜色就对不上了。
+                window.setNavigationBarContrastEnforced(false);
+                window.setStatusBarContrastEnforced(false);
             }
-            applyEdgeToEdge(decor, window);
+            if (immersive) {
+                WindowInsetsControllerCompat controller =
+                    WindowCompat.getInsetsController(window, window.getDecorView());
+                controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                controller.hide(WindowInsetsCompat.Type.systemBars());
+            } else if (!AdaptiveLayout.isEnabled(activity)) {
+                WindowInsetsControllerCompat controller =
+                    WindowCompat.getInsetsController(window, window.getDecorView());
+                controller.show(WindowInsetsCompat.Type.systemBars());
+                controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_DEFAULT);
+            }
+            applyBarColors(window);
+            installInsetListener(activity);
             return true;
         } catch (Throwable error) {
-            Log.w(TAG, "apply cutout mode failed", error);
+            Log.w(TAG, "apply system bars failed", error);
             return false;
         }
     }
 
-    /**
-     * 清掉内容根视图上的系统栏 inset。
-     *
-     * 实测 content 比 screen 少一条 safeInset.top，就是这里垫出来的：系统把「状态栏/挖孔」
-     * 的 inset 落成了根视图 padding。主动消费掉 systemBars 的 inset 并清空 padding，内容才会
-     * 真的延伸到顶部。监听器常驻，重新布局或系统栏临时划出后再回来也不会反弹。
-     */
-    @SuppressWarnings("deprecation")
-    private static void applyEdgeToEdge(View decor, Window window) {
+    /** 网页要全屏（横屏的播放页）或退出全屏；回前台、获焦时 apply 照这个来。 */
+    static void setImmersive(Activity activity, boolean hidden) {
+        immersive = hidden;
+        if (activity == null || activity.getWindow() == null) {
+            return;
+        }
+        if (!hidden && AdaptiveLayout.isEnabled(activity)) {
+            // 「自适应屏幕分辨率」本来就藏着系统栏：退出全屏时照它的来。
+            return;
+        }
+        apply(activity);
+    }
+
+    /** 网页按主题换系统栏的底色；light 为 true 时图标画成深色（浅色主题）。 */
+    static void setBarColors(Activity activity, int color, boolean light) {
+        barColor = color;
+        lightBars = light;
+        if (activity == null || activity.getWindow() == null) {
+            return;
+        }
+        try {
+            applyBarColors(activity.getWindow());
+        } catch (Throwable error) {
+            Log.w(TAG, "apply bar colors failed", error);
+        }
+    }
+
+    /** 状态栏那一条已经让出来了（decor 或内容根顶上垫着）：叠在内容根里的原生层（Apple Music 窗口）不必再让。 */
+    static boolean topInsetApplied(Activity activity) {
+        if (activity == null || activity.getWindow() == null) {
+            return false;
+        }
+        View decor = activity.getWindow().getDecorView();
+        View content = activity.findViewById(android.R.id.content);
+        return (decor != null && decor.getPaddingTop() > 0) || (content != null && content.getPaddingTop() > 0);
+    }
+
+    /** 底部系统栏（手势条 / 导航键）的高度，px；界面画到底边时叠在上面的原生层要自己让。 */
+    static int bottomInsetPx() {
+        return bottomInsetPx;
+    }
+
+    /** 上、右、下、左的安全区（dp）。 */
+    static int[] safeAreaDp() {
+        return safeDp.clone();
+    }
+
+    private static void applyBarColors(Window window) {
+        View decor = window.getDecorView();
         if (decor == null) {
             return;
         }
-        // ① decor 自己会被系统垫 top padding（实测 104px，等于挖孔 safeInset.top）。
-        //    这里既清一次，也挂布局监听：系统每次重新布局回填时立刻压回 0。
-        clearDecorPadding(decor);
-        installDecorPaddingGuard(decor);
-        // ② 同步改写 decor 收到的 insets：把 systemBars 归零，系统就不会再按 inset 垫 padding。
-        installDecorInsetListener(decor);
-        View root = decor;
-        if (decor instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) decor;
-            if (group.getChildCount() > 0) {
-                // decor 的第一个子节点就是承载 Capacitor/WebView 的内容根。
-                root = group.getChildAt(0);
-            }
+        decor.setBackgroundColor(barColor);
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decor);
+        controller.setAppearanceLightStatusBars(lightBars);
+        controller.setAppearanceLightNavigationBars(lightBars);
+    }
+
+    /**
+     * decor 上听 inset：只给键盘垫底；系统栏和挖孔写进网页的 CSS 变量（dp），然后把它们清零往下传。
+     * 原来垫在内容根上的 padding（第二版）一并撤掉。
+     */
+    private static void installInsetListener(Activity activity) {
+        final View decor = activity.getWindow().getDecorView();
+        View content = activity.findViewById(android.R.id.content);
+        if (content != null && content.getTag(INSET_LISTENER_TAG.hashCode()) != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(content, null);
+            content.setTag(INSET_LISTENER_TAG.hashCode(), null);
+            content.setPadding(0, 0, 0, 0);
         }
-        final View contentRoot = root;
-        if (contentRoot == null) {
-            return;
-        }
-        contentRoot.setTag(INSET_LISTENER_TAG.hashCode(), Boolean.TRUE);
-        ViewCompat.setOnApplyWindowInsetsListener(contentRoot, (view, insets) -> {
-            // 清掉容器链上的 inset padding：黑边就是它垫出来的。
-            clearInsetPadding(view, 3);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                // 返回消费掉 systemBars 的 inset，避免系统再垫回来。
+        if (decor.getTag(INSET_LISTENER_TAG.hashCode()) == null) {
+            decor.setTag(INSET_LISTENER_TAG.hashCode(), Boolean.TRUE);
+            final float density = activity.getResources().getDisplayMetrics().density;
+            ViewCompat.setOnApplyWindowInsetsListener(decor, (view, insets) -> {
+                androidx.core.graphics.Insets bars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                );
+                androidx.core.graphics.Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+                boolean keyboard = insets.isVisible(WindowInsetsCompat.Type.ime());
+                view.setPadding(0, 0, 0, keyboard ? ime.bottom : 0);
+                bottomInsetPx = bars.bottom;
+                int[] next = {
+                    Math.round(bars.top / density),
+                    Math.round(bars.right / density),
+                    keyboard ? 0 : Math.round(bars.bottom / density),
+                    Math.round(bars.left / density),
+                };
+                if (!java.util.Arrays.equals(next, safeDp)) {
+                    System.arraycopy(next, 0, safeDp, 0, 4);
+                    pushSafeArea(decor);
+                }
                 return new WindowInsetsCompat.Builder(insets)
-                    .setInsets(
-                        WindowInsetsCompat.Type.systemBars(),
-                        androidx.core.graphics.Insets.NONE
-                    )
+                    .setInsets(WindowInsetsCompat.Type.systemBars(), androidx.core.graphics.Insets.NONE)
+                    .setInsets(WindowInsetsCompat.Type.displayCutout(), androidx.core.graphics.Insets.NONE)
                     .build();
-            }
-            return insets;
-        });
-        // 监听器只在 inset 变化时触发；挂上后再主动清一次，启动首帧就不会先闪一条。
-        clearInsetPadding(contentRoot, 3);
-        ViewCompat.requestApplyInsets(contentRoot);
-    }
-
-    /**
-     * 清掉 inset 顶下来的 padding。
-     *
-     * 只处理顶部几层容器与 WebView，不动具体内容控件自己的 padding：这一层是系统/宿主垫 inset
-     * 的位置，而卡片、按钮的内边距埋得更深，清多了会破坏布局。
-     *
-     * @param depth 还能往下走几层；decor → content → layout 三层足够覆盖宿主垫 inset 的位置。
-     */
-    private static void clearInsetPadding(View view, int depth) {
-        if (view == null || depth < 0) {
-            return;
+            });
         }
-        if (view instanceof ViewGroup || view instanceof WebView) {
-            view.setPadding(0, 0, 0, 0);
-        }
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            for (int index = 0; index < group.getChildCount(); index += 1) {
-                clearInsetPadding(group.getChildAt(index), depth - 1);
-            }
-        }
-    }
-
-    /** decor 自身被系统垫的 top padding；实测正好等于挖孔 safeInset.top。 */
-    private static boolean hasDecorPadding(View decor) {
-        return decor.getPaddingTop() != 0
-            || decor.getPaddingBottom() != 0
-            || decor.getPaddingLeft() != 0
-            || decor.getPaddingRight() != 0;
-    }
-
-    private static void clearDecorPadding(View decor) {
-        if (decor != null && hasDecorPadding(decor)) {
-            decor.setPadding(0, 0, 0, 0);
-        }
-    }
-
-    /**
-     * 系统每次重新布局都会把 cutout/状态栏的 inset 重新写成 decor 的 padding，
-     * 一次性清掉会被立刻回填。挂布局监听，在每次布局发生时压回 0。
-     *
-     * 只在确实有 padding 时才写，避免监听器自己触发新的布局形成死循环。
-     */
-    private static void installDecorPaddingGuard(final View decor) {
-        if (decor == null || decor.getTag(DECOR_PADDING_GUARD_TAG.hashCode()) != null) {
-            return;
-        }
-        decor.setTag(DECOR_PADDING_GUARD_TAG.hashCode(), Boolean.TRUE);
-        decor.getViewTreeObserver().addOnGlobalLayoutListener(() -> clearDecorPadding(decor));
-    }
-
-    /**
-     * 改写 decor 收到的 window insets，把 systemBars 归零。
-     *
-     * 这是比「事后清 padding」更根上的做法：系统拿不到 systemBars 的 inset，就不会再按它
-     * 垫 padding。两者一起用，兼容那些不走 setOnApplyWindowInsetsListener 的 ROM。
-     */
-    @SuppressWarnings("deprecation")
-    private static void installDecorInsetListener(final View decor) {
-        if (decor == null) {
-            return;
-        }
-        ViewCompat.setOnApplyWindowInsetsListener(decor, (view, insets) -> {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                return new WindowInsetsCompat.Builder(insets)
-                    .setInsets(
-                        WindowInsetsCompat.Type.systemBars(),
-                        androidx.core.graphics.Insets.NONE
-                    )
-                    .build();
-            }
-            return insets;
-        });
         ViewCompat.requestApplyInsets(decor);
+        pushSafeArea(decor);
+    }
+
+    /** 把安全区写进网页根元素（页面还没加载时写不进去：网页启动时会自己来取一次）。 */
+    private static void pushSafeArea(View decor) {
+        WebView webView = findWebView(decor);
+        if (webView == null) {
+            return;
+        }
+        String script = String.format(
+            java.util.Locale.US,
+            "(function(){try{var s=document.documentElement.style;"
+                + "s.setProperty('--folia-safe-top','%dpx');s.setProperty('--folia-safe-right','%dpx');"
+                + "s.setProperty('--folia-safe-bottom','%dpx');s.setProperty('--folia-safe-left','%dpx');"
+                + "window.dispatchEvent(new Event('folia-safe-area'));}catch(e){}})();",
+            safeDp[0], safeDp[1], safeDp[2], safeDp[3]
+        );
+        webView.post(() -> webView.evaluateJavascript(script, null));
     }
 
     /** 挖孔现场，供诊断报告导出。字段固定为英文。 */

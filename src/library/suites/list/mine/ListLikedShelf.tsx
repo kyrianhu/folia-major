@@ -1,23 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Heart, Play, Search, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Play, Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { SongResult } from '../../../../types';
 import { PlayerState } from '../../../../types';
 import { platformMarkOf } from '../../../../components/login/PlatformMark';
 import { getSongArtistLabel, getSongCoverUrl } from '../../../../services/onlineMusic/songMetadata';
 import { selectDisplayPlayerState, selectDisplaySong, usePlaybackStore } from '../../../../stores/usePlaybackStore';
 import { getPlaybackSongKey } from '../../../../utils/appPlaybackGuards';
 import ListCover from '../ListCover';
-import { SourceIcon } from './ListVersionMarks';
+import ShelfSourceChips from './ShelfSourceChips';
+import { ALL_LIKED, type ShelfItem, type ShelfSource } from './shelfModel';
 
 // src/library/suites/list/mine/ListLikedShelf.tsx
-// 「我的喜欢」：一整块带平台颜色的面板，上面一排平台记号切换，下面是横着滚的封面。点封面就从那首放起。
+// 「我的喜欢」：一整块带平台颜色的面板，上面一排平台名字的小胶囊切换（ShelfSourceChips），下面是横着滚的封面。点封面就从那首放起。
 // 布局的主意来自 LIZI 的同名面板（用的人指定要的），这里是重写的。只画看得见的那几张：喜欢几千首也不卡。
 
-export const ALL_LIKED = '';
-
-export type ShelfSource = { id: string; label: string; count: number; signedOut: boolean; isLoading: boolean };
-export type ShelfItem = { id: string; song: SongResult; keys: readonly string[]; matches: (query: string) => boolean };
+export { ALL_LIKED, type ShelfItem, type ShelfSource } from './shelfModel';
 
 type ListLikedShelfProps = {
     sources: readonly ShelfSource[];
@@ -30,6 +27,13 @@ type ListLikedShelfProps = {
 
 /** 不属于哪个平台的（全部、本地、音乐服务器）：一个固定的玫红。主题的强调色可能是白的，白字就看不见了。 */
 const MIXED_COLOR = '#b8405f';
+
+/** 面板用哪个颜色：选中平台的颜色，全部 / 本地 / 音乐服务器是固定的玫红。 */
+export const shelfColor = (selected: string, sources: readonly ShelfSource[]): string => (
+    selected === ALL_LIKED || selected === 'local' || selected === 'navidrome'
+        ? MIXED_COLOR
+        : platformMarkOf(selected, sources.find(source => source.id === selected)?.label).color
+);
 const GAP = 18;
 const OVERSCAN = 3;
 
@@ -64,7 +68,7 @@ const ShelfCard: React.FC<{ item: ShelfItem; size: number; onPlay: () => void }>
 };
 
 /** 面板的颜色：选中平台的颜色压暗做底，文字永远是白的，所以浅色的平台要多压一些。 */
-const panelBackground = (color: string): string => (
+export const panelBackground = (color: string): string => (
     `radial-gradient(90% 150% at 78% 8%, color-mix(in srgb, ${color} 86%, #fff) 0%, transparent 46%),`
     + `linear-gradient(102deg, color-mix(in srgb, ${color} 42%, #16090e) 0%, color-mix(in srgb, ${color} 70%, #1c0a10) 52%, color-mix(in srgb, ${color} 84%, #14060a) 100%)`
 );
@@ -136,9 +140,7 @@ const ListLikedShelf: React.FC<ListLikedShelfProps> = ({ sources, selected, onSe
         setIsSearching(false);
         setQuery('');
     };
-    const color = selected === ALL_LIKED || selected === 'local' || selected === 'navidrome'
-        ? MIXED_COLOR
-        : platformMarkOf(selected, sources.find(source => source.id === selected)?.label).color;
+    const color = shelfColor(selected, sources);
 
     return (
         <section
@@ -149,33 +151,7 @@ const ListLikedShelf: React.FC<ListLikedShelfProps> = ({ sources, selected, onSe
         >
             <div className="grid h-14 grid-cols-[1fr_auto_1fr] items-center gap-3 px-5">
                 <h2 className="truncate text-[20px] font-bold">{t('libraryList.liked')}</h2>
-                <div role="tablist" aria-label={t('libraryList.liked')} className="flex items-center gap-1.5">
-                    {[{ id: ALL_LIKED, label: t('libraryList.allSources'), count: 1, signedOut: false, isLoading: false }, ...sources].map(source => {
-                        const isSelected = source.id === selected;
-                        const label = source.signedOut ? `${source.label} · ${t('libraryList.statusSignedOut')}` : source.label;
-                        return (
-                            <button
-                                key={source.id || 'all'}
-                                type="button"
-                                role="tab"
-                                aria-selected={isSelected}
-                                aria-label={label}
-                                title={label}
-                                data-list-shelf-source={source.id || 'all'}
-                                onClick={event => onSelect(source.id, event.currentTarget)}
-                                className={`grid h-9 w-9 place-items-center rounded-[11px] transition ${
-                                    isSelected
-                                        ? 'bg-white/25 ring-2 ring-white'
-                                        : `bg-black/15 hover:bg-white/20 ${source.signedOut || source.count === 0 ? 'opacity-40 hover:opacity-80' : 'opacity-80 hover:opacity-100'}`
-                                }`}
-                            >
-                                {source.id === ALL_LIKED
-                                    ? <Heart size={17} fill="currentColor" aria-hidden />
-                                    : <SourceIcon source={source.id} label={source.label} size={21} />}
-                            </button>
-                        );
-                    })}
-                </div>
+                <ShelfSourceChips sources={sources} selected={selected} onSelect={onSelect} accent={color} className="min-w-0 max-w-[min(560px,60vw)]" />
                 <div className="flex min-w-0 justify-end">
                     {isSearching ? (
                         <label className="flex h-9 w-full max-w-56 items-center gap-2 rounded-full bg-black/20 px-3">

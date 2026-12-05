@@ -33,8 +33,8 @@ describe('settings navigation in the compact window', () => {
 
     it('moves the close button off the page header in the compact window only', () => {
         const modal = read('src/components/modal/SettingsModal.tsx');
-        // 页眉上的那颗只在宽屏画；紧凑档由顶栏右端负责。
-        expect(modal).toContain('showClose={isWideSettingsLayout}');
+        // 页眉上的那颗只在宽屏画；紧凑档由顶栏右端负责。手机整页的设置（列表界面）哪儿都不画：出口是底部页签和返回键。
+        expect(modal).toContain('showClose={isWideSettingsLayout && !isPhoneSettingsPage}');
         // 顶栏那颗要真的关掉整个设置。
         expect(read(NAV)).toMatch(/onClick=\{onClose\}/);
     });

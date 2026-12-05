@@ -127,6 +127,11 @@ public class FoliaAppleMusicPlugin extends Plugin {
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
         webView.addJavascriptInterface(new Bridge(), "FoliaAppleMusicBridge");
         webView.setKeepScreenOn(true);
+        // 个人版：这个 1x1 的播放页对系统来说「看不见」，渲染进程默认会跟着降级，熄屏、切后台时解码分不到 CPU，
+        // 播到一半卡住（上面 STALL 一类的现场）。让它一直按重要的进程算，不因为看不见就降级。
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+        }
         webView.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(PermissionRequest request) {
                 String host = request.getOrigin() == null || request.getOrigin().getHost() == null
@@ -468,6 +473,8 @@ public class FoliaAppleMusicPlugin extends Plugin {
         int statusBar = 0;
         int statusBarId = activity.getResources().getIdentifier("status_bar_height", "dimen", "android");
         if (statusBarId > 0) statusBar = activity.getResources().getDimensionPixelSize(statusBarId);
+        // 系统栏照常显示、界面已经排在它下面时，窗口本来就从状态栏下面开始。
+        if (PhoneFitCutout.topInsetApplied(activity)) statusBar = 0;
         int height = statusBar + dp(48);
         TextView bar = new TextView(activity);
         bar.setText("\u2715   Folia");
@@ -481,6 +488,8 @@ public class FoliaAppleMusicPlugin extends Plugin {
         container.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height, Gravity.TOP));
         FrameLayout.LayoutParams page = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         page.topMargin = height;
+        // 界面画到底边（PhoneFitCutout）：Apple 的页面自己让开手势条 / 导航键。
+        page.bottomMargin = PhoneFitCutout.bottomInsetPx();
         webView.setLayoutParams(page);
         closeButton = bar;
     }
@@ -603,6 +612,22 @@ public class FoliaAppleMusicPlugin extends Plugin {
         }
     }
 
+    private long previewWarnedAt = 0;
+
+    /** 「只放试听」的提示，十分钟内只说一次。 */
+    private void warnPreviewOnly() {
+        long now = System.currentTimeMillis();
+        if (now - previewWarnedAt < 10 * 60 * 1000) return;
+        previewWarnedAt = now;
+        Activity activity = activity();
+        if (activity == null) return;
+        boolean chinese = java.util.Locale.getDefault().getLanguage().startsWith("zh");
+        String text = chinese
+            ? "Apple Music 只放了 30 秒试听（账号、地区或订阅没认上），不是完整的歌。请在 设置 → 帮助 → 导出诊断数据 发给开发者。"
+            : "Apple Music is only playing a 30-second preview (account, region or subscription not recognised). Export diagnostics in Settings → Help.";
+        android.widget.Toast.makeText(activity, text, android.widget.Toast.LENGTH_LONG).show();
+    }
+
     /** Only a track that actually sounded blocks the page from moving to its account's region. */
     private void notePlaybackFacts(String operation, JSONObject object) {
         boolean playbackAnswer = "playSong".equals(operation) || "playStation".equals(operation);
@@ -615,6 +640,13 @@ public class FoliaAppleMusicPlugin extends Plugin {
             String storefront = playbackAnswer ? data.optString("storefront", "") : "";
             if (storefront != null && storefront.matches("[a-z]{2}")) {
                 handler.post(() -> moveToStorefront(storefront));
+            }
+            // 个人版：页面说这一下只会放试听（MusicKit 的 previewOnly），就直接告诉用的人。
+            // 试听是歌中间的 30 秒：从头开始的不是它、歌词对不上、放到一半就停，看起来全像播放器坏了。
+            if ("playSong".equals(operation) && data.optBoolean("previewOnly", false)) {
+                note("preview only (storefront " + data.optString("storefront", "?") + ", subscribed "
+                    + (data.has("subscribed") ? data.opt("subscribed") : "?") + ")");
+                handler.post(this::warnPreviewOnly);
             }
         } catch (Throwable ignored) {
             // Facts the answer did not carry are not a failure.

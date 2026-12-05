@@ -27,7 +27,7 @@ const AppDialogs: React.FC<AppDialogsProps> = ({ model }) => {
     return (
         <>
             {createPortal(
-                <div className="pointer-events-none fixed inset-x-0 top-[30px] z-[210] grid justify-items-center px-4">
+                <div className="pointer-events-none fixed inset-x-0 top-[max(30px,calc(var(--folia-safe-top,0px)+8px))] z-[210] grid justify-items-center px-4">
                     <AnimatePresence>
                         {statusToast && <StatusToast key={statusToast.toastKey} toast={statusToast} />}
                     </AnimatePresence>

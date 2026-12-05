@@ -1,0 +1,201 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Play, Search, Shuffle, X } from 'lucide-react';
+import { getSongArtistLabel, getSongCoverUrl } from '../../../../services/onlineMusic/songMetadata';
+import { formatSongName } from '../../../../utils/songNameFormatter';
+import ListCover from '../ListCover';
+import { panelBackground, shelfColor, type ShelfItem } from '../mine/ListLikedShelf';
+import ShelfSourceChips from '../mine/ShelfSourceChips';
+import type { useLikedShelf } from '../mine/useMineData';
+import { PlayingBars, usePlayingState } from './PhoneParts';
+
+// src/library/suites/list/phone/PhoneLikedCard.tsx
+// 主页第一屏的那一大块「我的喜欢」：带平台颜色的面板铺满一屏，上面是平台名字的小胶囊，中间是横着滑、居中吸附的大封面，
+// 底下是播放全部 / 随机播放。封面大小跟着面板的高度算；只画看得见的那几张，喜欢几千首也不卡。
+
+const GAP = 16;
+const OVERSCAN = 2;
+
+type Liked = ReturnType<typeof useLikedShelf>;
+
+const BigCover: React.FC<{ item: ShelfItem; size: number; onPlay: () => void }> = ({ item, size, onPlay }) => {
+    const { t } = useTranslation();
+    const state = usePlayingState(item.song);
+    return (
+        <button
+            type="button"
+            onClick={onPlay}
+            data-list-shelf-card={item.id}
+            aria-label={`${t('search.playTrack')} ${item.song.name}`}
+            className="phone-pressable block text-left"
+            style={{ width: size }}
+        >
+            <span className="relative block overflow-hidden rounded-[20px] shadow-[0_18px_40px_-12px_rgba(0,0,0,0.55)]" style={{ width: size, height: size }}>
+                <ListCover url={getSongCoverUrl(item.song)} size={size} className="list-shelf-cover h-full w-full !rounded-[20px]" />
+                {state && (
+                    <span className="absolute inset-0 grid place-items-center bg-black/30">
+                        <PlayingBars paused={state === 'paused'} className="!h-9 !w-9 text-white" />
+                    </span>
+                )}
+            </span>
+            <span className="mt-3 block truncate text-[16px] font-semibold leading-6">{formatSongName(item.song)}</span>
+            <span className="block truncate text-[13px] leading-5 text-white/65">{getSongArtistLabel(item.song)}</span>
+        </button>
+    );
+};
+
+const PhoneLikedCard: React.FC<{ liked: Liked }> = ({ liked }) => {
+    const { t } = useTranslation();
+    const { sources, selected, select, items, play, emptyText } = liked;
+    const scrollerRef = useRef<HTMLDivElement>(null);
+    const inputRef = useRef<HTMLInputElement>(null);
+    const [box, setBox] = useState({ width: 360, height: 360 });
+    const [left, setLeft] = useState(0);
+    const [query, setQuery] = useState('');
+    const [isSearching, setIsSearching] = useState(false);
+
+    const shown = useMemo(() => {
+        const wanted = query.trim();
+        return wanted ? items.filter(item => item.matches(wanted)) : items;
+    }, [items, query]);
+
+    useEffect(() => {
+        const scroller = scrollerRef.current;
+        if (!scroller) return undefined;
+        const read = () => setBox(previous => (previous.width === scroller.clientWidth && previous.height === scroller.clientHeight
+            ? previous
+            : { width: scroller.clientWidth, height: scroller.clientHeight }));
+        // 一帧最多读一次，滑动时不至于每个 scroll 事件都重渲染。
+        let frame = 0;
+        const onScroll = () => {
+            if (frame) return;
+            frame = window.requestAnimationFrame(() => {
+                frame = 0;
+                setLeft(scroller.scrollLeft);
+            });
+        };
+        read();
+        const observer = new ResizeObserver(read);
+        observer.observe(scroller);
+        scroller.addEventListener('scroll', onScroll, { passive: true });
+        return () => {
+            observer.disconnect();
+            scroller.removeEventListener('scroll', onScroll);
+            if (frame) window.cancelAnimationFrame(frame);
+        };
+    }, []);
+    // 换了平台、换了筛选词，从头看起。
+    useEffect(() => {
+        if (scrollerRef.current) scrollerRef.current.scrollLeft = 0;
+        setLeft(0);
+    }, [selected, query]);
+    useEffect(() => {
+        if (isSearching) inputRef.current?.focus();
+    }, [isSearching]);
+
+    // 封面：宽的 68%，又不能高到盖住下面两行字（字约 56px）。
+    const size = Math.max(120, Math.round(Math.min(box.width * 0.68, box.height - 64)));
+    const step = size + GAP;
+    const inset = Math.max(16, Math.round((box.width - size) / 2));
+    const first = Math.max(0, Math.floor((left - inset) / step) - OVERSCAN);
+    const last = Math.min(shown.length, Math.ceil((left + box.width) / step) + OVERSCAN);
+    const totalWidth = inset * 2 + Math.max(0, shown.length * step - GAP);
+    const color = shelfColor(selected, sources);
+    const count = shown.length;
+    const closeSearch = () => {
+        setIsSearching(false);
+        setQuery('');
+    };
+
+    return (
+        <section
+            aria-label={t('libraryList.liked')}
+            data-list-shelf={selected || 'all'}
+            data-list-phone-liked
+            className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-[28px] text-white shadow-[0_24px_50px_-24px_rgba(0,0,0,0.6)]"
+            style={{ background: panelBackground(color), transition: 'background 420ms ease' }}
+        >
+            <div className="flex shrink-0 items-center gap-2 px-5 pt-4">
+                {isSearching ? (
+                    <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full bg-black/25 px-3.5">
+                        <Search size={16} className="shrink-0 opacity-70" aria-hidden />
+                        <input
+                            ref={inputRef}
+                            value={query}
+                            onChange={event => setQuery(event.target.value)}
+                            onKeyDown={event => {
+                                if (event.key !== 'Escape') return;
+                                event.stopPropagation();
+                                event.preventDefault();
+                                closeSearch();
+                            }}
+                            placeholder={t('libraryList.filterLiked')}
+                            aria-label={t('libraryList.filterLiked')}
+                            data-list-shelf-filter
+                            className="min-w-0 flex-1 bg-transparent text-[16px] text-white outline-none placeholder:text-white/55"
+                        />
+                        <button type="button" aria-label={t('libraryList.clearFilter')} onClick={closeSearch} className="opacity-75"><X size={17} /></button>
+                    </label>
+                ) : (
+                    <>
+                        <div className="min-w-0 flex-1">
+                            <h2 className="truncate text-[22px] font-bold leading-tight">{t('libraryList.liked')}</h2>
+                            <p className="text-[12.5px] text-white/65">{t('libraryList.trackCount', { n: count.toLocaleString() })}</p>
+                        </div>
+                        <button
+                            type="button"
+                            aria-label={t('libraryList.filterLiked')}
+                            data-list-shelf-search
+                            onClick={() => setIsSearching(true)}
+                            className="phone-pressable grid h-10 w-10 place-items-center rounded-full bg-white/[0.14]"
+                        >
+                            <Search size={18} />
+                        </button>
+                    </>
+                )}
+            </div>
+            <ShelfSourceChips sources={sources} selected={selected} onSelect={select} accent={color} className="mt-3 shrink-0 px-5" />
+            <div className="relative mt-4 min-h-0 flex-1">
+                <div ref={scrollerRef} className="list-shelf-scroll absolute inset-0 overflow-x-auto overflow-y-hidden" style={{ scrollSnapType: 'x mandatory' }}>
+                    <div className="relative h-full" style={{ width: totalWidth }}>
+                        {shown.slice(first, last).map((item, index) => (
+                            <div
+                                key={item.id}
+                                className="absolute top-0"
+                                style={{ left: inset + (first + index) * step, scrollSnapAlign: 'center' }}
+                            >
+                                <BigCover item={item} size={size} onPlay={() => play(item, shown)} />
+                            </div>
+                        ))}
+                    </div>
+                </div>
+                {shown.length === 0 && (
+                    <p className="pointer-events-none absolute inset-0 grid place-items-center px-8 text-center text-[14px] text-white/75" data-list-shelf-empty>
+                        {query.trim() ? t('home.gridSearchNoResults') : emptyText}
+                    </p>
+                )}
+            </div>
+            <div className="flex shrink-0 gap-2.5 px-5 pb-5 pt-3">
+                <button
+                    type="button"
+                    disabled={shown.length === 0}
+                    onClick={() => play(null, shown)}
+                    className="phone-pressable flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-white text-[14.5px] font-semibold disabled:opacity-40"
+                    style={{ color: `color-mix(in srgb, ${color} 78%, #1a0a10)` }}
+                >
+                    <Play size={17} fill="currentColor" />{t('libraryList.playAll')}
+                </button>
+                <button
+                    type="button"
+                    disabled={shown.length === 0}
+                    onClick={() => play(null, shown, { shuffle: true })}
+                    className="phone-pressable flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-white/[0.16] text-[14.5px] font-semibold disabled:opacity-40"
+                >
+                    <Shuffle size={17} />{t('libraryList.shuffle')}
+                </button>
+            </div>
+        </section>
+    );
+};
+
+export default PhoneLikedCard;

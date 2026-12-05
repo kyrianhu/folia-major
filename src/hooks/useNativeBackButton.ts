@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import i18n from '../i18n/config';
 
 type NativeBackPlugin = {
     addListener: (
@@ -7,6 +8,7 @@ type NativeBackPlugin = {
     ) => Promise<{ remove: () => Promise<void> }> | { remove: () => Promise<void> };
     exitApp: () => Promise<unknown>;
     moveTaskToBack?: () => Promise<unknown>;
+    showToast?: (options: { text: string }) => Promise<unknown>;
     recordRuntimeDiagnostic?: (payload: {
         source: string;
         thread: string;
@@ -32,6 +34,17 @@ const getPlugin = (): NativeBackPlugin | null => {
 };
 
 export type NativeBackOutcome = 'handled' | 'background' | 'exit';
+
+/** 两次返回之间最多隔这么久才算「再按一次」。 */
+export const EXIT_CONFIRM_WINDOW_MS = 2000;
+
+/**
+ * 没人消费的返回键要不要先提示「再按一次退出」：上一次没人消费的返回在窗口之外（或从没有过）就要。
+ * 防误触：一次手势就把应用收到后台太容易了。
+ */
+export const needsExitConfirm = (now: number, lastUnhandledAt: number | null): boolean => (
+    lastUnhandledAt === null || now - lastUnhandledAt > EXIT_CONFIRM_WINDOW_MS
+);
 
 /**
  * 返回键到底做什么。抽成纯函数是为了能直接测「无层可关时不再直接退出」这条策略。
@@ -74,7 +87,8 @@ export const applyNativeBackPress = (
 /**
  * Routes the Android hardware Back through the same keyboard handling the app already uses for
  * Escape. Dialogs and nested settings views close themselves there; when no layer consumes the
- * event the app moves to the background instead of exiting, so playback keeps running.
+ * event the first press only shows "press again to exit", and a second one within two seconds moves
+ * the app to the background instead of exiting, so playback keeps running.
  */
 export const useNativeBackButton = (): void => {
     useEffect(() => {
@@ -82,6 +96,7 @@ export const useNativeBackButton = (): void => {
         if (!plugin) return;
 
         let disposed = false;
+        let lastUnhandledAt: number | null = null;
         let listenerHandle: { remove: () => Promise<void> } | { remove: () => void } | null = null;
         const registered = plugin.addListener('backButton', () => {
             if (disposed) return;
@@ -91,7 +106,20 @@ export const useNativeBackButton = (): void => {
                 bubbles: true,
                 cancelable: true,
             });
-            const handled = !window.dispatchEvent(event) || event.defaultPrevented;
+            // 从页面里发出（和真按 Escape 一样经过捕获阶段），不是直接发在 window 上：发在 window 上时
+            // window 自己的监听按登记顺序跑，后挂上的那一层（播放页里打开的歌词单子）排在先挂的播放页后面，
+            // 返回键就越过它直接把整页收起了。
+            const target = document.body ?? document.documentElement;
+            const handled = !target.dispatchEvent(event) || event.defaultPrevented;
+            if (!handled && typeof plugin.showToast === 'function') {
+                const now = Date.now();
+                if (needsExitConfirm(now, lastUnhandledAt)) {
+                    lastUnhandledAt = now;
+                    void plugin.showToast({ text: i18n.t('ui.pressBackAgainToExit') }).catch(() => undefined);
+                    return;
+                }
+                lastUnhandledAt = null;
+            }
             applyNativeBackPress(plugin, handled);
         });
 

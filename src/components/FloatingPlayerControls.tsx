@@ -5,6 +5,7 @@ import { Play, Pause } from 'lucide-react';
 import { MotionValue } from 'framer-motion';
 import ProgressBar from './ProgressBar';
 import { PlayerState, LyricData, Theme } from '../types';
+import type { SongResult } from '../types';
 import LyricsTimelineModal from './modal/LyricsTimelineModal';
 import TrackTitleNavigator from './floating-player/TrackTitleNavigator';
 import PlayerControlSlotButton from './floating-player/PlayerControlSlotButton';
@@ -119,6 +120,12 @@ interface FloatingPlayerControlsProps {
     onTogglePlay: () => void;
     onToggleLoop: () => void;
     onNavigateToPlayer: () => void;
+    /** 从播放页退回去（手机播放页往下拉、点顶上的横条时用）。 */
+    onNavigateBackFromPlayer?: () => void;
+    /** 跳到歌词时钟上的某一秒（手机播放页点一行歌词）。 */
+    onSeekLyricTime?: (lyricSeconds: number) => void;
+    /** 从待播清单里的这一首放起（手机播放页的「接下来播放」）。 */
+    onPlayQueueSong?: (song: SongResult) => void;
     onFocusLatticeCurrentSong?: () => void;
     noTrackText?: string;
     primaryColor?: string;

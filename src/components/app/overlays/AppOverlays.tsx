@@ -1,7 +1,10 @@
 import React, { useMemo } from 'react';
+import { AnimatePresence } from 'framer-motion';
 import FloatingPlayerControls from '../../FloatingPlayerControls';
 import DockedPlayerBar from '../../docked-player/DockedPlayerBar';
 import { useUsesDockedPlayerBar } from '../../docked-player/dockedPlayerLayout';
+import PhoneNowPlaying from '../../phone-player/PhoneNowPlaying';
+import { usePhonePlayerInUse } from '../../phone-player/phonePlayerStore';
 import { useAllSearchSourcesRegistration } from '../search/useAllSearchSourcesRegistration';
 import SearchWorkspace from '../search/SearchWorkspace';
 import DevDebugOverlay from '../../DevDebugOverlay';
@@ -50,7 +53,11 @@ const AppOverlays: React.FC<AppOverlaysProps> = ({ model }) => {
     // 资料库界面声明了停靠播放条（列表）：首页这一层画它，不画胶囊和正在播放卡片（歌就在条上）。播放页、Lattice 照旧。
     const usesDockedBar = useUsesDockedPlayerBar();
     const showsDockedBar = usesDockedBar && floatingControls?.currentView === 'home';
+    // 手机上的播放页是 PhoneNowPlaying 一整页：原来的胶囊和正在播放卡片不画。
+    const phonePlayerInUse = usePhonePlayerInUse();
+    const showsPhonePlayer = phonePlayerInUse && floatingControls?.currentView === 'player';
     const showsCapsule = !showsDockedBar
+        && !(phonePlayerInUse && floatingControls?.currentView === 'player')
         && Boolean(floatingControls)
         && (floatingControls?.currentView !== 'lattice' || !isCurrentSongPosterVisible);
     // 紧凑档里卡片在胶囊左端；胶囊不在（播放页关掉了进度条、Lattice 上当前歌海报盖着）时卡片退回宽屏的样子，
@@ -74,7 +81,11 @@ const AppOverlays: React.FC<AppOverlaysProps> = ({ model }) => {
 
             {floatingControls && showsDockedBar && <DockedPlayerBar {...floatingControls} />}
 
-            {nowPlayingToast && !showsDockedBar && (!capsuleCarriesCard || isPositioningCard) && <NowPlayingToast {...nowPlayingToast} />}
+            <AnimatePresence>
+                {floatingControls && showsPhonePlayer && <PhoneNowPlaying key="phone-now-playing" {...floatingControls} />}
+            </AnimatePresence>
+
+            {nowPlayingToast && !showsDockedBar && !showsPhonePlayer && (!capsuleCarriesCard || isPositioningCard) && <NowPlayingToast {...nowPlayingToast} />}
 
             {/* The one HiFi signal-path sheet: the badge, the controls tab tile and the palette command open it through hifiPanelStore. */}
             <HifiSignalPathPanel />

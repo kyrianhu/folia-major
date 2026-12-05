@@ -19,6 +19,7 @@ import { SCRATCHPAD_HANDLE_STYLE_LABEL_KEYS, SCRATCHPAD_HANDLE_STYLES, useScratc
 import { Button, Chips, Group, PictureChoice, Reveal, Row, Segmented, Slider, Toggle, option, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
 import { BRAVAIS_WALL_OPTIONS, BravaisWallGroup } from './BravaisWallGroup';
 import { GridCardsPreview, HomeCardStylePicture, ScratchpadHandleStylePicture } from './pictures';
+import { UNIFIED_LIBRARY_OPTIONS, UnifiedLibraryGroup } from './home/UnifiedLibraryGroup';
 
 // src/components/modal/settings/pages/HomePage.tsx
 // The 主页与歌单 page: which library UI the home screen, collections and artists are browsed in
@@ -27,7 +28,8 @@ import { GridCardsPreview, HomeCardStylePicture, ScratchpadHandleStylePicture } 
 // home cards are drawn and the look of the card grid a playlist or album opens into. Every library
 // UI reads the entries; the card style, the remembered card and the card grid only the grid
 // (isGridLibraryActive), so under another UI they are not drawn and the search leaves them out.
-// Last, the scratchpad's group: whether its tab on the left edge shows, how high on the edge it sits, and
+// Before the entries, how the merged library (各处的歌合成一张) is put together, and where play takes you
+// (home/UnifiedLibraryGroup). Last, the scratchpad's group: whether its tab on the left edge shows, how high on the edge it sits, and
 // what it looks like while the pointer is away (small and faint; it opens into the full tab on hover).
 
 // The choice of suite is not part of the config export.
@@ -58,7 +60,7 @@ const O = {
     scratchpadHandleStyle: option(SCRATCHPAD, 'scratchpadHandleStyle', 'options.scratchpadHandleStyle'),
 };
 
-export const OPTIONS: SettingsOptionDef[] = [...Object.values(O), ...BRAVAIS_WALL_OPTIONS];
+export const OPTIONS: SettingsOptionDef[] = [...Object.values(O), ...UNIFIED_LIBRARY_OPTIONS, ...BRAVAIS_WALL_OPTIONS];
 
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
@@ -121,6 +123,8 @@ const HomePage: React.FC = () => {
                 </Group>
             )}
             <BravaisWallGroup />
+
+            <UnifiedLibraryGroup />
 
             <Group def={HOME}>
                 {/* The home tabs come in two levels, and so do these: the first row is the groups that can be hidden (the

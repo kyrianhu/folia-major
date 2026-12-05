@@ -1,5 +1,5 @@
 import React from 'react';
-import { X } from 'lucide-react';
+import { ChevronLeft, X } from 'lucide-react';
 import { Tabs } from './Tabs';
 
 // src/components/modal/settings/kit/PageHeader.tsx
@@ -24,17 +24,31 @@ type PageHeaderProps = {
      * 默认画，宽屏照旧。
      */
     showClose?: boolean;
+    /** 手机整页的设置：标题左边一颗返回键，回到分类目录（没有关闭键，底下的页签胶囊就是出口）。 */
+    onBack?: () => void;
+    backLabel?: string;
 };
 
 const UNDER_ROW_PADDING = 'px-4 pt-1 md:px-8 md:pt-2';
 
-export const PageHeader: React.FC<PageHeaderProps> = ({ title, contents, activeId, onSelect, summary, closeLabel, onClose, showClose = true }) => {
+export const PageHeader: React.FC<PageHeaderProps> = ({ title, contents, activeId, onSelect, summary, closeLabel, onClose, showClose = true, onBack, backLabel }) => {
     const hasTabs = summary === undefined && contents.length > 1;
 
     return (
         <header className="shrink-0">
             <div className={`flex items-center justify-between gap-3 pl-4 pr-3 pt-4 md:pl-8 md:pr-4 md:pt-5${hasTabs || summary !== undefined ? '' : ' border-b border-[var(--st-line)] pb-3 md:pb-4'}`}>
-                <h2 className="min-w-0 truncate text-xl font-semibold leading-8 text-[color:var(--st-t1)]">{title}</h2>
+                {onBack && (
+                    <button
+                        type="button"
+                        onClick={onBack}
+                        aria-label={backLabel}
+                        data-settings-phone-back
+                        className="phone-glass relative -ml-1 grid h-9 w-9 shrink-0 place-items-center !rounded-full text-[color:var(--st-t1)] transition-transform active:scale-90"
+                    >
+                        <ChevronLeft size={20} />
+                    </button>
+                )}
+                <h2 className={`min-w-0 truncate text-xl font-semibold leading-8 text-[color:var(--st-t1)]${onBack ? ' flex-1' : ''}`}>{title}</h2>
                 {showClose && (
                     <button
                         type="button"

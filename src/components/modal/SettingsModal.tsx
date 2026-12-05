@@ -35,6 +35,7 @@ import { SettingsAnchorProvider, useSettingsAnchorList, useSettingsAnchorStore }
 import SettingsSearchResults from './settings/navigation/SettingsSearchResults';
 import SettingsSideList from './settings/navigation/SettingsSideList';
 import SettingsCompactNav from './settings/navigation/SettingsCompactNav';
+import SettingsPhoneMenu, { usePhoneSettingsPage } from './settings/navigation/SettingsPhoneMenu';
 import { settingsAnchorSubview } from '../../utils/settingsAnchorModel';
 import { buildSettingsNavGroups, findSettingsNavItem, type SettingsSectionId } from './settings/navigation/settingsNavModel';
 import { buildSettingsSearchEntries, searchSettings, type SettingsSearchEntry } from './settings/navigation/settingsNavSearch';
@@ -298,6 +299,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     }));
     const [searchQuery, setSearchQuery] = useState('');
     const isSearching = searchQuery.trim() !== '';
+    // 手机整页的设置先停在分类目录（SettingsPhoneMenu）；点名要去某一页（二级面板、锚点）时直接进那一页。
+    const isPhoneSettingsPage = usePhoneSettingsPage();
+    const [isPhoneMenuOpen, setIsPhoneMenuOpen] = useState(() => initialSubview === null && initialAnchor === null && initialTab !== 'help');
     // The group or row the dialog is asked to land on, from outside (a command, a link) or a search hit.
     const [landingTarget, setLandingTarget] = useState<SettingsLandingTarget | null>(null);
     const landingSeqRef = useRef(0);
@@ -306,6 +310,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         setLandingTarget({ id, groupId, seq: landingSeqRef.current });
     };
     const handleSelectSettingsSection = (section: SettingsSectionId) => {
+        setIsPhoneMenuOpen(false);
         setActiveTab('options');
         setSearchQuery('');
         setLandingTarget(null);
@@ -313,6 +318,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         writeLastSettingsSection(section, { isElectron: hasElectronBridge() });
     };
     const handleSelectHelp = () => {
+        setIsPhoneMenuOpen(false);
         setActiveTab('help');
         setSearchQuery('');
         setLandingTarget(null);
@@ -356,6 +362,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         setShowGlobalLyricOffset(initialSubview === 'globalLyricOffset');
 
         const targetSection = sectionForSettingsSubview(initialSubview);
+        setIsPhoneMenuOpen(initialSubview === null && initialTab !== 'help');
         if (targetSection) {
             // 这两个是播放页歌词区里的二级面板，关掉后应该落回它们的入口所在分区。
             setActiveSettingsSection(targetSection);
@@ -381,6 +388,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         }
         setActiveTab('options');
         setSearchQuery('');
+        setIsPhoneMenuOpen(false);
         // A request may name one row of the section; the section is where it lands while that row is not drawn.
         landOn(initialAnchor.rowId ?? initialAnchor.id, initialAnchor.id);
     }, [initialAnchor]);
@@ -1013,6 +1021,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 event.stopPropagation();
                 if (isWorkWindowOpen) {
                     closeWorkWindows();
+                } else if (isPhoneSettingsPage && !isPhoneMenuOpen && !shouldCloseModalOnSubviewBack) {
+                    // 手机整页的设置：返回先回到分类目录，目录上再返回才收起设置。
+                    setIsPhoneMenuOpen(true);
                 } else {
                     onClose();
                 }
@@ -1021,7 +1032,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isWorkWindowOpen, shouldCloseModalOnSubviewBack, onClose]);
+    }, [isWorkWindowOpen, shouldCloseModalOnSubviewBack, onClose, isPhoneSettingsPage, isPhoneMenuOpen]);
 
     useEffect(() => {
         setIsSubSettingsViewOpen(isAnySubviewOpen);
@@ -1278,7 +1289,24 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 <SettingsKitThemeContext.Provider value={kitTheme}>
                     {/* 宽屏：左侧栏（搜索框 + 分类）常在。紧凑档：顶上只有菜单按钮和搜索框，
                         分类收进菜单按钮打开的抽屉里——抽屉就是同一个侧栏，不带搜索框。 */}
-                    {isWideSettingsLayout ? (
+                    {isPhoneSettingsPage ? (
+                        <AnimatePresence initial={false}>
+                            {isPhoneMenuOpen && (
+                                <SettingsPhoneMenu
+                                    groups={settingsNavGroups}
+                                    onSelectSection={handleSelectSettingsSection}
+                                    onSelectHelp={handleSelectHelp}
+                                    query={searchQuery}
+                                    onQueryChange={handleSearchQueryChange}
+                                    onSubmitQuery={() => {
+                                        if (searchHits.length > 0) handleSelectSearchHit(searchHits[0]);
+                                    }}
+                                    results={<SettingsSearchResults hits={searchHits} onSelect={handleSelectSearchHit} />}
+                                    reducedMotion={reducedKitMotion}
+                                />
+                            )}
+                        </AnimatePresence>
+                    ) : isWideSettingsLayout ? (
                         <SettingsSideList
                             groups={settingsNavGroups}
                             activeId={isSearching ? null : activeTab === 'help' ? 'help' : activeSettingsSection}
@@ -1319,7 +1347,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 : undefined}
                             closeLabel={t('ui.close')}
                             onClose={onClose}
-                            showClose={isWideSettingsLayout}
+                            showClose={isWideSettingsLayout && !isPhoneSettingsPage}
+                            onBack={isPhoneSettingsPage ? () => {
+                                setSearchQuery('');
+                                setIsPhoneMenuOpen(true);
+                            } : undefined}
+                            backLabel={t('ui.back')}
                         />
                         <div
                             ref={contentScrollRef}

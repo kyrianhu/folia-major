@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
  * 桌面版自绘标题栏的拖拽区盖在窗口最上面 32px：各页的内容从它下面开始。手机上没有标题栏，
  * 让开系统状态栏（安卓的 WebView 画到状态栏底下）就够了。
  */
-export const LIST_TITLEBAR_GUTTER = 'pt-10 max-sm:pt-[max(12px,env(safe-area-inset-top))]';
+export const LIST_TITLEBAR_GUTTER = 'pt-10 max-sm:pt-[calc(var(--folia-safe-top,0px)+10px)]';
 
 export const ListBackButton: React.FC<{ onClick: () => void }> = ({ onClick }) => {
     const { t } = useTranslation();

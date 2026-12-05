@@ -7,6 +7,8 @@ import type { LibraryHomeSurfaceProps } from '../../core/suite/suite.contract';
 // 侧栏读它；集合 / 歌手 surface 把「退回首页」放进来，侧栏在集合里换位置时先退到首页再打开新的。
 // 只在这套 suite 里用，不持久化。
 
+export type PhoneTab = 'home' | 'search' | 'library';
+
 type ListShellState = {
     home: LibraryHomeSurfaceProps | null;
     /** 打开着集合时，跳回首页（整个关掉导航栈）；在首页时为 null。 */
@@ -15,14 +17,23 @@ type ListShellState = {
     openCollection: LibraryCollectionDescriptor | null;
     /** 退回首页之后要打开的集合：弹栈走浏览器历史，是异步的，等首页重新可交互再打开。 */
     pendingCollection: LibraryCollectionDescriptor | null;
-    /** 首页这一层画什么：mine 是「我的音乐」总表，browse 是侧栏选中的那个来源。 */
+    /**
+     * 首页这一层画什么：mine 是把各处的歌合成一张的总表，browse 是侧栏选中的那个来源。
+     * 手机上这两样是「资料库」里的一页：设它的同时切到资料库页签、翻到那一页。
+     */
     view: 'mine' | 'browse';
     setView: (view: 'mine' | 'browse') => void;
+    /** 手机排法的页签：主页（推荐）、搜索、资料库；设置是另开的整页设置。 */
+    phoneTab: PhoneTab;
+    setPhoneTab: (tab: PhoneTab) => void;
+    /** 资料库页签停在目录（index）还是目录点进去的那一页（page，画 view）。 */
+    libraryAt: 'index' | 'page';
+    setLibraryAt: (at: 'index' | 'page') => void;
+    /** 主页上打开着的那份推荐歌单（id）；没打开时为 null。 */
+    homeMix: string | null;
+    setHomeMix: (id: string | null) => void;
     /** 展开着歌单的平台。 */
     expandedProviders: Readonly<Record<string, boolean>>;
-    /** 手机排法里拉起的那一页（资料库或搜索，内容都是侧栏）；没拉起时为 null。 */
-    phoneSheet: 'library' | 'search' | null;
-    setPhoneSheet: (sheet: 'library' | 'search' | null) => void;
     /**
      * 侧栏要回首页时从集合里退出来：退栈是浏览器后退，落地时宿主照那一格历史恢复搜索页（集合是从搜索结果里打开的就会）。
      * 侧栏的去处都不要搜索页，退到首页后舞台再把它收起。
@@ -42,12 +53,16 @@ export const useListShellStore = create<ListShellState>(set => ({
     openCollection: null,
     pendingCollection: null,
     expandedProviders: {},
-    phoneSheet: null,
-    setPhoneSheet: phoneSheet => set({ phoneSheet }),
+    phoneTab: 'home',
+    setPhoneTab: phoneTab => set({ phoneTab }),
+    libraryAt: 'index',
+    setLibraryAt: libraryAt => set({ libraryAt }),
+    homeMix: null,
+    setHomeMix: homeMix => set({ homeMix }),
     hideSearchAfterPop: false,
     setHideSearchAfterPop: hideSearchAfterPop => set({ hideSearchAfterPop }),
     view: 'mine',
-    setView: view => set({ view }),
+    setView: view => set({ view, phoneTab: 'library', libraryAt: 'page' }),
     setHome: home => set({ home }),
     enterLayer: (collection, popToHome) => set({ openCollection: collection, popToHome }),
     // 嵌套的两层互相顶替时，旧的一层后卸载：只清自己放的。

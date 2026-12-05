@@ -1087,6 +1087,79 @@ public class FoliaNativePlugin extends Plugin {
         }
     }
 
+    /** 系统栏透出来的底色跟着主题走：color 是 #rrggbb，light 为 true 时图标画成深色。 */
+    @PluginMethod
+    public void setSystemBarColors(PluginCall call) {
+        String color = call.getString("color", "#09090b");
+        boolean light = Boolean.TRUE.equals(call.getBoolean("light", false));
+        int parsed;
+        try {
+            parsed = android.graphics.Color.parseColor(color);
+        } catch (IllegalArgumentException error) {
+            call.reject("bad color");
+            return;
+        }
+        Activity activity = getActivity();
+        if (activity != null) {
+            activity.runOnUiThread(() -> PhoneFitCutout.setBarColors(activity, parsed, light));
+        }
+        call.resolve();
+    }
+
+    /** 横屏播放页的全屏：hidden 为 true 时藏起状态栏和小白条（从边上划一下临时露出）。 */
+    @PluginMethod
+    public void setSystemBarsHidden(PluginCall call) {
+        boolean hidden = Boolean.TRUE.equals(call.getBoolean("hidden", false));
+        Activity activity = getActivity();
+        if (activity != null) {
+            activity.runOnUiThread(() -> PhoneFitCutout.setImmersive(activity, hidden));
+        }
+        call.resolve();
+    }
+
+    /**
+     * 屏幕方向：portrait 锁成竖屏（横屏播放页的「退出横屏」），auto 交回原来的设定（手机适配的方向锁，没有就跟着手机转）。
+     */
+    @PluginMethod
+    public void setScreenOrientation(PluginCall call) {
+        String mode = call.getString("mode", "auto");
+        Activity activity = getActivity();
+        if (activity != null) {
+            // auto 交回「手机适配」那个开关定的方向（没开就跟着手机转），不是一律放开。
+            activity.runOnUiThread(() -> {
+                if ("portrait".equals(mode)) {
+                    activity.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                } else {
+                    PhoneLayoutOrientation.apply(activity);
+                }
+            });
+        }
+        call.resolve();
+    }
+
+    /** 系统栏与挖孔占的边（dp）：界面画到屏幕上下边，网页按它让出标题和底部胶囊的位置。 */
+    @PluginMethod
+    public void getSafeArea(PluginCall call) {
+        int[] safe = PhoneFitCutout.safeAreaDp();
+        JSObject result = new JSObject();
+        result.put("top", safe[0]);
+        result.put("right", safe[1]);
+        result.put("bottom", safe[2]);
+        result.put("left", safe[3]);
+        call.resolve(result);
+    }
+
+    /** 系统自己的短提示（「再按一次退出」）。 */
+    @PluginMethod
+    public void showToast(PluginCall call) {
+        String text = call.getString("text", "");
+        Activity activity = getActivity();
+        if (activity != null && !text.isEmpty()) {
+            activity.runOnUiThread(() -> android.widget.Toast.makeText(activity, text, android.widget.Toast.LENGTH_SHORT).show());
+        }
+        call.resolve();
+    }
+
     @PluginMethod
     public void getAdaptiveLayout(PluginCall call) {
         JSObject result = new JSObject();
