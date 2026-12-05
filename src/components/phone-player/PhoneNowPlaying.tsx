@@ -161,12 +161,20 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
             ? { icon: <Repeat1 size={18} />, label: t('phonePlayer.modeRepeatOne') }
             : { icon: <Repeat size={18} />, label: t('phonePlayer.modeSequential') };
 
-    // 离开播放页时收起抽屉、复位下拉位移与系统栏设定。
-    useEffect(() => () => {
+    const suppressClickUntilRef = useRef(0);
+
+    // 离开播放页时收起抽屉、复位下拉位移与系统栏设定；进入时确保位移从 0 起步。
+    useEffect(() => {
         phonePlayerDragY.set(0);
-        usePhonePlayerStore.getState().closeSheet();
-        setAndroidSystemBarsHidden(false);
-        setAndroidScreenOrientation('auto');
+        usePhonePlayerStore.getState().setDragging(false);
+        return () => {
+            phonePlayerDragY.set(0);
+            const store = usePhonePlayerStore.getState();
+            store.closeSheet();
+            store.setDragging(false);
+            setAndroidSystemBarsHidden(false);
+            setAndroidScreenOrientation('auto');
+        };
     }, []);
 
     // 横竖屏切换：横屏自动隐藏系统栏并进入纯净全屏；竖屏恢复系统栏与 HUD。
@@ -187,6 +195,11 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
     // 点击视觉舞台空白区切换 HUD 显隐（事件照旧传递给支持点行跳转的歌词样式）。
     useEffect(() => {
         const onClick = (event: MouseEvent) => {
+            if (performance.now() < suppressClickUntilRef.current) {
+                event.stopImmediatePropagation();
+                event.preventDefault();
+                return;
+            }
             const target = event.target as Element | null;
             if (!target?.closest?.('[data-testid="player-visual-surface"]')) return;
             if (usePhonePlayerStore.getState().sheet !== 'none') {
@@ -198,6 +211,91 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
         document.addEventListener('click', onClick, true);
         return () => document.removeEventListener('click', onClick, true);
     }, []);
+
+    // 全屏从上往下跟手滑动退出播放页（任意舞台区域均可直接下拉，自动避让进度条与弹出层）。
+    useEffect(() => {
+        if (reduced) return undefined;
+        const PULL_IGNORE_SELECTOR = 'input, textarea, select, [role="slider"], [data-phone-scrubber], [data-phone-no-pull]';
+        const TOP_OVERLAY_SELECTOR = '[data-folia-sheet="true"], [data-folia-command-overlay="true"], [data-folia-themed-overlay="true"], [data-phone-player-sheet]';
+
+        const onPointerDown = (event: PointerEvent) => {
+            if (event.button !== 0 || !event.isPrimary) return;
+            if (usePhonePlayerStore.getState().sheet !== 'none') return;
+            if (document.querySelector(TOP_OVERLAY_SELECTOR)) return;
+            const target = event.target as Element | null;
+            if (!target) return;
+            if (target.closest(PULL_IGNORE_SELECTOR)) return;
+            if (!target.closest('[data-testid="player-visual-surface"], [data-phone-player]')) return;
+            const now = performance.now();
+            pullStateRef.current = {
+                pointerId: event.pointerId,
+                startX: event.clientX,
+                startY: event.clientY,
+                lastY: event.clientY,
+                lastTime: now,
+                velocityY: 0,
+                locked: false,
+            };
+        };
+
+        const onPointerMove = (event: PointerEvent) => {
+            const pull = pullStateRef.current;
+            if (!pull || pull.pointerId !== event.pointerId) return;
+            const dx = event.clientX - pull.startX;
+            const dy = event.clientY - pull.startY;
+            if (!pull.locked) {
+                if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy)) {
+                    pullStateRef.current = null;
+                    return;
+                }
+                if (dy > 12 && dy > Math.abs(dx) * 1.15) {
+                    pull.locked = true;
+                    usePhonePlayerStore.getState().setDragging(true);
+                } else {
+                    return;
+                }
+            }
+            const now = performance.now();
+            const dt = Math.max(1, now - pull.lastTime);
+            pull.velocityY = ((event.clientY - pull.lastY) / dt) * 1000;
+            pull.lastY = event.clientY;
+            pull.lastTime = now;
+            phonePlayerDragY.set(applyPlayerPullDamping(dy));
+        };
+
+        const finishPull = (event: PointerEvent, cancelled: boolean) => {
+            const pull = pullStateRef.current;
+            if (!pull || pull.pointerId !== event.pointerId) return;
+            pullStateRef.current = null;
+            if (!pull.locked) return;
+            suppressClickUntilRef.current = performance.now() + 260;
+            const currentY = phonePlayerDragY.get();
+            if (!cancelled && (currentY > DISMISS_OFFSET || (currentY > 44 && pull.velocityY > DISMISS_VELOCITY))) {
+                triggerLightHaptic(12);
+                usePhonePlayerStore.getState().setDragging(false);
+                close();
+                return;
+            }
+            animate(phonePlayerDragY, 0, {
+                ...APPLE_SNAP_BACK_SPRING,
+                onComplete: () => usePhonePlayerStore.getState().setDragging(false),
+            });
+        };
+
+        const onPointerUp = (event: PointerEvent) => finishPull(event, false);
+        const onPointerCancel = (event: PointerEvent) => finishPull(event, true);
+
+        window.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true });
+        window.addEventListener('pointermove', onPointerMove, { capture: true, passive: true });
+        window.addEventListener('pointerup', onPointerUp, { capture: true, passive: true });
+        window.addEventListener('pointercancel', onPointerCancel, { capture: true, passive: true });
+        return () => {
+            window.removeEventListener('pointerdown', onPointerDown, true);
+            window.removeEventListener('pointermove', onPointerMove, true);
+            window.removeEventListener('pointerup', onPointerUp, true);
+            window.removeEventListener('pointercancel', onPointerCancel, true);
+        };
+    }, [close, reduced]);
 
     // 返回键（Escape）：先关底抽屉；没有抽屉时放行给宿主收起播放页。
     useEffect(() => {
@@ -232,64 +330,6 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
         if (info.offset.y > DISMISS_OFFSET || info.velocity.y > DISMISS_VELOCITY) {
             closeSheet();
         }
-    };
-
-    // 顶栏下拉跟手关闭（带阻尼阻力 + 未滑到位弹簧回弹，参考 Apple Music / iOS 交互）。
-    const onTopPointerDown = (event: React.PointerEvent) => {
-        touched();
-        if (reduced || sheet !== 'none') return;
-        const now = performance.now();
-        pullStateRef.current = {
-            pointerId: event.pointerId,
-            startX: event.clientX,
-            startY: event.clientY,
-            lastY: event.clientY,
-            lastTime: now,
-            velocityY: 0,
-            locked: false,
-        };
-    };
-    const onTopPointerMove = (event: React.PointerEvent) => {
-        const pull = pullStateRef.current;
-        if (!pull || pull.pointerId !== event.pointerId) return;
-        const dx = event.clientX - pull.startX;
-        const dy = event.clientY - pull.startY;
-        if (!pull.locked) {
-            if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy)) {
-                pullStateRef.current = null;
-                return;
-            }
-            if (dy > 10) {
-                pull.locked = true;
-                try {
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                } catch {
-                    // 忽略不支持指针捕获的场景。
-                }
-            } else {
-                return;
-            }
-        }
-        const now = performance.now();
-        const dt = Math.max(1, now - pull.lastTime);
-        pull.velocityY = ((event.clientY - pull.lastY) / dt) * 1000;
-        pull.lastY = event.clientY;
-        pull.lastTime = now;
-        phonePlayerDragY.set(applyPlayerPullDamping(dy));
-    };
-    const finishTopPull = (event: React.PointerEvent, cancelled = false) => {
-        const pull = pullStateRef.current;
-        if (!pull || pull.pointerId !== event.pointerId) return;
-        pullStateRef.current = null;
-        if (!pull.locked) return;
-        const currentY = phonePlayerDragY.get();
-        if (!cancelled && (currentY > DISMISS_OFFSET || (currentY > 56 && pull.velocityY > DISMISS_VELOCITY))) {
-            triggerLightHaptic(12);
-            close();
-            return;
-        }
-        // 未滑到位：弹簧阻尼回弹至原位，防止误关。
-        animate(phonePlayerDragY, 0, APPLE_SNAP_BACK_SPRING);
     };
 
     if (!song) return null;
@@ -445,14 +485,11 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
                             </>
                         ) : (
                             <>
-                                {/* 竖屏顶栏：返回 + 歌曲胶囊（点开调校）+ 喜欢 + 样式切换；支持阻尼下拉收起 */}
+                                {/* 竖屏顶栏：返回 + 歌曲胶囊（点开调校）+ 喜欢 + 样式切换 */}
                                 <div
                                     className="pointer-events-auto absolute inset-x-0 flex touch-none items-center gap-2 px-4 pb-4"
                                     style={{ top: safe.top + 10 }}
-                                    onPointerDown={onTopPointerDown}
-                                    onPointerMove={onTopPointerMove}
-                                    onPointerUp={event => finishTopPull(event, false)}
-                                    onPointerCancel={event => finishTopPull(event, true)}
+                                    onPointerDown={touched}
                                 >
                                     <HudIconButton label={t('phonePlayer.collapse')} onClick={close} className="h-10 w-10 shrink-0">
                                         <ChevronDown size={20} />
@@ -603,7 +640,7 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
                                         />
                                     )}
                                     {sheet === 'more' && (
-                                        <PhonePlayerMoreSheet song={song} slotContext={slotContext} onClose={closeSheet} />
+                                        <PhonePlayerMoreSheet song={song} slotContext={slotContext} onClose={closeSheet} onCollapsePlayer={close} />
                                     )}
                                 </div>
                             </motion.section>

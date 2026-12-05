@@ -21,8 +21,8 @@ export type AiClientSettings = {
 
 export const DEFAULT_AI_CLIENT_MODEL = 'gpt-4.1-mini';
 export const DEFAULT_AI_CLIENT_TEMPERATURE = '0.7';
-/** 桌面端默认的 Gemini 模型名（electron/aiTextClient.cjs 的 GEMINI_ENDPOINT）。 */
-export const AI_CLIENT_GEMINI_MODEL = 'gemini-2.5-flash';
+/** 桌面端与安卓直连默认的 Gemini 模型名。 */
+export const AI_CLIENT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const AI_CLIENT_SETTINGS_KEY = 'folia.aiClientSettings.v1';
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');

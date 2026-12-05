@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo, lazy, Suspense } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useTransform } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft } from 'lucide-react';
 import { loadCachedOrFetchCover } from './services/coverCache';
@@ -212,7 +212,7 @@ import { refreshPrefetchAfterQueueEdit } from './services/prefetchService';
 import { FoliumStageLayerSlot } from './mods/folium/registries/stageLayers';
 import { runsOnWindows } from './utils/platform';
 import { useAndroidSystemBars } from './services/androidSystemBars';
-import { usePhonePlayerInUse } from './components/phone-player/phonePlayerStore';
+import { usePhonePlayerInUse, usePhonePlayerStore } from './components/phone-player/phonePlayerStore';
 import { APPLE_PLAYER_CLOSE_SPRING, APPLE_PLAYER_OPEN_SPRING, phonePlayerDragY } from './components/phone-player/phonePlayerMotion';
 import { useNativeBackButton } from './hooks/useNativeBackButton';
 import { useNativeMediaActions } from './hooks/useNativeMediaActions';
@@ -2517,24 +2517,25 @@ export default function App() {
         if (currentView === 'lattice' && previous === 'home') {
             setPhonePlayerTransition(null);
             setPhoneLatticeEntering(true);
-            const timer = window.setTimeout(() => setPhoneLatticeEntering(false), 520);
+            const timer = window.setTimeout(() => setPhoneLatticeEntering(false), 380);
             return () => window.clearTimeout(timer);
         }
         if (currentView === 'player' && previous === 'home') {
             setPhonePlayerTransition('entering');
-            // 留足类 Apple Music 弹簧收尾时间再隐藏底层主页，保证缩放深度动画完整顺滑。
-            const timer = window.setTimeout(() => setPhonePlayerTransition(null), 520);
+            // 仅避开起步加速阶段（260ms）再挂载 WebGL，既不卡上滑也不留半秒空白等待。
+            const timer = window.setTimeout(() => setPhonePlayerTransition(null), 260);
             return () => window.clearTimeout(timer);
         }
         if (currentView === 'home' && previous === 'player') {
             setPhonePlayerTransition('exiting');
-            const timer = window.setTimeout(() => setPhonePlayerTransition(null), 440);
+            const timer = window.setTimeout(() => setPhonePlayerTransition(null), 340);
             return () => window.clearTimeout(timer);
         }
         setPhonePlayerTransition(null);
         return undefined;
     }, [currentView, phonePlayerInUse, reducePlayerSlideMotion]);
 
+    const isPhonePlayerDragging = usePhonePlayerStore(state => state.dragging);
     const isJustEnteringPhonePlayer = phonePlayerInUse && !reducePlayerSlideMotion && prevPhoneViewRef.current === 'home' && currentView === 'player';
     const isJustExitingPhonePlayer = phonePlayerInUse && !reducePlayerSlideMotion && prevPhoneViewRef.current === 'player' && currentView === 'home';
     const effectivePhonePlayerTransition = isJustEnteringPhonePlayer
@@ -2545,12 +2546,11 @@ export default function App() {
 
     const isJustEnteringPhoneLattice = phonePlayerInUse && !reducePlayerSlideMotion && prevPhoneViewRef.current === 'home' && currentView === 'lattice';
     const keepHomeDuringPhoneSlide = phonePlayerInUse
-        && (effectivePhonePlayerTransition === 'entering' || phoneLatticeEntering || isJustEnteringPhoneLattice);
+        && (effectivePhonePlayerTransition === 'entering' || phoneLatticeEntering || isJustEnteringPhoneLattice || isPhonePlayerDragging);
+    const phonePlayerDragRadius = useTransform(phonePlayerDragY, [0, 140], [0, 28]);
     const isPhonePlayerShown = currentView === 'player';
     /** 手机上 Lattice 整页滑进滑出（翻牌交接时不滑，走交接自己的淡入淡出）。 */
     const phoneLatticeSlides = phonePlayerInUse && !reducePlayerSlideMotion && !wallHandoff.active;
-    /** 手机上盖在主页上的整页（播放页或 Lattice）开着：主页往后退一点。 */
-    const isPhoneOverlayShown = isPhonePlayerShown || currentView === 'lattice';
     const isPhonePlayerLayerActive = isPhonePlayerShown || (phonePlayerInUse && effectivePhonePlayerTransition === 'exiting');
     const isHomeSurfaceRevealed = shouldRevealHomeSurface || holdsHomeForFlight || keepHomeDuringPhoneSlide;
     useEffect(() => {
@@ -2935,17 +2935,10 @@ export default function App() {
                 <motion.div
                     className="absolute inset-0"
                     initial={false}
-                    // 只动 transform 和 opacity（合成器自己就能做）：原来还动圆角并裁切整页，每帧都要重画整个主页，打开、合上播放页就卡。
-                    animate={phonePlayerInUse && !reducePlayerSlideMotion
-                        ? (isPhoneOverlayShown
-                            ? { opacity: 0.72, scale: 0.94 }
-                            : { opacity: isHomeSurfaceRevealed ? 1 : 0, scale: 1 })
-                        : { opacity: isHomeSurfaceRevealed ? 1 : 0, scale: 1 }}
-                    // 手机端采用类 Apple Music 景深缩放：播放页上滑时主页轻微后退并收出圆角，下拉关闭时弹簧回弹恢复。
-                    transition={phonePlayerInUse && !reducePlayerSlideMotion
-                        ? (isPhoneOverlayShown ? APPLE_PLAYER_OPEN_SPRING : APPLE_PLAYER_CLOSE_SPRING)
-                        : { duration: wallHandoff.active || !visualizerAroundWall.hasWallLeft || phonePlayerInUse ? 0 : 0.25, ease: 'easeInOut' }}
-                    style={phonePlayerInUse ? { transformOrigin: 'center top', willChange: 'transform, opacity' } : undefined}
+                    // 手机端播放页滑动时不再对整棵 Home DOM 做 scale 缩放（会触发每帧全树 backdrop-filter 重算导致掉帧），
+                    // 保持 1:1 静态合成，让 GPU 100% 专注于播放页 120fps 跟手位移动画。
+                    animate={{ opacity: isHomeSurfaceRevealed ? 1 : 0 }}
+                    transition={{ duration: wallHandoff.active || !visualizerAroundWall.hasWallLeft || phonePlayerInUse ? 0 : 0.25, ease: 'easeInOut' }}
                 >
                     {currentView === 'home' || currentView === 'player' || wallHandoff.keepsHome || holdsHomeForFlight ? (
                         <Home
@@ -3065,16 +3058,16 @@ export default function App() {
                 onClick={handleContainerClick}
             >
                 <motion.div
-                    className="relative h-full w-full"
-                    style={phonePlayerInUse && !reducePlayerSlideMotion ? { y: phonePlayerDragY } : undefined}
+                    className="relative h-full w-full overflow-hidden"
+                    style={phonePlayerInUse && !reducePlayerSlideMotion ? { y: phonePlayerDragY, borderRadius: phonePlayerDragRadius } : undefined}
                 >
                     <PlayerBottomBarLayoutContext.Provider value={currentView === 'player'}>
                         {shouldMountVisualizer && (phonePlayerInUse ? (
-                            // 手机：上滑完才挂上，淡入；下滑关闭期间冻结 WebGL 当前帧，释放 GPU 让关闭动画满血 120fps。
-                            <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.32, ease: 'easeOut' }}>
+                            // 手机：起步上滑避开后立即淡入；下拉手势拖动与关闭滑落期间冻结 WebGL 帧，释放 GPU 保 120fps 顺滑跟手。
+                            <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.22, ease: 'easeOut' }}>
                                 <SceneHost
                                     {...visualizerRendererModel}
-                                    paused={visualizerRendererModel.paused || effectivePhonePlayerTransition === 'exiting'}
+                                    paused={visualizerRendererModel.paused || effectivePhonePlayerTransition === 'exiting' || isPhonePlayerDragging}
                                     songThemePair={songThemePair}
                                     animateStyleSwitch
                                 />

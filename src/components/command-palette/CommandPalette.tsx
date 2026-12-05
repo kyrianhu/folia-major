@@ -1,7 +1,8 @@
 import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, CircleHelp, Command, CornerDownLeft, Loader2, Search, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, CircleHelp, Command, CornerDownLeft, Loader2, Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useIsPhoneViewport } from '../../hooks/usePhoneViewport';
 import type { Theme } from '../../types';
 import type { CommandPaletteContext, CommandPaletteMatch, CommandPaletteCommand } from './types';
 import type { CommandPaletteSurface, CommandSurfaceRenderArgs } from './surfaces/types';
@@ -119,6 +120,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
     onQueryCommit,
 }) => {
     const { t, i18n } = useTranslation();
+    const isPhone = useIsPhoneViewport();
     const inputRef = useRef<HTMLInputElement | null>(null);
     // Puts the focus back into the query input a frame later: a click has put it on what was
     // clicked. While a command runs the input is disabled and cannot take the focus, so a request
@@ -474,7 +476,61 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
         );
     }
 
-    const headerRow = (
+    const headerRow = isPhone ? (
+        <div className="flex flex-col gap-2.5 px-4 pb-2.5 pt-2">
+            <div className="flex items-center gap-2">
+                {activeCommand && (
+                    <button
+                        type="button"
+                        disabled={isExecuting}
+                        onClick={() => {
+                            onActiveCommandChange(null);
+                            onQueryChange('');
+                            onActiveIndexChange(0);
+                        }}
+                        className="ph-press grid h-9 w-9 shrink-0 place-items-center rounded-full disabled:opacity-30"
+                        style={{ backgroundColor: 'var(--ph-surface-strong)', color: 'var(--ph-sheet-ink)' }}
+                        aria-label={t('ui.clearActiveCommand')}
+                    >
+                        <ArrowLeft size={17} />
+                    </button>
+                )}
+                <h2 className="min-w-0 flex-1 truncate text-[18px] font-bold tracking-[-0.02em]" style={{ color: 'var(--ph-sheet-ink)' }}>
+                    {activeCommand ? (activeCommand.activeTitle?.(context) || getCommandTitle(activeCommand, t)) : t('commandPalette.showAllCommands')}
+                </h2>
+                <button
+                    type="button"
+                    onClick={onClose}
+                    className="ph-press grid h-9 w-9 shrink-0 place-items-center rounded-full"
+                    style={{ backgroundColor: 'var(--ph-surface-strong)', color: 'var(--ph-sheet-ink)' }}
+                    aria-label={t('commandPalette.close') || 'Close command palette'}
+                >
+                    <ChevronDown size={19} />
+                </button>
+            </div>
+            <div
+                className="flex h-10 items-center gap-2.5 rounded-full px-3.5"
+                style={{ backgroundColor: 'var(--ph-surface)' }}
+            >
+                {isExecuting ? (
+                    <Loader2 size={16} className="shrink-0 animate-spin opacity-60" />
+                ) : (
+                    <Search size={16} className="shrink-0 opacity-50" />
+                )}
+                {renderQueryInput('min-w-0 flex-1 bg-transparent py-1.5 text-[14px] outline-none placeholder:opacity-45 disabled:opacity-50')}
+                {query && (
+                    <button
+                        type="button"
+                        onClick={() => onQueryChange('')}
+                        className="grid h-6 w-6 shrink-0 place-items-center rounded-full opacity-60"
+                        aria-label={t('libraryList.clearFilter')}
+                    >
+                        <X size={14} />
+                    </button>
+                )}
+            </div>
+        </div>
+    ) : (
         <div className={`flex items-center gap-3 px-4 py-3 ${capsuleFrame ? 'border-t' : 'border-b'}`} style={{ borderColor: isDaylight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.10)' }}>
             {isExecuting ? (
                 <Loader2 size={18} className="animate-spin opacity-60 text-zinc-400" />
@@ -535,7 +591,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                 no measurement, no content-driven height. commandPaletteSizing.spec.ts guards it. */}
             <div
                 data-testid="command-palette-body"
-                className={`overflow-y-auto p-2 ${capsuleFrame ? '' : 'h-[min(496px,50vh)]'} ${isReversedList ? 'flex flex-col-reverse' : ''}`}
+                className={`overflow-y-auto ${isPhone ? 'h-[min(60dvh,540px)] px-3 pb-3 pt-1' : `p-2 ${capsuleFrame ? '' : 'h-[min(496px,50vh)]'}`} ${isReversedList ? 'flex flex-col-reverse' : ''}`}
                 // 胶囊模式另加「胶囊上方放得下」这一条上限，仍由 CSS 解出；匹配列表倒着排，第一名贴着底部的输入框。
                 style={capsuleFrame ? { height: capsuleBodyHeight(capsuleFrame) } : undefined}
                 onTouchStart={() => inputRef.current?.blur()}
@@ -650,7 +706,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
         </>
     );
 
-    const pinnedRow = (
+    const pinnedRow = isPhone ? null : (
         <PinnedCommandRow
             commands={pinnedCommands}
             isDaylight={isDaylight}

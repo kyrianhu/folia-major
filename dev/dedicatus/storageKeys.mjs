@@ -133,6 +133,7 @@ export const STORAGE_KEYS = [
     'web:folia_auto_skip_unplayable',
     'web:folia_ovo_phone_defaults_v1',
     'web:folia_play_elsewhere',
+    'web:folia_hidden_library_platforms',
     'web:folia_unified_prefer',
     'web:graphics_detail',
     'web:graphics_adaptive_resolution',

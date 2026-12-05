@@ -1,5 +1,6 @@
 import type { LocalSong, SongResult, UnifiedSong } from '../../types';
 import { useAudioSettingsStore } from '../../stores/useAudioSettingsStore';
+import { useHiddenLibraryPlatformsStore } from '../../stores/useHiddenLibraryPlatformsStore';
 import { useOnlineProviderAccountStore, type OnlineProviderAccountState } from '../../stores/useOnlineProviderAccountStore';
 import { useUnifiedLibrarySettingsStore, type UnifiedScope } from '../../stores/useUnifiedLibrarySettingsStore';
 import { useUnifiedLibraryStore, type UnifiedSourceState } from '../../stores/useUnifiedLibraryStore';
@@ -75,12 +76,28 @@ const versionsOfSongs = (songs: readonly SongResult[]): LibraryVersion[] => (
 
 const accountOf = (source: string): OnlineProviderAccountState | undefined => useOnlineProviderAccountStore.getState().accounts[source];
 const isSignedIn = (source: string): boolean => accountOf(source)?.status === 'authenticated' && omni.isProviderShown(source);
+const isPlatformVisibleInLibrary = (source: string): boolean => (
+    isSignedIn(source) && !useHiddenLibraryPlatformsStore.getState().isPlatformHidden(source)
+);
 
-/** 总表现在能收的来源，默认的先后：本地、自己的服务器、各平台。 */
+/** 由资料库层注入的「该平台被手动隐藏的歌单 id」读取器，避免服务层反向依赖 library 目录。 */
+let readHiddenCollectionIdsForSource: ((source: string) => ReadonlySet<string>) | null = null;
+
+export const setHiddenCollectionIdsReader = (reader: ((source: string) => ReadonlySet<string>) | null): void => {
+    readHiddenCollectionIdsForSource = reader;
+};
+
+const visibleCollectionsOf = (source: string, collections: readonly NonNullable<OnlineProviderAccountState['collections']>[number][]) => {
+    const hidden = readHiddenCollectionIdsForSource?.(source);
+    if (!hidden || hidden.size === 0) return collections;
+    return collections.filter(collection => !hidden.has(String(collection.id)));
+};
+
+/** 总表现在能收的来源，默认的先后：本地、自己的服务器、各平台（排除在资料库中隐藏的平台）。 */
 export const readySources = (): string[] => [
     'local',
     ...(getNavidromeConfig() ? ['navidrome'] : []),
-    ...omni.getProviderSummaries().map(provider => provider.providerId).filter(isSignedIn),
+    ...omni.getProviderSummaries().map(provider => provider.providerId).filter(isPlatformVisibleInLibrary),
 ];
 
 /** 生效的先后：存着的，加上没排过的。 */
@@ -176,7 +193,8 @@ export const domesticSong = <T extends SongResult>(song: T, names: Readonly<Reco
 const onlineStamp = (source: string, scope: UnifiedScope): string => {
     const account = accountOf(source);
     if (account?.status !== 'authenticated') return 'nobody';
-    const { liked, others } = collectionsToRead(account.collections, scope);
+    const visible = visibleCollectionsOf(source, account.collections);
+    const { liked, others } = collectionsToRead(visible, scope);
     const ids = [liked, ...others].map(collection => String(collection?.id ?? '')).join(',');
     return `${encodeURIComponent(String(account.user?.id ?? ''))} ${scope} ${ids}`;
 };
@@ -267,7 +285,7 @@ export const refreshUnifiedLibrary = async (force = false): Promise<void> => {
             source,
             accountId: String(account.user?.id ?? ''),
             stamp: () => onlineStamp(source, scope),
-            read: (stillWanted: () => boolean) => readOnlineSource(account.collections, scope, stillWanted),
+            read: (stillWanted: () => boolean) => readOnlineSource(visibleCollectionsOf(source, account.collections), scope, stillWanted),
         }];
     });
     await Promise.all(tasks.map(task => {

@@ -61,6 +61,7 @@ import { selectPlayerChromeSettingsSnapshot, usePlayerChromeSettingsStore } from
 import { selectThemeSettingsSnapshot, useThemeSettingsStore } from '../../stores/useThemeSettingsStore';
 import { selectDesktopSettingsSnapshot, useDesktopSettingsStore } from '../../stores/useDesktopSettingsStore';
 import { useSettingsModalStore } from '../../stores/useSettingsModalStore';
+import { useAppViewStore } from '../../stores/useAppViewStore';
 import { setNavidromeEnabledState, useLibraryStore } from '../../stores/useLibraryStore';
 import { isDirectAiTextRuntime, useAiClientSettingsStore } from '../../stores/useAiClientSettingsStore';
 import { openAIEndpointOf } from '../../utils/openAIEndpoint';
@@ -1015,6 +1016,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
     useEffect(() => {
         const handleKeyDown = (event: KeyboardEvent) => {
+            // 手机端播放页叠在设置之上时，返回键先交由播放页关闭自己，关闭后原样露出底层设置页。
+            if (isPhoneSettingsPage && !isAnySubviewOpen && useAppViewStore.getState().view === 'player') {
+                return;
+            }
             // Not a held key: the first press may have closed a dialog over this window.
             if (event.key === 'Escape' && !event.repeat) {
                 event.preventDefault();
@@ -1032,7 +1037,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isWorkWindowOpen, shouldCloseModalOnSubviewBack, onClose, isPhoneSettingsPage, isPhoneMenuOpen]);
+    }, [isWorkWindowOpen, isAnySubviewOpen, shouldCloseModalOnSubviewBack, onClose, isPhoneSettingsPage, isPhoneMenuOpen]);
 
     useEffect(() => {
         setIsSubSettingsViewOpen(isAnySubviewOpen);
@@ -1269,6 +1274,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             transition={shellTransition}
             data-folia-keyboard-window="true"
             data-folia-settings-overlay="true"
+            data-folia-settings-subview-open={isAnySubviewOpen ? 'true' : undefined}
             data-ponder-page-scope={activeTab === 'help' ? 'help-page' : 'settings-page'}
             className="fixed inset-0 z-[100] flex items-center justify-center px-4 py-8 sm:px-5 sm:py-12"
             style={{ backgroundColor: overlayBackground }}

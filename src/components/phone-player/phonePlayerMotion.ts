@@ -7,43 +7,43 @@ import { motionValue } from 'framer-motion';
 
 export const phonePlayerDragY = motionValue(0);
 
-/** 类 Apple Music 播放页展开弹簧：起步利落、中段有质感、收尾如丝绒般平稳（~480ms）。 */
+/** 类 Apple Music 播放页展开弹簧：起步利落、中段顺滑、收尾平稳无拖泥带水（~360ms）。 */
 export const APPLE_PLAYER_OPEN_SPRING = {
     type: 'spring' as const,
-    stiffness: 255,
-    damping: 28,
-    mass: 0.96,
+    stiffness: 310,
+    damping: 32,
+    mass: 0.88,
 };
 
-/** 类 Apple Music 播放页收起弹簧：自然回落、无过冲（~410ms）。 */
+/** 类 Apple Music 播放页收起弹簧：跟手回落、无过冲（~320ms）。 */
 export const APPLE_PLAYER_CLOSE_SPRING = {
     type: 'spring' as const,
-    stiffness: 295,
-    damping: 32,
-    mass: 0.92,
+    stiffness: 340,
+    damping: 34,
+    mass: 0.85,
 };
 
 /** 底部抽屉弹簧：有重量感、自然落位。 */
 export const APPLE_SHEET_SPRING = {
     type: 'spring' as const,
-    stiffness: 300,
-    damping: 31,
-    mass: 0.9,
+    stiffness: 320,
+    damping: 32,
+    mass: 0.88,
 };
 
 /** 未拉到位时的阻尼回弹弹簧。 */
 export const APPLE_SNAP_BACK_SPRING = {
     type: 'spring' as const,
-    stiffness: 380,
-    damping: 32,
-    mass: 0.85,
+    stiffness: 400,
+    damping: 34,
+    mass: 0.82,
 };
 
-/** 交互下拉阻尼映射：往上拉强橡皮筋锁住，往下拉自带柔和阻力，防止轻碰误关。 */
+/** 交互下拉阻尼映射：往上拉强橡皮筋锁住，往下拉 1:1 跟手并在拉远后柔和加重阻尼。 */
 export const applyPlayerPullDamping = (rawDy: number): number => {
     if (rawDy <= 0) return rawDy * 0.14;
-    if (rawDy <= 180) return rawDy * 0.86;
-    return 180 * 0.86 + (rawDy - 180) * 0.62;
+    if (rawDy <= 240) return rawDy * 0.94;
+    return 240 * 0.94 + (rawDy - 240) * 0.68;
 };
 
 /** 轻微触觉震动提示（支持震动的安卓设备）。 */

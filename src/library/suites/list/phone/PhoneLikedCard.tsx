@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Play, Search, Shuffle, X } from 'lucide-react';
+import { Play, RefreshCw, Search, Shuffle, X } from 'lucide-react';
+import { triggerLightHaptic } from '../../../../components/phone-player/phonePlayerMotion';
 import { getSongArtistLabel, getSongCoverUrl } from '../../../../services/onlineMusic/songMetadata';
 import type { SongResult } from '../../../../types';
 import { useLongPress } from '../../../../hooks/useLongPress';
@@ -22,6 +23,32 @@ const GAP = 16;
 const OVERSCAN = 2;
 const COVER_COLOR_CACHE_LIMIT = 128;
 const coverColorCache = new Map<string, string>();
+
+const getLocalDateKey = (): string => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+};
+
+const hashSeed = (text: string): number => {
+    let h = 2166136261;
+    for (let i = 0; i < text.length; i += 1) {
+        h ^= text.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+};
+
+/** 按「本地日期 + 手动换一批次数」做确定性每日轮换排序，每天自动换一批，点击换一批按钮立即切换。 */
+const rotateItemsForDay = (items: readonly ShelfItem[], seedKey: string): ShelfItem[] => {
+    if (items.length <= 1) return [...items];
+    return [...items]
+        .map(item => ({ item, score: hashSeed(`${seedKey}:${item.id}`) }))
+        .sort((a, b) => a.score - b.score)
+        .map(entry => entry.item);
+};
 
 const cacheCoverColor = (key: string, color: string): void => {
     coverColorCache.delete(key);
@@ -72,12 +99,32 @@ const PhoneLikedCard: React.FC<{ liked: Liked; onSongLongPress?: (song: SongResu
     const [left, setLeft] = useState(0);
     const [query, setQuery] = useState('');
     const [isSearching, setIsSearching] = useState(false);
+    const [batchOffset, setBatchOffset] = useState(0);
+    const [dateKey, setDateKey] = useState(getLocalDateKey);
+
+    // 跨天回到前台时自动刷新当天轮换种子，确保主页展示歌曲每天换一批。
+    useEffect(() => {
+        const refreshDay = () => {
+            const next = getLocalDateKey();
+            setDateKey(current => (current === next ? current : next));
+        };
+        const onVisible = () => {
+            if (document.visibilityState === 'visible') refreshDay();
+        };
+        document.addEventListener('visibilitychange', onVisible);
+        const timer = window.setInterval(refreshDay, 60_000 * 15);
+        return () => {
+            document.removeEventListener('visibilitychange', onVisible);
+            window.clearInterval(timer);
+        };
+    }, []);
 
     const shown = useMemo(() => {
         const visible = items.filter(item => !isSongHiddenOnHome(hiddenSongs, item.song));
         const wanted = query.trim();
-        return wanted ? visible.filter(item => item.matches(wanted)) : visible;
-    }, [hiddenSongs, items, query]);
+        if (wanted) return visible.filter(item => item.matches(wanted));
+        return rotateItemsForDay(visible, `${dateKey}:${selected}:${batchOffset}`);
+    }, [batchOffset, dateKey, hiddenSongs, items, query, selected]);
 
     useEffect(() => {
         const scroller = scrollerRef.current;
@@ -104,11 +151,11 @@ const PhoneLikedCard: React.FC<{ liked: Liked; onSongLongPress?: (song: SongResu
             if (frame) window.cancelAnimationFrame(frame);
         };
     }, []);
-    // 换了平台、换了筛选词，从头看起。
+    // 换了平台、换了筛选词或手动换一批，从头看起。
     useEffect(() => {
         if (scrollerRef.current) scrollerRef.current.scrollLeft = 0;
         setLeft(0);
-    }, [selected, query]);
+    }, [selected, query, batchOffset]);
     useEffect(() => {
         if (isSearching) inputRef.current?.focus();
     }, [isSearching]);
@@ -217,6 +264,21 @@ const PhoneLikedCard: React.FC<{ liked: Liked; onSongLongPress?: (song: SongResu
                             <h2 className="truncate text-[22px] font-bold leading-tight">{t('libraryList.liked')}</h2>
                             <p className="text-[12.5px] text-white/65">{t('libraryList.trackCount', { n: count.toLocaleString() })}</p>
                         </div>
+                        {count > 1 && (
+                            <button
+                                type="button"
+                                aria-label={t('libraryList.rotateLikedBatch')}
+                                title={t('libraryList.rotateLikedBatch')}
+                                data-list-shelf-rotate
+                                onClick={() => {
+                                    triggerLightHaptic(10);
+                                    setBatchOffset(value => value + 1);
+                                }}
+                                className="phone-pressable grid h-10 w-10 place-items-center rounded-full bg-white/[0.14]"
+                            >
+                                <RefreshCw size={17} />
+                            </button>
+                        )}
                         <button
                             type="button"
                             aria-label={t('libraryList.filterLiked')}

@@ -20,6 +20,7 @@ type PhonePlayerMoreSheetProps = {
     song: SongResult;
     slotContext: SlotContextFromApp;
     onClose: () => void;
+    onCollapsePlayer?: () => void;
 };
 
 type ActionTile = {
@@ -30,7 +31,7 @@ type ActionTile = {
     onClick: () => void;
 };
 
-const PhonePlayerMoreSheet: React.FC<PhonePlayerMoreSheetProps> = ({ song, slotContext, onClose }) => {
+const PhonePlayerMoreSheet: React.FC<PhonePlayerMoreSheetProps> = ({ song, slotContext, onClose, onCollapsePlayer }) => {
     const { t } = useTranslation();
     const { preset, choose } = useGraphicsPreset();
     const cover = getSongCoverUrl(song);
@@ -114,6 +115,7 @@ const PhonePlayerMoreSheet: React.FC<PhonePlayerMoreSheetProps> = ({ song, slotC
             icon: <Settings size={19} />,
             onClick: () => {
                 onClose();
+                onCollapsePlayer?.();
                 openSettings('options');
             },
         },

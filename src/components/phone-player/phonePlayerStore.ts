@@ -11,14 +11,18 @@ export type PhonePlayerSheet = 'none' | 'lyrics' | 'queue' | 'more';
 
 type PhonePlayerState = {
     sheet: PhonePlayerSheet;
+    dragging: boolean;
     setSheet: (sheet: PhonePlayerSheet) => void;
     closeSheet: () => void;
+    setDragging: (dragging: boolean) => void;
 };
 
 export const usePhonePlayerStore = create<PhonePlayerState>(set => ({
     sheet: 'none',
+    dragging: false,
     setSheet: sheet => set({ sheet }),
     closeSheet: () => set({ sheet: 'none' }),
+    setDragging: dragging => set({ dragging }),
 }));
 
 export { usePhoneScreenShape };

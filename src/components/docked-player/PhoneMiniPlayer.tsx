@@ -4,7 +4,6 @@ import { Disc3, Loader2, Pause, Play, SkipForward } from 'lucide-react';
 import type { SongResult } from '../../types';
 import { getSongArtistLabel } from '../../services/onlineMusic/songMetadata';
 import { useSafeAreaStore } from '../../services/androidSystemBars';
-import { closeSettings, useSettingsModalStore } from '../../stores/useSettingsModalStore';
 import { PHONE_DOCK, usePhoneDockStore } from '../../stores/usePhoneDockStore';
 import { formatSongName } from '../../utils/songNameFormatter';
 import type { TrackNavigation } from '../FloatingPlayerControls';
@@ -43,7 +42,6 @@ const PhoneMiniPlayer: React.FC<PhoneMiniPlayerProps> = ({
     song, cover, isPlaying, isLoading, canTogglePlay, controlsDisabled, hasTabDock = true, trackNavigation, onTogglePlay, onNavigateToPlayer,
 }) => {
     const { t } = useTranslation();
-    const settingsOpen = useSettingsModalStore(state => state.settingsModalState.isOpen);
     const storeCollapsed = usePhoneDockStore(state => state.collapsed);
     const collapsed = hasTabDock && storeCollapsed;
     const safeBottom = useSafeAreaStore(state => state.bottom);
@@ -58,8 +56,8 @@ const PhoneMiniPlayer: React.FC<PhoneMiniPlayerProps> = ({
     const targetLeft = collapsed ? PHONE_DOCK.margin + shrink : PHONE_DOCK.margin;
     const showsTitle = !collapsed || targetWidth >= 146;
 
+    // 保留底层设置页（z-[85]），播放页（z-[94]/[95]）直接盖在其上，关闭播放页时原样回到设置页。
     const open = () => {
-        if (useSettingsModalStore.getState().settingsModalState.isOpen) closeSettings();
         onNavigateToPlayer();
     };
 
@@ -76,7 +74,7 @@ const PhoneMiniPlayer: React.FC<PhoneMiniPlayerProps> = ({
                 bottom: targetBottom,
                 height: collapsed ? PHONE_DOCK.miniHeight - 2 : PHONE_DOCK.miniHeight,
                 color: 'var(--text-primary)',
-                zIndex: settingsOpen ? 101 : 90,
+                zIndex: 90,
                 contain: 'layout style',
                 // 与 PhoneDock 走完全一致的 iOS 流体布局时序（360ms），确保任何一帧两者间距恒定为 8px，绝不碰撞重叠。
                 transition: 'left 360ms cubic-bezier(0.32, 0.72, 0, 1), width 360ms cubic-bezier(0.32, 0.72, 0, 1), bottom 360ms cubic-bezier(0.32, 0.72, 0, 1), height 360ms cubic-bezier(0.32, 0.72, 0, 1)',

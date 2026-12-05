@@ -29,6 +29,7 @@ export const Segmented = <T extends string>({ value, options, onChange, fill, di
         <div
             role="group"
             data-st-segmented
+            data-st-segmented-fill={fill ? 'true' : undefined}
             {...useRowAria()}
             aria-disabled={disabled || undefined}
             className={`${fill ? 'flex w-full' : 'inline-flex max-w-full flex-wrap'} min-h-8 rounded-lg bg-[var(--st-fill)] p-0.5${disabled ? ' pointer-events-none opacity-40' : ''}`}

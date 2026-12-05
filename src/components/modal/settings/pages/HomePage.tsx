@@ -151,6 +151,7 @@ const HomePage: React.FC = () => {
 
             <UnifiedLibraryGroup />
 
+            {!isPhone && (
             <Group def={HOME}>
                 {/* The home tabs come in two levels, and so do these: the first row is the groups that can be hidden (the
                     online group goes when all of its pages are off, Navidrome follows its own switch), the second the
@@ -193,6 +194,7 @@ const HomePage: React.FC = () => {
                     </>
                 )}
             </Group>
+            )}
 
             {isGridActive && (
                 <Group

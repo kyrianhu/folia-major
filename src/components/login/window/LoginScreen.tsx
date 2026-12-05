@@ -7,7 +7,10 @@ import { providerDisplayName } from '../../../i18n/providerName';
 import type { LoginFailure } from '../../../types/loginFailure';
 import type { OnlineProviderId, ProviderAccountSummary } from '../../../types/onlineMusic';
 import { useKitReducedMotion } from '../../modal/settings/kit/motion';
+import { Toggle } from '../../modal/settings/kit';
 import { Unfold } from '../../modal/settings/kit/Reveal';
+import { useHiddenLibraryPlatformsStore } from '../../../stores/useHiddenLibraryPlatformsStore';
+import { refreshUnifiedLibrary } from '../../../services/unifiedLibrary/unifiedLibrary';
 import { LoginDoneFlight, LoginDoneFlood, LoginDoneTile, loginDoneColours, useLoginDone } from '../done/LoginDone';
 import { loginDonePlaying } from '../done/loginDoneFrame';
 import { loginMethodIcon } from '../loginMethodIcons';
@@ -104,6 +107,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     const { t } = useTranslation();
     const still = useKitReducedMotion();
     const providerId = chosen?.providerId ?? null;
+    const isPlatformHidden = useHiddenLibraryPlatformsStore(state => (providerId ? state.hiddenProviders.includes(providerId) : false));
+    const setPlatformHidden = useHiddenLibraryPlatformsStore(state => state.setPlatformHidden);
     const summary = rows.find(row => row.providerId === providerId) ?? null;
     const label = summary ? providerDisplayName(t, summary, providerId ?? '') : providerId ?? '';
     const inBrowser = login?.inBrowser ?? false;
@@ -124,6 +129,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     let note: string | undefined;
     let quote: { who: string; text: string; code?: string } | undefined;
     let actions: MessageAction[] = [];
+    let accountExtra: React.ReactNode;
     let details: React.ReactNode;
     let checklist: React.ReactNode;
     let waitFor: LoginFailure | null = null;
@@ -192,6 +198,25 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 ...switchAccountAction,
                 { label: t('account.removeSource'), danger: true, onClick: onSignOut },
             ];
+            accountExtra = (
+                <div className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--st-fill)] px-3.5 py-2.5">
+                    <div className="min-w-0 flex-1">
+                        <div className="text-[14px] font-medium leading-5 text-[color:var(--st-t1)]">
+                            {t('account.showPlatformSongs')}
+                        </div>
+                        <div className="mt-0.5 text-[12px] leading-4 text-[color:var(--st-t2)]">
+                            {t('account.showPlatformSongsHint')}
+                        </div>
+                    </div>
+                    <Toggle
+                        checked={!isPlatformHidden}
+                        onChange={shown => {
+                            setPlatformHidden(providerId, !shown);
+                            void refreshUnifiedLibrary();
+                        }}
+                    />
+                </div>
+            );
         }
     } else if (scene === 'accountless') {
         headline = label;
@@ -295,6 +320,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                             onChange: onSelectMethod,
                         } : undefined}
                         actions={actions}
+                        extra={accountExtra}
                         waitFor={waitFor}
                         details={details ? { open: detailsOpen, onToggle: () => setDetailsOpen(open => !open) } : undefined}
                         steps={stepMarks(scene, inBrowser, login?.checksAfterLogin ?? false)}

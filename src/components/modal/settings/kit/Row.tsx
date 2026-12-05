@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useId, useRef, useState } from 'react';
 import { ChevronRight, Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useIsPhoneViewport } from '../../../../hooks/usePhoneViewport';
 import type { SettingsOptionDef } from './options';
 import { Unfold } from './Reveal';
 
@@ -60,6 +61,7 @@ type RowProps = {
 
 export const Row: React.FC<RowProps> = ({ option, label, notice, hint, note, sub, onClick, disabled: disabledByPage, desktopOnly, tag, below, children }) => {
     const { t } = useTranslation();
+    const isPhone = useIsPhoneViewport();
     const [noteOpen, setNoteOpen] = useState(false);
     const linkRef = useRef<HTMLButtonElement>(null);
     const id = useId();
@@ -67,9 +69,14 @@ export const Row: React.FC<RowProps> = ({ option, label, notice, hint, note, sub
     const isLink = Boolean(onClick);
     const notHere = Boolean(desktopOnly) && !isDesktopApp();
     const disabled = disabledByPage || notHere;
+    // 手机端：把设置项下方所有说明小字收进右侧 (i) 按钮里，点开再看；让每行尽可能单行展示，干净紧凑。
+    const shownHint = isPhone ? undefined : hint;
+    const effectiveNote = isPhone
+        ? (hint && note ? <><div className="mb-1.5">{hint}</div><div>{note}</div></> : (hint ?? note))
+        : note;
     const naming: RowNaming = {
         labelId: !notice && text ? `${id}label` : undefined,
-        hintId: !notice && text && hint ? `${id}hint` : undefined,
+        hintId: !notice && text && shownHint ? `${id}hint` : undefined,
     };
     const noteId = `${id}note`;
 
@@ -87,7 +94,7 @@ export const Row: React.FC<RowProps> = ({ option, label, notice, hint, note, sub
             data-settings-row={option?.id}
             data-sub={sub || undefined}
             onClick={isLink && !disabled ? openLink : undefined}
-            className={`st-row relative flex min-h-14 flex-wrap items-center gap-x-6 py-2.5 pr-4 ${sub ? 'pl-10' : 'pl-4'}${isLink && !disabled ? ' st-t-fast cursor-pointer transition-colors hover:bg-[var(--st-fill)]' : ''}`}
+            className={`st-row relative flex min-h-14 flex-wrap items-center ${isPhone ? 'gap-x-3 gap-y-2' : 'gap-x-6'} py-2.5 pr-4 ${sub ? 'pl-10' : 'pl-4'}${isLink && !disabled ? ' st-t-fast cursor-pointer transition-colors hover:bg-[var(--st-fill)]' : ''}`}
         >
             <RowNamingContext.Provider value={naming}>
                 {isLink && (
@@ -111,7 +118,7 @@ export const Row: React.FC<RowProps> = ({ option, label, notice, hint, note, sub
                         <span>{notice}</span>
                     </div>
                 ) : text ? (
-                    <div className="relative min-w-0 flex-[1_1_140px]">
+                    <div className={`relative min-w-0 ${isPhone ? 'flex-[1_1_110px]' : 'flex-[1_1_140px]'}`}>
                         <div className="flex items-center gap-1.5 text-sm leading-5 text-[color:var(--st-t1)]">
                             <span id={naming.labelId} className={`min-w-0${disabled ? ' opacity-40' : ''}`}>{text}</span>
                             {tag && (
@@ -122,22 +129,22 @@ export const Row: React.FC<RowProps> = ({ option, label, notice, hint, note, sub
                                     {t('options.settingsDesktopOnly')}
                                 </span>
                             )}
-                            {note && (
+                            {effectiveNote && (
                                 <button
                                     type="button"
                                     aria-label={t('options.settingsRowDetails')}
                                     aria-expanded={noteOpen}
                                     aria-controls={noteOpen ? noteId : undefined}
                                     onClick={() => setNoteOpen(open => !open)}
-                                    className={`st-t-fast grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full transition-colors hover:text-[color:var(--st-t1)] ${noteOpen ? 'text-[color:var(--st-t1)]' : 'text-[color:var(--st-t3)]'}`}
+                                    className={`st-t-fast grid h-[20px] w-[20px] shrink-0 place-items-center rounded-full transition-colors hover:text-[color:var(--st-t1)] ${noteOpen ? 'text-[color:var(--st-t1)]' : 'text-[color:var(--st-t3)]'}`}
                                 >
                                     <Info size={15} />
                                 </button>
                             )}
                         </div>
-                        {hint && (
+                        {shownHint && (
                             <div id={naming.hintId} className={`mt-0.5 text-xs leading-[18px] text-[color:var(--st-t2)]${disabled ? ' opacity-40' : ''}`}>
-                                {hint}
+                                {shownHint}
                             </div>
                         )}
                     </div>
@@ -149,10 +156,10 @@ export const Row: React.FC<RowProps> = ({ option, label, notice, hint, note, sub
                         {isLink && <ChevronRight size={16} className="shrink-0 text-[color:var(--st-t2)]" />}
                     </div>
                 )}
-                {note && (
+                {effectiveNote && (
                     <Unfold open={noteOpen} className="relative basis-full">
                         <div id={noteId} className="max-w-[540px] pb-0.5 pt-1.5 text-xs leading-[19px] text-[color:var(--st-t2)]">
-                            {note}
+                            {effectiveNote}
                         </div>
                     </Unfold>
                 )}

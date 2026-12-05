@@ -31,7 +31,7 @@ const MAX_SAMPLE_AGE_SEC = 1;
 /** A player that stopped this close to the length has finished the track. */
 const END_TOLERANCE_SEC = 2;
 /** A stall reported/detected within this window of the track's end is completion, never a reason to rewind and replay. */
-const STALL_END_TOLERANCE_SEC = 4;
+const STALL_END_TOLERANCE_SEC = 6.5;
 /**
  * Under the player's own single repeat, a playing answer this close to the start after one this
  * close to the end is the track going round again (answers are half a second apart; Soloist's own
@@ -474,6 +474,12 @@ const applyStatus = (status: ProviderExternalPlaybackStatus, sampledAtMs: number
         // play). That is not the end of this song: start it again here rather than let the next song
         // sound as if the queue had simply moved on.
         if (status.movedOn === true) {
+            const heardPos = Math.max(previousSample ?? 0, current.clock.read());
+            if (!loopsCurrentTrack() && current.durationSec !== null && current.durationSec > 10
+                && heardPos >= current.durationSec - STALL_END_TOLERANCE_SEC) {
+                markEnded(current.durationSec, 'the player moved on near the end of the track');
+                return;
+            }
             // Never the listener's doing, so never a pause and never the end: left stopped, or asked
             // again once the restart it already got has had a stall's worth of time to take.
             if (current.stallPaused) return;
@@ -545,7 +551,13 @@ const applyStatus = (status: ProviderExternalPlaybackStatus, sampledAtMs: number
     // but not for the stream a restart just replaced.
     if (status.stalled === true && !current.starting
         && sampledAtMs - current.stallActedAtMs >= STALL_RECOVER_AFTER_MS) current.stalled = true;
-    if (current.stalled && !current.live && !atEnd && status.ended !== true) {
+    const nearEndStall = current.durationSec !== null && current.durationSec > 10
+        && Math.max(positionSec, previousSample ?? 0, current.clock.read()) >= current.durationSec - STALL_END_TOLERANCE_SEC;
+    if (current.stalled && !current.live && status.ended !== true) {
+        if ((atEnd || nearEndStall) && !loopsCurrentTrack()) {
+            markEnded(current.durationSec ?? positionSec, 'the stream stopped moving near the end of the track');
+            return;
+        }
         if (!current.stallPaused) {
             recoverStalledExternalPlayback(current, status.mediaId ? positionSec : previousSample ?? current.clock.read(), sampledAtMs);
             return;

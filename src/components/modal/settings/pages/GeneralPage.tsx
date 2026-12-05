@@ -42,8 +42,6 @@ const O = {
     ponderTouchButton: option(PONDER, 'ponderTouchButton', 'options.ponderTouchButton'),
     androidAdaptiveDisplay: option(ANDROID_SHELL, 'adaptiveDisplay', 'options.adaptiveDisplay'),
     androidKeepScreenOn: option(ANDROID_SHELL, 'keepScreenOn', 'options.keepScreenOn'),
-    androidPhoneFit: option(ANDROID_SHELL, 'phoneFit', 'options.phoneFit'),
-    androidOrientation: option(ANDROID_SHELL, 'orientationFit', 'options.orientationFit'),
     androidNativeStage: option(ANDROID_SHELL, 'nativeStage', 'options.nativeStage'),
 };
 
@@ -60,10 +58,6 @@ const GeneralPage: React.FC = () => {
 
     const keepScreenOnEnabled = useAndroidLayoutSettingsStore(state => state.keepScreenOnEnabled);
     const setKeepScreenOnEnabled = useAndroidLayoutSettingsStore(state => state.setKeepScreenOnEnabled);
-    const phoneFitEnabled = useAndroidLayoutSettingsStore(state => state.phoneFitEnabled);
-    const setPhoneFitEnabled = useAndroidLayoutSettingsStore(state => state.setPhoneFitEnabled);
-    const phoneFitOrientation = useAndroidLayoutSettingsStore(state => state.phoneFitOrientation);
-    const setPhoneFitOrientation = useAndroidLayoutSettingsStore(state => state.setPhoneFitOrientation);
     const nativeStageEnabled = useDesktopSettingsStore(state => state.nativeStageEnabled);
     const setNativeStageEnabled = useDesktopSettingsStore(state => state.handleToggleNativeStage);
     const appUpdateStatus = useAppUpdateStore(state => state.status);
@@ -164,25 +158,10 @@ const GeneralPage: React.FC = () => {
                     <Row option={O.androidKeepScreenOn} hint={t('options.keepScreenOnDesc')}>
                         <Toggle checked={keepScreenOnEnabled} onChange={setKeepScreenOnEnabled} />
                     </Row>
-                    <Row option={O.androidPhoneFit} hint={t('options.phoneFitDesc')}>
-                        <Toggle checked={phoneFitEnabled} onChange={setPhoneFitEnabled} />
-                    </Row>
                     <Row option={O.androidNativeStage} hint={t('options.nativeStageDesc')} note={t('options.nativeStageDescSub')}>
                         <Toggle checked={nativeStageEnabled} onChange={setNativeStageEnabled} />
                     </Row>
                     <AnalysisModelsGroup />
-                    {phoneFitEnabled && (
-                        <Row option={O.androidOrientation} hint={t('options.orientationFitDesc')}>
-                            <Segmented
-                                value={phoneFitOrientation}
-                                options={[
-                                    { value: 'portrait', label: t('options.orientationPortrait') },
-                                    { value: 'landscape', label: t('options.orientationLandscape') },
-                                ]}
-                                onChange={setPhoneFitOrientation}
-                            />
-                        </Row>
-                    )}
                 </Group>
             )}
             {(isElectron || IS_ANDROID_WEBVIEW) && (

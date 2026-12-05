@@ -7,9 +7,11 @@ import { openLoginWindow } from '../../../../components/login/loginWindowStore';
 import { rowStatus } from '../../../../components/login/platformRows';
 import { providerDisplayName } from '../../../../i18n/providerName';
 import {
-    rankRow, refreshUnifiedLibrary, rowNaming, rowSong, setUnifiedLocalLibrary, tierContext, unifiedRows,
+    rankRow, refreshUnifiedLibrary, rowNaming, rowSong, setHiddenCollectionIdsReader, setUnifiedLocalLibrary, tierContext, unifiedRows,
 } from '../../../../services/unifiedLibrary/unifiedLibrary';
+import { useHiddenCollectionsStore } from '../../../core/collection/useHiddenCollectionsStore';
 import { useAudioSettingsStore } from '../../../../stores/useAudioSettingsStore';
+import { useHiddenLibraryPlatformsStore } from '../../../../stores/useHiddenLibraryPlatformsStore';
 import { useOnlineProviderAccountStore } from '../../../../stores/useOnlineProviderAccountStore';
 import { useUnifiedLibrarySettingsStore } from '../../../../stores/useUnifiedLibrarySettingsStore';
 import { useUnifiedLibraryStore } from '../../../../stores/useUnifiedLibraryStore';
@@ -48,6 +50,7 @@ export const useMineEntries = (): MineEntry[] => {
     const order = useUnifiedLibrarySettingsStore(state => state.order);
     const domesticNames = useUnifiedLibrarySettingsStore(state => state.domesticNames);
     const quality = useAudioSettingsStore(state => state.audioQuality);
+    const hiddenProviders = useHiddenLibraryPlatformsStore(state => state.hiddenProviders);
     const accounts = useSignedInKey();
     return useMemo(() => {
         const context = tierContext();
@@ -56,16 +59,22 @@ export const useMineEntries = (): MineEntry[] => {
             return { row, ranked, song: rowSong(row, ranked), keys: row.versions.map(version => getPlaybackSongKey(version.song)) };
         });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 服务从 store 读它们；列在这里是为了它们变了就重算
-    }, [sources, names, found, prefer, order, domesticNames, quality, accounts]);
+    }, [sources, names, found, prefer, order, domesticNames, quality, hiddenProviders, accounts]);
 };
 
 /** 读总表：本地曲库交给服务，登录变了就重读；平台一时不通（刚启动、刚连上网）过一会自己再读，读成了就停。 */
 export const useUnifiedLibraryDriver = ({ localSongs, localLibraryCatalog, navidromeEnabled }: Pick<LibraryHomeSurfaceProps, 'localSongs' | 'localLibraryCatalog' | 'navidromeEnabled'>): void => {
     const signedIn = useSignedInKey();
+    const hiddenProviders = useHiddenLibraryPlatformsStore(state => state.hiddenProviders);
+    const hiddenByScope = useHiddenCollectionsStore(state => state.hiddenByScope);
+    useEffect(() => {
+        setHiddenCollectionIdsReader(source => new Set(useHiddenCollectionsStore.getState().hiddenByScope[`online:${source}`] ?? []));
+        return () => setHiddenCollectionIdsReader(null);
+    }, []);
     useEffect(() => setUnifiedLocalLibrary({ songs: localSongs, catalog: localLibraryCatalog }), [localLibraryCatalog, localSongs]);
     useEffect(() => {
         void refreshUnifiedLibrary();
-    }, [signedIn, navidromeEnabled]);
+    }, [signedIn, navidromeEnabled, hiddenProviders, hiddenByScope]);
     const sourceStates = useUnifiedLibraryStore(state => state.sources);
     const isReading = Object.values(sourceStates).some(source => source.status === 'loading');
     const failedStates = Object.entries(sourceStates).filter(([, source]) => source.status === 'error');
@@ -101,24 +110,27 @@ export const useLikedShelf = (account: LibraryHomeSurfaceProps['account'], entri
     const { sourceStates, isReading, labelOf } = useMineProgress();
     const [shelf, setShelf] = useState(ALL_LIKED);
     const { providers } = useLibraryAccountProviders(account);
+    const hiddenProviders = useHiddenLibraryPlatformsStore(state => state.hiddenProviders);
     const sources = useMemo<ShelfSource[]>(() => {
         const extra = ['local', 'navidrome'].filter(id => (sourceStates[id]?.versions.length ?? 0) > 0);
         return [
-            ...providers.map(provider => {
-                const status = rowStatus(provider);
-                const state = sourceStates[provider.providerId];
-                return {
-                    id: provider.providerId,
-                    label: providerDisplayName(t, provider, provider.providerId),
-                    count: state?.versions.length ?? 0,
-                    signedOut: status === 'signed-out' || status === 'ran-out',
-                    isLoading: state?.status === 'loading',
-                };
-            }),
+            ...providers
+                .filter(provider => !hiddenProviders.includes(provider.providerId))
+                .map(provider => {
+                    const status = rowStatus(provider);
+                    const state = sourceStates[provider.providerId];
+                    return {
+                        id: provider.providerId,
+                        label: providerDisplayName(t, provider, provider.providerId),
+                        count: state?.versions.length ?? 0,
+                        signedOut: status === 'signed-out' || status === 'ran-out',
+                        isLoading: state?.status === 'loading',
+                    };
+                }),
             ...extra.map(id => ({ id, label: labelOf(id), count: sourceStates[id].versions.length, signedOut: false, isLoading: false })),
         ];
     // eslint-disable-next-line react-hooks/exhaustive-deps -- labelOf 每次渲染都是新函数，只随语言变
-    }, [providers, sourceStates, i18n.language]);
+    }, [providers, hiddenProviders, sourceStates, i18n.language]);
     // 选着的平台登出了、没了：回到全部。
     const selected = shelf === ALL_LIKED || sources.some(source => source.id === shelf && !source.signedOut) ? shelf : ALL_LIKED;
 

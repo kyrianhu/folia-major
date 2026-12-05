@@ -97,6 +97,13 @@ html[data-list-phone] [data-folia-settings-overlay] {
     padding: 0 !important;
     align-items: stretch !important;
     background: var(--bg-color) !important;
+    /* 低于底部迷你播放条（90）、四键底栏（91）与全屏视觉播放页（94/95），确保胶囊永不消失且关播放页能原样回设置 */
+    z-index: 85 !important;
+}
+
+/* 设置内部打开独立工作窗或弹窗（主题工坊 / 样式预览 / 全局偏移等）时浮到最顶层 */
+html[data-list-phone] [data-folia-settings-overlay][data-folia-settings-subview-open='true'] {
+    z-index: 120 !important;
 }
 
 html[data-list-phone] [data-folia-settings-panel] {
@@ -240,24 +247,37 @@ html[data-list-phone] [data-folia-settings-panel] [data-st-btn='icon'] {
     border-radius: var(--ph-radius-pill) !important;
 }
 
-/* 分段选择器统一胶囊化（与底部胶囊和筛选药丸一致） */
+/* 分段选择器统一胶囊化（非 fill 走宽松胶囊，fill 如画质 6 档紧凑均分确保文字完整显示不出现省略号） */
 html[data-list-phone] [data-folia-settings-panel] [data-st-segmented] {
     min-height: 38px !important;
     border-radius: var(--ph-radius-pill) !important;
     padding: 3px !important;
 }
 
-html[data-list-phone] [data-folia-settings-panel] [data-st-segmented] > button {
+html[data-list-phone] [data-folia-settings-panel] [data-st-segmented]:not([data-st-segmented-fill='true']) > button {
     height: 32px !important;
     border-radius: var(--ph-radius-pill) !important;
-    padding-inline: 14px !important;
+    padding-inline: 12px !important;
     font-size: 13px !important;
+    font-weight: 500 !important;
+}
+
+html[data-list-phone] [data-folia-settings-panel] [data-st-segmented][data-st-segmented-fill='true'] > button {
+    height: 32px !important;
+    border-radius: var(--ph-radius-pill) !important;
+    padding-inline: 2px !important;
+    font-size: 12px !important;
     font-weight: 500 !important;
 }
 
 html[data-list-phone] [data-folia-settings-panel] [data-st-segmented-thumb] {
     border-radius: var(--ph-radius-pill) !important;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16) !important;
+}
+
+/* 手机端隐藏卡片下方大段辅助脚注小字，保持设置页干净利落 */
+html[data-list-phone] [data-folia-settings-panel] [data-st-group-foot] {
+    display: none !important;
 }
 
 /* 开关统一移动端触控尺寸（48×28 胶囊） */
@@ -292,13 +312,18 @@ html[data-list-phone] [data-folia-settings-panel] .st-slider::-webkit-slider-thu
     margin-top: -7px !important;
 }
 
-/* 输入框、下拉触发器统一圆角与移动端行高 */
+/* 输入框、下拉触发器统一圆角与移动端行高；收窄紧凑下拉最小宽度让单行设置项（帧率/分辨率/语言）不再换行 */
+html[data-list-phone] [data-folia-settings-panel] [data-custom-select-compact='true'] {
+    min-width: 96px !important;
+    max-width: 176px !important;
+}
+
 html[data-list-phone] [data-folia-settings-panel] input:not([type='range']):not([type='search']):not([type='checkbox']):not([type='radio']),
 html[data-list-phone] [data-folia-settings-panel] textarea,
 html[data-list-phone] [data-folia-settings-panel] [role='combobox'] {
-    min-height: 40px;
+    min-height: 36px;
     border-radius: var(--ph-radius-control) !important;
-    font-size: 14px !important;
+    font-size: 13.5px !important;
 }
 
 /* 选项卡片统一圆角与柔和选中态 */

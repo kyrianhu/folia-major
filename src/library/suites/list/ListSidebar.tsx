@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, HardDrive, Library, ListMusic, Search, Server, SlidersHorizontal } from 'lucide-react';
+import { ChevronRight, Eye, EyeOff, HardDrive, Library, ListMusic, Search, Server, SlidersHorizontal } from 'lucide-react';
 import type { ProviderAccountSummary } from '../../../types/onlineMusic';
 import type { LibraryHomeSurfaceProps } from '../../core/suite/suite.contract';
 import { buildOnlinePlaylistCards } from '../../core/home/homeCards';
 import { useHiddenCollections } from '../../core/collection/useHiddenCollections';
-import { filterDirectoryByVisibility } from '../../core/directory/directoryVisibility';
+import { filterDirectoryByVisibility, isHideableDirectoryItem } from '../../core/directory/directoryVisibility';
 import { collectionKey } from '../../core/collection/collectionIdentity';
 import { useLibraryAccountProviders } from '../../core/account/useLibraryAccount';
 import { useLibraryHomeFolia } from '../../core/home/useLibraryHomeFolia';
@@ -16,6 +16,7 @@ import { AccountPicture, PlatformMark } from '../../../components/login/Platform
 import { orderRows, rowStatus, type RowStatus } from '../../../components/login/platformRows';
 import { providerDisplayName } from '../../../i18n/providerName';
 import { openSettings } from '../../../stores/useSettingsModalStore';
+import { useHiddenLibraryPlatformsStore } from '../../../stores/useHiddenLibraryPlatformsStore';
 import { ALL_SEARCH_SOURCES, useSearchNavigationStore } from '../../../stores/useSearchNavigationStore';
 import ListCover from './ListCover';
 import { leaveToHome, openFromSidebar, useListShellStore } from './listShellStore';
@@ -92,11 +93,16 @@ const ProviderSection: React.FC<{
     const { t } = useTranslation();
     const status = rowStatus(provider);
     const label = providerDisplayName(t, provider, provider.providerId);
-    const { hiddenIds } = useHiddenCollections(`online:${provider.providerId}`);
-    const cards = filterDirectoryByVisibility(buildOnlinePlaylistCards(provider.collections, t), hiddenIds, 'browse');
+    const isPlatformHidden = useHiddenLibraryPlatformsStore(state => state.hiddenProviders.includes(provider.providerId));
+    const { hiddenIds, toggleHidden } = useHiddenCollections(`online:${provider.providerId}`);
+    const allCards = buildOnlinePlaylistCards(provider.collections, t);
+    const visibleCards = isPlatformHidden ? [] : filterDirectoryByVisibility(allCards, hiddenIds, 'browse');
+    const hiddenCards = isPlatformHidden ? [] : allCards.filter(card => hiddenIds.has(String(card.id)));
+    const hasExpandableItems = !isPlatformHidden && (visibleCards.length > 0 || hiddenCards.length > 0);
     const stored = useListShellStore(state => state.expandedProviders[provider.providerId]);
     const toggle = useListShellStore(state => state.toggleProvider);
-    const expanded = !compact && cards.length > 0 && (stored ?? active);
+    // 资料库内所有文件夹与平台歌单默认保持收起状态，仅在用户手动点开后展开。
+    const expanded = !compact && hasExpandableItems && (stored ?? false);
     const statusKey = STATUS_KEYS[status];
 
     const select = async (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -133,6 +139,11 @@ const ProviderSection: React.FC<{
                 onClick={event => void select(event)}
                 trailing={(
                     <div className="flex shrink-0 items-center gap-0.5">
+                        {isPlatformHidden && status === 'signed-in' && (
+                            <span className="mr-1 rounded-full bg-[color-mix(in_srgb,var(--text-primary)_8%,transparent)] px-2 py-0.5 text-[10.5px] opacity-55">
+                                {t('account.platformHiddenBadge')}
+                            </span>
+                        )}
                         {(status === 'signed-in' || status === 'ran-out') && (
                             <button
                                 type="button"
@@ -149,13 +160,13 @@ const ProviderSection: React.FC<{
                                 <span>{t('account.manageShort')}</span>
                             </button>
                         )}
-                        {cards.length > 0
+                        {hasExpandableItems
                             ? <ExpandButton expanded={expanded} label={t('libraryList.togglePlaylists', { name: label })} onClick={() => toggle(provider.providerId, !expanded)} />
                             : statusKey && status !== 'ran-out' ? <span className="shrink-0 pr-2.5 text-[11px] opacity-40">{t(statusKey)}</span> : null}
                     </div>
                 )}
             />
-            {expanded && cards.map(card => {
+            {expanded && visibleCards.map(card => {
                 const collection = createOnlineGridViewCollection({ ...(card.raw as object), type: card.type }, provider.providerId);
                 return (
                     <Row
@@ -170,9 +181,35 @@ const ProviderSection: React.FC<{
                             useSearchNavigationStore.getState().hideSearchOverlay();
                             openFromSidebar(collection);
                         }}
+                        trailing={isHideableDirectoryItem(card) ? (
+                            <button
+                                type="button"
+                                onClick={event => {
+                                    event.stopPropagation();
+                                    toggleHidden(card);
+                                }}
+                                aria-label={t('libraryList.hidePlaylist', { name: card.name })}
+                                title={t('libraryList.hidePlaylist', { name: card.name })}
+                                className="mr-1 grid h-7 w-7 shrink-0 place-items-center rounded-full opacity-35 hover:bg-[color-mix(in_srgb,var(--text-primary)_10%,transparent)] hover:opacity-90"
+                            >
+                                <EyeOff size={14} />
+                            </button>
+                        ) : undefined}
                     />
                 );
             })}
+            {expanded && hiddenCards.length > 0 && (
+                <div className="pl-10 pr-2 py-1">
+                    <button
+                        type="button"
+                        onClick={() => hiddenCards.forEach(card => toggleHidden(card))}
+                        className="ph-press inline-flex items-center gap-1.5 rounded-full bg-[color-mix(in_srgb,var(--text-primary)_6%,transparent)] px-3 py-1 text-[11.5px] opacity-65 hover:opacity-100"
+                    >
+                        <Eye size={13} />
+                        <span>{t('libraryList.restoreHiddenPlaylists', { count: hiddenCards.length })}</span>
+                    </button>
+                </div>
+            )}
         </>
     );
 };
@@ -183,7 +220,7 @@ export const Sidebar: React.FC<{ home: LibraryHomeSurfaceProps; compact: boolean
     const tab = useSearchNavigationStore(state => state.homeViewTab);
     const isSearchOpen = useSearchNavigationStore(state => state.isSearchOpen);
     const openCollection = useListShellStore(state => state.openCollection);
-    const foliaExpanded = useListShellStore(state => state.expandedProviders['folia:'] ?? true);
+    const foliaExpanded = useListShellStore(state => state.expandedProviders['folia:'] ?? false);
     const toggle = useListShellStore(state => state.toggleProvider);
     const folia = useLibraryHomeFolia({ playlists: home.localPlaylists, localSongs: home.localSongs });
     const group = homeGroupOfTab(tab);

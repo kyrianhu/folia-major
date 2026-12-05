@@ -46,7 +46,7 @@ export const Group: React.FC<GroupProps> = ({ def, bare, action, preview, foot, 
                 )}
                 {children}
             </div>
-            {foot && <p className="mx-1 mt-2 text-xs leading-[18px] text-[color:var(--st-t3)]">{foot}</p>}
+            {foot && <p data-st-group-foot className="mx-1 mt-2 text-xs leading-[18px] text-[color:var(--st-t3)]">{foot}</p>}
         </SettingsAnchor>
     );
 };

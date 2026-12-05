@@ -47,7 +47,7 @@ const EXPAND_AFTER = 28;
 const NEAR_TOP = 44;
 const TOGGLE_COOLDOWN_MS = 280;
 
-const IGNORED_SCROLL_ANCESTOR = '[data-folia-settings-overlay], [data-folia-themed-overlay], [data-folia-command-overlay], [data-folia-studio-overlay], [data-phone-player], [data-phone-gliding="true"]';
+const IGNORED_SCROLL_ANCESTOR = '[data-folia-themed-overlay], [data-folia-command-overlay], [data-folia-studio-overlay], [data-phone-player], [data-phone-gliding="true"]';
 
 /** 仅响应资料库主体页面的纵向滚动，带防抖冷却，避免微小抖动引发底栏抽搐。 */
 const useCollapseOnScroll = (enabled: boolean): void => {
@@ -115,8 +115,8 @@ const PhoneDock: React.FC<{ home: LibraryHomeSurfaceProps | null; style: React.C
     const safeBottom = useSafeAreaStore(state => state.bottom);
     const viewport = useWindowWidth();
 
-    useCollapseOnScroll(hasSong && !settingsOpen);
-    const collapsed = usePhoneDockStore(state => state.collapsed) && hasSong && !settingsOpen;
+    useCollapseOnScroll(hasSong);
+    const collapsed = usePhoneDockStore(state => state.collapsed) && hasSong;
     const active: TabName = settingsOpen ? 'settings' : isSearchOpen ? 'search' : phoneTab;
     const activeIndex = Math.max(0, TABS.findIndex(tab => tab.name === active));
     const host = typeof document === 'undefined' ? null : document.querySelector('[data-folia-app-shell]') ?? document.body;
@@ -143,7 +143,7 @@ const PhoneDock: React.FC<{ home: LibraryHomeSurfaceProps | null; style: React.C
                 width: pillWidth,
                 height: pillHeight,
                 padding: pad,
-                zIndex: settingsOpen ? 102 : 91,
+                zIndex: 91,
                 contain: 'layout style',
                 transition: 'width 360ms cubic-bezier(0.32, 0.72, 0, 1), height 360ms cubic-bezier(0.32, 0.72, 0, 1), bottom 360ms cubic-bezier(0.32, 0.72, 0, 1)',
             }}

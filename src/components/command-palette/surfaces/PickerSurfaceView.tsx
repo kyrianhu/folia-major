@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { AudioLines, Check, CornerDownLeft, LayoutGrid, Wallpaper } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useIsPhoneViewport } from '../../../hooks/usePhoneViewport';
 import type { Theme, VisualizerBackgroundMode, VisualizerMode } from '../../../types';
 import { BackgroundModeGlyph, VisualizerModeGlyph } from '../../visualizer/modeGlyphs';
 import { getPickerModeLabel, readPickerMode } from '../commands/pickerOptions';
@@ -47,6 +48,7 @@ const PickerSurfaceView: React.FC<PickerSurfaceViewProps> = ({
     refocusInput,
 }) => {
     const { t } = useTranslation();
+    const isPhone = useIsPhoneViewport();
     const translate = (key: string, fallback?: string) => t(key, { defaultValue: fallback ?? key });
     const activeRowRef = useRef<HTMLButtonElement | null>(null);
 
@@ -69,6 +71,117 @@ const PickerSurfaceView: React.FC<PickerSurfaceViewProps> = ({
     const itemIdleBg = isDaylight ? 'hover:bg-black/5' : 'hover:bg-white/5';
     const header = HEADER[kind];
     const HeaderIcon = header.icon;
+
+    if (isPhone) {
+        return (
+            <div className="flex flex-col gap-2 pb-2">
+                <div className="flex items-center justify-between gap-2 px-1 pb-0.5">
+                    <span
+                        className="inline-flex min-w-0 items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium"
+                        style={{ backgroundColor: 'var(--ph-surface)', color: 'var(--ph-sheet-ink)' }}
+                    >
+                        <HeaderIcon size={13} style={{ color: theme.accentColor }} />
+                        <span className="truncate">
+                            {t('commandPalette.pickerCurrent', {
+                                defaultValue: 'Current: {{mode}}',
+                                mode: getPickerModeLabel(kind, currentMode, translate),
+                            })}
+                        </span>
+                    </span>
+                    {keepOpen && (
+                        <button
+                            type="button"
+                            role="switch"
+                            aria-checked={keepOpen.checked}
+                            disabled={isExecuting}
+                            onClick={() => keepOpen.onChange(!keepOpen.checked)}
+                            className="ph-press inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium transition-colors"
+                            style={{
+                                backgroundColor: keepOpen.checked
+                                    ? `color-mix(in srgb, ${theme.accentColor} 18%, transparent)`
+                                    : 'var(--ph-surface)',
+                                color: keepOpen.checked ? theme.accentColor : 'var(--ph-sheet-muted)',
+                            }}
+                        >
+                            <span>{t('commandPalette.pickerKeepOpen', 'Keep open after choosing')}</span>
+                            <span
+                                className="grid h-4 w-4 place-items-center rounded-full"
+                                style={{
+                                    backgroundColor: keepOpen.checked ? theme.accentColor : 'var(--ph-surface-strong)',
+                                    color: keepOpen.checked ? 'var(--text-on-accent, #ffffff)' : 'transparent',
+                                }}
+                            >
+                                <Check size={10} strokeWidth={3} />
+                            </span>
+                        </button>
+                    )}
+                </div>
+                <div className="flex flex-col gap-1.5">
+                    {matches.map((match, index) => {
+                        const isActive = index === activeIndex;
+                        const mode = readPickerMode(kind, match.command.id);
+                        const isSelected = mode === currentMode;
+                        return (
+                            <button
+                                key={match.command.id}
+                                ref={isSelected ? activeRowRef : undefined}
+                                type="button"
+                                data-picker-mode={mode}
+                                data-picker-active={isActive ? 'true' : 'false'}
+                                data-picker-selected={isSelected ? 'true' : 'false'}
+                                disabled={isExecuting}
+                                onClick={() => {
+                                    if (!isExecuting) {
+                                        setActiveIndex(index);
+                                        void executeMatch(index);
+                                    }
+                                }}
+                                className="ph-press flex w-full items-center gap-3.5 rounded-2xl border px-3.5 py-3 text-left transition-colors disabled:pointer-events-none disabled:opacity-50"
+                                style={{
+                                    backgroundColor: isSelected
+                                        ? `color-mix(in srgb, ${theme.accentColor} 12%, var(--ph-surface))`
+                                        : 'var(--ph-surface)',
+                                    borderColor: isSelected
+                                        ? `color-mix(in srgb, ${theme.accentColor} 38%, transparent)`
+                                        : 'var(--ph-border)',
+                                }}
+                            >
+                                <span
+                                    className="grid h-10 w-10 shrink-0 place-items-center rounded-xl"
+                                    style={{
+                                        backgroundColor: isSelected
+                                            ? `color-mix(in srgb, ${theme.accentColor} 18%, transparent)`
+                                            : 'var(--ph-surface-strong)',
+                                        color: theme.accentColor,
+                                    }}
+                                >
+                                    {kind === 'visualizer'
+                                        ? <VisualizerModeGlyph mode={mode as VisualizerMode} size={20} />
+                                        : <BackgroundModeGlyph mode={mode as VisualizerBackgroundMode} size={20} />}
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                    <span className="block truncate text-[15px] font-semibold leading-5" style={{ color: 'var(--ph-sheet-ink)' }}>
+                                        {match.command.title}
+                                    </span>
+                                    <span className="mt-0.5 line-clamp-2 block text-[12.5px] leading-[17px]" style={{ color: 'var(--ph-sheet-muted)' }}>
+                                        {match.command.description}
+                                    </span>
+                                </span>
+                                {isSelected && (
+                                    <span
+                                        className="grid h-6 w-6 shrink-0 place-items-center rounded-full"
+                                        style={{ backgroundColor: theme.accentColor, color: 'var(--text-on-accent, #ffffff)' }}
+                                    >
+                                        <Check size={14} strokeWidth={2.8} />
+                                    </span>
+                                )}
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div>

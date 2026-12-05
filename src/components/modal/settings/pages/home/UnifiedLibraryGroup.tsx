@@ -5,7 +5,7 @@ import { RotateCcw, Trash2 } from 'lucide-react';
 import { clearListening } from '../../../../../services/listening/listeningDatabase';
 import { useListeningStore } from '../../../../../services/listening/listeningRecorder';
 import { omni } from '../../../../../services/onlineMusic/omni';
-import { effectiveOrder, readySources, refreshUnifiedLibrary, startUnifiedTasks } from '../../../../../services/unifiedLibrary/unifiedLibrary';
+import { effectiveOrder, readySources, startUnifiedTasks } from '../../../../../services/unifiedLibrary/unifiedLibrary';
 import { useAudioSettingsStore } from '../../../../../stores/useAudioSettingsStore';
 import { useHiddenHomeSongsStore } from '../../../../../stores/useHiddenHomeSongsStore';
 import { setStatusMessage } from '../../../../../stores/useStatusMessageStore';
@@ -25,7 +25,6 @@ const O = {
     prefer: option(UNIFIED, 'unifiedPrefer', 'libraryList.preferLabel'),
     order: option(UNIFIED, 'unifiedOrder', 'libraryList.orderLabel'),
     quality: option(UNIFIED, 'unifiedQuality', 'libraryList.qualityLabel'),
-    scope: option(UNIFIED, 'unifiedScope', 'libraryList.scopeLabel'),
     match: option(UNIFIED, 'unifiedMatchOnline', 'libraryList.matchLabel'),
     names: option(UNIFIED, 'unifiedDomesticNames', 'libraryList.namesLabel'),
     restoreHiddenHome: option(UNIFIED, 'restoreHiddenHomeSongs', 'libraryList.restoreHiddenHome'),
@@ -41,8 +40,8 @@ const labelOf = (t: (key: string) => string, source: string): string => (
 export const UnifiedLibraryGroup: React.FC = () => {
     const { t } = useTranslation();
     const settings = useUnifiedLibrarySettingsStore(useShallow(state => ({
-        prefer: state.prefer, scope: state.scope, matchOnline: state.matchOnline, domesticNames: state.domesticNames,
-        setPrefer: state.setPrefer, setScope: state.setScope, setMatchOnline: state.setMatchOnline, setDomesticNames: state.setDomesticNames, setOrder: state.setOrder,
+        prefer: state.prefer, matchOnline: state.matchOnline, domesticNames: state.domesticNames,
+        setPrefer: state.setPrefer, setMatchOnline: state.setMatchOnline, setDomesticNames: state.setDomesticNames, setOrder: state.setOrder,
     })));
     // 平台先后跟着设置变（effectiveOrder 读 store）。
     useUnifiedLibrarySettingsStore(state => state.order);
@@ -87,19 +86,6 @@ export const UnifiedLibraryGroup: React.FC = () => {
                         { value: 'high', label: t('libraryList.qualityHigh') },
                         { value: 'lossless', label: t('libraryList.qualityLossless') },
                         { value: 'hires', label: t('libraryList.qualityHires') },
-                    ]}
-                />
-            </Row>
-            <Row option={O.scope} hint={t('libraryList.scopeHint')}>
-                <Segmented
-                    value={settings.scope}
-                    onChange={scope => {
-                        settings.setScope(scope);
-                        void refreshUnifiedLibrary(true);
-                    }}
-                    options={[
-                        { value: 'liked', label: t('libraryList.scopeLiked') },
-                        { value: 'owned', label: t('libraryList.scopeOwned') },
                     ]}
                 />
             </Row>

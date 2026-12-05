@@ -247,7 +247,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
             };
 
     return (
-        <div ref={containerRef} className={compact ? 'relative min-w-[136px] max-w-[240px]' : 'relative w-full'}>
+        <div ref={containerRef} data-custom-select-compact={compact ? 'true' : undefined} className={compact ? 'relative min-w-[136px] max-w-[240px]' : 'relative w-full'}>
             <button
                 ref={triggerRef}
                 type="button"

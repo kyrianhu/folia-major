@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { IS_ANDROID_WEBVIEW } from '../utils/platform';
 import { getStoredBoolean, getStoredString, setStoredBoolean, setStoredString } from './storagePrimitives';
 
 // src/stores/useUnifiedLibrarySettingsStore.ts
@@ -42,7 +43,8 @@ type UnifiedLibrarySettings = {
 export const useUnifiedLibrarySettingsStore = create<UnifiedLibrarySettings>(set => ({
     prefer: getStoredString(PREFER_KEY, 'quality') === 'order' ? 'order' : 'quality',
     order: readOrder(),
-    scope: getStoredString(SCOPE_KEY, 'liked') === 'owned' ? 'owned' : 'liked',
+    // 安卓端默认读取所有自建歌单和本地文件夹（可在资料库内按需隐藏单个歌单或整个平台）。
+    scope: IS_ANDROID_WEBVIEW ? 'owned' : (getStoredString(SCOPE_KEY, 'liked') === 'owned' ? 'owned' : 'liked'),
     matchOnline: getStoredBoolean(MATCH_KEY, false),
     domesticNames: getStoredBoolean(NAMES_KEY, false),
     setPrefer: prefer => {
