@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo, lazy, Suspense } from 'react';
-import { animate, AnimatePresence, motion, useTransform } from 'framer-motion';
+import { animate, AnimatePresence, motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft } from 'lucide-react';
 import { loadCachedOrFetchCover } from './services/coverCache';
@@ -214,8 +214,8 @@ import { runsOnWindows } from './utils/platform';
 import { useAndroidSystemBars } from './services/androidSystemBars';
 import { usePhonePlayerInUse, usePhonePlayerStore } from './components/phone-player/phonePlayerStore';
 import {
-    ANDROID_DRAWER_CLOSE, ANDROID_DRAWER_OPEN, APPLE_PLAYER_CLOSE_SPRING, APPLE_PLAYER_OPEN_SPRING,
-    getPhoneDrawerClosedY, phonePlayerSheetY,
+    APPLE_LATTICE_CLOSE_SPRING, APPLE_LATTICE_OPEN_SPRING, APPLE_PLAYER_CLOSE_SPRING, APPLE_PLAYER_OPEN_SPRING,
+    consumePhoneDrawerReleaseVelocity, PHONE_PLAYER_TRANSFORM_ORIGIN, phonePlayerProgress, usePhonePlayerCardMotion,
 } from './components/phone-player/phonePlayerMotion';
 import { useNativeBackButton } from './hooks/useNativeBackButton';
 import { useNativeMediaActions } from './hooks/useNativeMediaActions';
@@ -2506,8 +2506,8 @@ export default function App() {
     const holdsHomeForFlight = useMorphKeepsHost(currentView === 'lattice');
     // 手机全屏播放抽屉（浮在底部四页签 主页/搜索/资料库/设置 上方）：
     // - 底部四页签与底栏胶囊保持常驻挂载且不改 display/visibility/opacity，打开关闭抽屉零重绘零重建；
-    // - 播放抽屉的视觉舞台（z-[94]）与 HUD（z-[95]）共用唯一 GPU MotionValue（phonePlayerSheetY），
-    //   采用安卓桌面应用抽屉 Material 3 Emphasized 曲线翻上/收下，绝不脱节；
+    // - 遮罩（z-[93]）、视觉舞台（z-[94]）、HUD（z-[95]）与底栏迷你条共用唯一归一化 GPU 进度源（phonePlayerProgress），
+    //   以类 iOS Apple Music 流体阻尼弹簧从底部迷你条柔和绽放/收拢，支持随时打断与手势速度无缝接力；
     // - 抽屉收起后 WebGL 保持常驻但置为 paused + staticMode 极低功耗休眠，再次翻开零编译秒出画面。
     const reducePlayerSlideMotion = useReducedMotionFor('uiMicroMotion');
     const drawerPhase = usePhonePlayerStore(state => state.drawerPhase);
@@ -2522,34 +2522,39 @@ export default function App() {
         drawerAnimRef.current = null;
 
         if (!phonePlayerInUse) {
-            phonePlayerSheetY.set(0);
+            consumePhoneDrawerReleaseVelocity();
+            phonePlayerProgress.set(0);
             usePhonePlayerStore.getState().setDrawerPhase('closed');
             setPhoneLatticeEntering(false);
             return undefined;
         }
 
         if (currentView === 'lattice' && previous === 'home' && !reducePlayerSlideMotion) {
+            consumePhoneDrawerReleaseVelocity();
+            phonePlayerProgress.set(0);
+            usePhonePlayerStore.getState().setDrawerPhase('closed');
             setPhoneLatticeEntering(true);
-            const timer = window.setTimeout(() => setPhoneLatticeEntering(false), 360);
+            const timer = window.setTimeout(() => setPhoneLatticeEntering(false), 540);
             return () => window.clearTimeout(timer);
         }
         setPhoneLatticeEntering(false);
 
-        const closedY = getPhoneDrawerClosedY();
         if (currentView === 'player') {
+            consumePhoneDrawerReleaseVelocity();
             if (reducePlayerSlideMotion) {
-                phonePlayerSheetY.set(0);
+                phonePlayerProgress.set(1);
                 usePhonePlayerStore.getState().setDrawerPhase('open');
                 return undefined;
             }
-            if (previous !== 'player' && phonePlayerSheetY.get() <= 0) {
-                phonePlayerSheetY.set(closedY);
+            if (previous !== 'player' && phonePlayerProgress.get() >= 0.995) {
+                phonePlayerProgress.set(0);
             }
             usePhonePlayerStore.getState().setDrawerPhase('opening');
-            drawerAnimRef.current = animate(phonePlayerSheetY, 0, {
-                ...ANDROID_DRAWER_OPEN,
+            drawerAnimRef.current = animate(phonePlayerProgress, 1, {
+                ...APPLE_PLAYER_OPEN_SPRING,
                 onComplete: () => {
                     if (useAppViewStore.getState().view === 'player') {
+                        phonePlayerProgress.set(1);
                         usePhonePlayerStore.getState().setDrawerPhase('open');
                     }
                 },
@@ -2560,12 +2565,15 @@ export default function App() {
             };
         }
 
-        if (previous === 'player' && !reducePlayerSlideMotion && phonePlayerSheetY.get() < closedY - 2) {
+        const releaseVelocity = consumePhoneDrawerReleaseVelocity();
+        if (currentView !== 'lattice' && previous === 'player' && !reducePlayerSlideMotion && phonePlayerProgress.get() > 0.005) {
             usePhonePlayerStore.getState().setDrawerPhase('closing');
-            drawerAnimRef.current = animate(phonePlayerSheetY, closedY, {
-                ...ANDROID_DRAWER_CLOSE,
+            drawerAnimRef.current = animate(phonePlayerProgress, 0, {
+                ...APPLE_PLAYER_CLOSE_SPRING,
+                ...(releaseVelocity !== 0 ? { velocity: releaseVelocity } : null),
                 onComplete: () => {
                     if (useAppViewStore.getState().view !== 'player') {
+                        phonePlayerProgress.set(0);
                         usePhonePlayerStore.getState().setDrawerPhase('closed');
                     }
                 },
@@ -2576,28 +2584,16 @@ export default function App() {
             };
         }
 
-        phonePlayerSheetY.set(closedY);
+        phonePlayerProgress.set(0);
         usePhonePlayerStore.getState().setDrawerPhase('closed');
         return undefined;
     }, [currentView, phonePlayerInUse, reducePlayerSlideMotion]);
-
-    // 横竖屏切换或窗口高度变化时，确保收起态停泊在当前视口底边之外。
-    useEffect(() => {
-        if (!phonePlayerInUse) return undefined;
-        const onResize = () => {
-            if (usePhonePlayerStore.getState().drawerPhase === 'closed' && useAppViewStore.getState().view !== 'player') {
-                phonePlayerSheetY.set(getPhoneDrawerClosedY());
-            }
-        };
-        window.addEventListener('resize', onResize);
-        return () => window.removeEventListener('resize', onResize);
-    }, [phonePlayerInUse]);
 
     const isJustEnteringPhoneLattice = phonePlayerInUse && !reducePlayerSlideMotion && prevPhoneViewRef.current === 'home' && currentView === 'lattice';
     /** 手机上除进入全屏 Lattice 外，底部四个同级页签始终保活不卸载、不设 display:none，开关播放抽屉零重绘。 */
     const phoneKeepsHomeAlive = phonePlayerInUse && currentView !== 'lattice';
     const keepHomeDuringPhoneSlide = phoneKeepsHomeAlive || (phonePlayerInUse && (phoneLatticeEntering || isJustEnteringPhoneLattice));
-    const phonePlayerDragRadius = useTransform(phonePlayerSheetY, [0, 72], [0, 26]);
+    const phonePlayerCardMotion = usePhonePlayerCardMotion(reducePlayerSlideMotion);
     const isPhonePlayerShown = currentView === 'player';
     /** 手机上 Lattice 整页滑进滑出（翻牌交接时不滑，走交接自己的淡入淡出）。 */
     const phoneLatticeSlides = phonePlayerInUse && !reducePlayerSlideMotion && !wallHandoff.active;
@@ -3035,9 +3031,9 @@ export default function App() {
                         variants={phoneLatticeSlides ? undefined : WALL_LAYER}
                         custom={reduceLatticeMotion}
                         exit={phoneLatticeSlides
-                            ? { y: '100%', opacity: 1, transition: APPLE_PLAYER_CLOSE_SPRING }
+                            ? { y: '100%', opacity: 1, transition: APPLE_LATTICE_CLOSE_SPRING }
                             : wallHandoff.active ? { opacity: 0 } : 'gone'}
-                        transition={phoneLatticeSlides ? APPLE_PLAYER_OPEN_SPRING : {
+                        transition={phoneLatticeSlides ? APPLE_LATTICE_OPEN_SPRING : {
                             duration: wallHandoff.latticeOpacity
                                 ? wallHandoff.fadeSeconds
                                 : wallHandoff.active || reduceLatticeMotion ? 0 : 0.62,
@@ -3086,6 +3082,18 @@ export default function App() {
             {/* Folium `playback.surface`: a source's own picture under the player page, kept for the window's life. */}
             <SurfacePlaybackHost visible={currentView === 'player'} />
 
+            {/* 手机全屏播放抽屉背后的轻量 GPU 压暗遮罩：不缩放底部主页，避免触发 backdrop-filter 重算卡顿。 */}
+            {phonePlayerInUse && isPhonePlayerLayerActive && !reducePlayerSlideMotion && (
+                <motion.div
+                    aria-hidden
+                    className="pointer-events-none fixed inset-0 z-[93] bg-black"
+                    style={{
+                        opacity: phonePlayerCardMotion.scrimOpacity,
+                        willChange: 'opacity',
+                    }}
+                />
+            )}
+
             {/* --- VISUALIZER (Background Layer & Main Click Target) --- */}
             {/* 指针隐藏跟着控制栏的空闲时钟走，不另起一套计时：控件收起时页面上已经没有可点的东西，
                 所以指针一起消失；任何鼠标移动都会同时唤回两者。class 只挂在这个视觉层容器上，
@@ -3099,15 +3107,18 @@ export default function App() {
                 style={{
                     ...visualizerBackdropStyle(blursVisualizerBackdrop),
                     ...(phonePlayerInUse ? {
-                        y: phonePlayerSheetY,
-                        borderRadius: reducePlayerSlideMotion ? 0 : phonePlayerDragRadius,
+                        y: phonePlayerCardMotion.y,
+                        scale: phonePlayerCardMotion.scale,
+                        opacity: phonePlayerCardMotion.surfaceOpacity,
+                        borderRadius: phonePlayerCardMotion.borderRadius,
+                        transformOrigin: PHONE_PLAYER_TRANSFORM_ORIGIN,
                         backgroundColor: theme.backgroundColor,
-                        boxShadow: isPhonePlayerLayerActive ? '0 -14px 40px rgba(0, 0, 0, 0.32)' : undefined,
+                        boxShadow: isPhonePlayerLayerActive ? '0 -12px 44px rgba(0, 0, 0, 0.34)' : undefined,
                         visibility: isPhonePlayerLayerActive ? 'visible' : 'hidden',
                         pointerEvents: isPhonePlayerShown ? 'auto' : 'none',
                         touchAction: isPhonePlayerShown ? 'none' : undefined,
                         contain: 'strict',
-                        willChange: 'transform',
+                        willChange: 'transform, opacity',
                     } : null),
                 }}
                 onClick={handleContainerClick}

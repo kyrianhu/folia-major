@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { animate, AnimatePresence, motion, useTransform, type PanInfo } from 'framer-motion';
+import { animate, AnimatePresence, motion, type PanInfo } from 'framer-motion';
 import {
     ChevronDown, Disc3, Heart, ListMusic, ListOrdered, Loader2, Palette, Pause, Play,
     Repeat, Repeat1, Shuffle, SkipBack, SkipForward, SlidersHorizontal, Smartphone,
@@ -20,8 +20,9 @@ import { getContrastRatio } from '../../utils/themeColorMath';
 import PhoneLyrics from './PhoneLyrics';
 import PhonePlayerMoreSheet from './PhonePlayerMoreSheet';
 import {
-    ANDROID_DRAWER_SNAP_BACK, APPLE_SHEET_SPRING, applyPlayerPullDamping,
-    getPhoneDrawerClosedY, phonePlayerSheetY, triggerLightHaptic,
+    APPLE_PLAYER_SNAP_BACK_SPRING, APPLE_SHEET_SPRING, getPhoneDrawerDragRange,
+    PHONE_PLAYER_TRANSFORM_ORIGIN, phonePlayerProgress, setPhoneDrawerReleaseVelocity,
+    triggerLightHaptic, usePhonePlayerCardMotion,
 } from './phonePlayerMotion';
 import PhoneQueue from './PhoneQueue';
 import PhoneScrubber from './PhoneScrubber';
@@ -115,13 +116,15 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
         pointerId: number;
         startX: number;
         startY: number;
+        startProgress: number;
         lastY: number;
         lastTime: number;
         velocityY: number;
         locked: boolean;
     } | null>(null);
+    const snapBackAnimRef = useRef<{ stop: () => void } | null>(null);
     const lightHud = useMemo(() => isLightBackdrop(isDaylight, theme?.backgroundColor), [isDaylight, theme?.backgroundColor]);
-    const dragBorderRadius = useTransform(phonePlayerSheetY, [0, 72], [0, 26]);
+    const cardMotion = usePhonePlayerCardMotion(reduced);
 
     const isPlaying = playerState === PlayerState.PLAYING;
     const smallArt = coverUrl ? getSizedCoverUrl(coverUrl, 120) : null;
@@ -162,8 +165,10 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
 
     const suppressClickUntilRef = useRef(0);
 
-    // 离开播放抽屉时收起子抽屉并恢复系统栏/屏幕方向（位移由 App 统一驱动 phonePlayerSheetY）。
+    // 离开播放抽屉时收起子抽屉并恢复系统栏/屏幕方向（展开与收拢由 App 统一驱动 phonePlayerProgress）。
     useEffect(() => () => {
+        snapBackAnimRef.current?.stop();
+        snapBackAnimRef.current = null;
         usePhonePlayerStore.getState().closeSheet();
         setAndroidSystemBarsHidden(false);
         setAndroidScreenOrientation('auto');
@@ -205,15 +210,13 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
     }, []);
 
     // 全屏从上往下跟手滑动退出播放页：使用原生 touch 事件（passive: false + preventDefault），
-    // 防止 Android WebView 抢占手势触发 pointercancel；松手后按手指释放速度无缝接力滑出屏幕。
+    // 防止 Android WebView 抢占手势触发 pointercancel；松手后把释放速度交给 App 的关闭弹簧无缝接力缩回底部胶囊。
     useEffect(() => {
         if (reduced) return undefined;
         const PULL_IGNORE_SELECTOR = 'input, textarea, select, [role="slider"], [data-phone-scrubber], [data-phone-no-pull]';
         const TOP_OVERLAY_SELECTOR = '[data-folia-sheet="true"], [data-folia-command-overlay="true"], [data-folia-themed-overlay="true"], [data-folia-settings-subview-open="true"], [data-phone-player-sheet]';
-        let dismissing = false;
 
         const beginPull = (id: number, x: number, y: number, target: Element | null) => {
-            if (dismissing) return;
             const store = usePhonePlayerStore.getState();
             if (store.sheet !== 'none' || store.drawerPhase === 'closing' || store.drawerPhase === 'closed') return;
             if (document.querySelector(TOP_OVERLAY_SELECTOR)) return;
@@ -225,6 +228,7 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
                 pointerId: id,
                 startX: x,
                 startY: y,
+                startProgress: Math.max(0, Math.min(1, phonePlayerProgress.get())),
                 lastY: y,
                 lastTime: now,
                 velocityY: 0,
@@ -234,7 +238,7 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
 
         const movePull = (id: number, x: number, y: number, preventDefault?: () => void) => {
             const pull = pullStateRef.current;
-            if (!pull || pull.pointerId !== id || dismissing) return;
+            if (!pull || pull.pointerId !== id) return;
             const dx = x - pull.startX;
             const dy = y - pull.startY;
             if (!pull.locked) {
@@ -244,6 +248,10 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
                 }
                 if (dy > 8 && dy > Math.abs(dx) * 1.1) {
                     pull.locked = true;
+                    snapBackAnimRef.current?.stop();
+                    snapBackAnimRef.current = null;
+                    pull.startY = y;
+                    pull.startProgress = Math.max(0, Math.min(1, phonePlayerProgress.get()));
                     usePhonePlayerStore.getState().setDrawerPhase('dragging');
                 } else {
                     return;
@@ -253,40 +261,41 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
             const now = performance.now();
             const dt = Math.max(1, now - pull.lastTime);
             const instantV = ((y - pull.lastY) / dt) * 1000;
-            pull.velocityY = pull.velocityY * 0.4 + instantV * 0.6;
+            pull.velocityY = pull.velocityY * 0.35 + instantV * 0.65;
             pull.lastY = y;
             pull.lastTime = now;
-            phonePlayerSheetY.set(applyPlayerPullDamping(dy));
+            const dragRange = getPhoneDrawerDragRange();
+            const lockedDy = Math.max(0, y - pull.startY);
+            const nextProgress = Math.max(0, Math.min(1, pull.startProgress - lockedDy / dragRange));
+            phonePlayerProgress.set(nextProgress);
         };
 
         const endPull = (id: number, cancelled: boolean) => {
             const pull = pullStateRef.current;
-            if (!pull || pull.pointerId !== id || dismissing) return;
+            if (!pull || pull.pointerId !== id) return;
             pullStateRef.current = null;
             if (!pull.locked) return;
             suppressClickUntilRef.current = performance.now() + 300;
-            const currentY = phonePlayerSheetY.get();
-            if (!cancelled && (currentY > 95 || (currentY > 36 && pull.velocityY > 440))) {
-                dismissing = true;
+            const currentProgress = phonePlayerProgress.get();
+            const dragRange = getPhoneDrawerDragRange();
+            const progressVelocity = -Math.min(Math.max(pull.velocityY, -2400), 2600) / dragRange;
+            if (!cancelled && (currentProgress < 0.82 || (currentProgress < 0.94 && pull.velocityY > 380))) {
                 triggerLightHaptic(12);
+                setPhoneDrawerReleaseVelocity(Math.min(0, progressVelocity));
                 usePhonePlayerStore.getState().setDrawerPhase('closing');
-                const targetY = getPhoneDrawerClosedY();
-                const remaining = Math.max(40, targetY - currentY);
-                const duration = Math.min(0.24, Math.max(0.11, remaining / Math.max(pull.velocityY, 1800)));
-                animate(phonePlayerSheetY, targetY, {
-                    type: 'tween',
-                    duration,
-                    ease: [0.2, 0, 0, 1],
-                    onComplete: () => {
-                        dismissing = false;
-                        close();
-                    },
-                });
+                close();
                 return;
             }
-            animate(phonePlayerSheetY, 0, {
-                ...ANDROID_DRAWER_SNAP_BACK,
-                onComplete: () => usePhonePlayerStore.getState().setDrawerPhase('open'),
+            snapBackAnimRef.current?.stop();
+            snapBackAnimRef.current = animate(phonePlayerProgress, 1, {
+                ...APPLE_PLAYER_SNAP_BACK_SPRING,
+                velocity: progressVelocity,
+                onComplete: () => {
+                    snapBackAnimRef.current = null;
+                    if (usePhonePlayerStore.getState().drawerPhase === 'dragging') {
+                        usePhonePlayerStore.getState().setDrawerPhase('open');
+                    }
+                },
             });
         };
 
@@ -487,14 +496,17 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
             data-hud-tone={lightHud ? 'light' : 'dark'}
             className={`pp-root pointer-events-none fixed inset-0 z-[95] overflow-hidden ${lightHud ? 'is-light' : ''}`}
             style={{
-                y: phonePlayerSheetY,
-                borderRadius: reduced ? 0 : dragBorderRadius,
-                willChange: 'transform',
+                y: cardMotion.y,
+                scale: cardMotion.scale,
+                opacity: cardMotion.hudOpacity,
+                borderRadius: cardMotion.borderRadius,
+                transformOrigin: PHONE_PLAYER_TRANSFORM_ORIGIN,
+                willChange: 'transform, opacity',
                 touchAction: 'none',
             }}
         >
             <div className="relative h-full w-full">
-            <AnimatePresence>
+            <AnimatePresence initial={false}>
                 {chromeShown && (
                     <motion.div
                         key="hud"

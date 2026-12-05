@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { motion } from 'framer-motion';
 import { Disc3, Loader2, Pause, Play, SkipForward } from 'lucide-react';
 import type { SongResult } from '../../types';
 import { getSongArtistLabel } from '../../services/onlineMusic/songMetadata';
@@ -7,6 +8,7 @@ import { useSafeAreaStore } from '../../services/androidSystemBars';
 import { PHONE_DOCK, usePhoneDockStore } from '../../stores/usePhoneDockStore';
 import { formatSongName } from '../../utils/songNameFormatter';
 import type { TrackNavigation } from '../FloatingPlayerControls';
+import { usePhoneMiniPlayerOpacity } from '../phone-player/phonePlayerMotion';
 
 // src/components/docked-player/PhoneMiniPlayer.tsx
 // 手机上的迷你播放条（100% GPU 合成动画版）：
@@ -46,6 +48,7 @@ const PhoneMiniPlayer: React.FC<PhoneMiniPlayerProps> = ({
     const collapsed = hasTabDock && storeCollapsed;
     const safeBottom = useSafeAreaStore(state => state.bottom);
     const viewport = useViewportWidth();
+    const miniPlayerOpacity = usePhoneMiniPlayerOpacity();
 
     const full = Math.max(240, viewport - PHONE_DOCK.margin * 2);
     const dockBottom = safeBottom + PHONE_DOCK.bottomGap;
@@ -62,7 +65,7 @@ const PhoneMiniPlayer: React.FC<PhoneMiniPlayerProps> = ({
     };
 
     return (
-        <section
+        <motion.section
             aria-label={t('libraryList.expandPlayer')}
             data-docked-player
             data-docked-player-phone
@@ -74,6 +77,7 @@ const PhoneMiniPlayer: React.FC<PhoneMiniPlayerProps> = ({
                 bottom: targetBottom,
                 height: collapsed ? PHONE_DOCK.miniHeight - 2 : PHONE_DOCK.miniHeight,
                 color: 'var(--text-primary)',
+                opacity: miniPlayerOpacity,
                 zIndex: 90,
                 contain: 'layout style',
                 // 与 PhoneDock 走完全一致的 iOS 流体布局时序（360ms），确保任何一帧两者间距恒定为 8px，绝不碰撞重叠。
@@ -126,7 +130,7 @@ const PhoneMiniPlayer: React.FC<PhoneMiniPlayerProps> = ({
                     </button>
                 )}
             </div>
-        </section>
+        </motion.section>
     );
 };
 
