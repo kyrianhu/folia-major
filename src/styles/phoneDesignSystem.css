@@ -28,9 +28,9 @@
     --ph-border-strong: rgba(255, 255, 255, 0.20);
     --ph-scrim: rgba(0, 0, 0, 0.46);
 
-    /* 浮动栏材质（深色默认）：柔和磨砂 + 多层环境投影 + 顶部微光，无硬描边 */
-    --ph-chrome-bg: rgba(30, 32, 40, 0.84);
-    --ph-chrome-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.52), 0 3px 10px -2px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.11);
+    /* 浮动栏材质（深色默认）：通透液态磨砂渐变 + 多层环境投影 + 上下微光，保留 527 通透渐变质感 */
+    --ph-chrome-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(22, 24, 32, 0.34) 100%);
+    --ph-chrome-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.52), 0 3px 10px -2px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -1px 0 rgba(0, 0, 0, 0.22);
 
     /* 视觉播放页 HUD 胶囊（无 backdrop-filter：底层动画每帧重绘，避免 GPU 模糊重算） */
     --ph-hud-bg: rgba(18, 18, 22, 0.32);
@@ -40,7 +40,7 @@
     --ph-hud-border: rgba(255, 255, 255, 0.12);
 }
 
-/* 浅色 / 纯白主题：明亮干净的高对比不透明抽屉 + 柔雾环境阴影底栏（无硬描边） */
+/* 浅色 / 纯白主题：明亮不透明抽屉 + 通透液态玻璃渐变底栏（无硬描边，底层色彩可透过玻璃柔和显色） */
 html[data-folia-daylight='true'] {
     --ph-sheet: #ffffff;
     --ph-sheet-ink: #12141a;
@@ -50,8 +50,8 @@ html[data-folia-daylight='true'] {
     --ph-border: rgba(15, 23, 42, 0.10);
     --ph-border-strong: rgba(15, 23, 42, 0.18);
     --ph-scrim: rgba(15, 23, 42, 0.36);
-    --ph-chrome-bg: rgba(246, 247, 250, 0.90);
-    --ph-chrome-shadow: 0 10px 28px -4px rgba(15, 23, 42, 0.16), 0 3px 10px -1px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+    --ph-chrome-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.38) 0%, rgba(242, 245, 250, 0.18) 100%);
+    --ph-chrome-shadow: 0 10px 28px -4px rgba(15, 23, 42, 0.16), 0 3px 10px -1px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.92), inset 0 -1px 0 rgba(15, 23, 42, 0.05);
 }
 
 /* 统一触控反馈：纯 transform，零重排 */
@@ -69,8 +69,8 @@ html[data-folia-daylight='true'] {
     isolation: isolate;
     border-radius: var(--ph-radius-pill);
     background: var(--ph-chrome-bg);
-    -webkit-backdrop-filter: blur(18px) saturate(1.6);
-    backdrop-filter: blur(18px) saturate(1.6);
+    -webkit-backdrop-filter: blur(18px) saturate(1.75);
+    backdrop-filter: blur(18px) saturate(1.75);
     border: none;
     box-shadow: var(--ph-chrome-shadow);
 }

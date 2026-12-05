@@ -2,13 +2,13 @@
  * 手机排法样式：与 src/styles/phoneDesignSystem.css 共享同一套 --ph-* token 与材质。
  */
 
-/* 与 .ph-chrome 完全同源：柔和色调差 + 弥散环境阴影，无硬描边 */
+/* 与 .ph-chrome 完全同源：通透液态玻璃渐变 + 弥散环境阴影，无硬描边 */
 .phone-glass {
     isolation: isolate;
     border-radius: var(--ph-radius-pill);
     background: var(--ph-chrome-bg);
-    -webkit-backdrop-filter: blur(18px) saturate(1.6);
-    backdrop-filter: blur(18px) saturate(1.6);
+    -webkit-backdrop-filter: blur(18px) saturate(1.75);
+    backdrop-filter: blur(18px) saturate(1.75);
     border: none;
     box-shadow: var(--ph-chrome-shadow);
 }
