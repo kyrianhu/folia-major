@@ -2,7 +2,7 @@
   "appId": "top.izuna.foliamajor",
   "appName": "Folia",
   "webDir": "dist",
-  "loggingBehavior": "debug",
+  "loggingBehavior": "production",
   "backgroundColor": "#09090b",
   "android": {
     "allowMixedContent": true

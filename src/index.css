@@ -268,40 +268,6 @@ html[data-click-through='active'] body .click-through-interactive * {
   opacity: 1;
 }
 
-/* 思索：自动进入下一章的读条。走 CSS 而不是 React state：它每帧都在变，
-   进 state 等于让整个教程层按帧重渲染，正是 frontend-runtime-guardrails 要挡的形状。
-   时长由内联的 animation-duration 给，因为它是 DSL 里的一个常量。 */
-@keyframes ponder-next-cue-countdown {
-    from { transform: scaleX(0); }
-    to { transform: scaleX(1); }
-}
-
-.ponder-next-cue-countdown {
-    animation-name: ponder-next-cue-countdown;
-    animation-timing-function: linear;
-    animation-fill-mode: forwards;
-    transform-origin: left center;
-}
-
-/* 思索：骨架框逐个落位。
-
-   一进场整幅骨架整齐地出现在那里，读起来像一张静态插图；让它们按声明顺序错开几十毫秒
-   落位，眼睛才会跟着「先是这一页，再是页里的这几块」走一遍，和字幕的讲述顺序对上。
-
-   幅度压得很小：它是入场，不是表演，落位之后紧接着就是真正要看的那段演示。 */
-@keyframes ponder-skeleton-in {
-    from { opacity: 0; transform: scale(0.97); }
-    to { opacity: 1; transform: scale(1); }
-}
-
-.ponder-skeleton-in {
-    animation: ponder-skeleton-in var(--pd-dur-enter) var(--pd-ease-arrive) both;
-}
-
-:root[data-reduce-motion~='uiMicroMotion'] .ponder-skeleton-in {
-    animation: none;
-}
-
 /* 探索页：“换一批”时旧内容留在原地等新的，呼吸般地一明一暗表示正在读。
    其余的移动都在 src/components/app/home/explore/exploreMotion.ts。 */
 @keyframes explore-waiting {

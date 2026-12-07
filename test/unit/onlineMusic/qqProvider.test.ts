@@ -942,8 +942,10 @@ describe('qqProvider', () => {
         });
         expect(requestMock.mock.calls).toEqual([
             ['song_info', { songmid: '003rJSwm3TechU' }],
+            // Every level is asked at once (qqProvider.getAudioSource); the best one that has a URL is used.
             ['music_play', { songmid: '003rJSwm3TechU', mediaId: '001MediaMidFixture', quality: 'flac' }],
             ['music_play', { songmid: '003rJSwm3TechU', mediaId: '001MediaMidFixture', quality: '320' }],
+            ['music_play', { songmid: '003rJSwm3TechU', mediaId: '001MediaMidFixture', quality: '128' }],
         ]);
     });
 
@@ -1247,12 +1249,13 @@ describe('qqProvider', () => {
             // QQ has no other endpoint, and the next level would wait as long again.
             // transport 的超时：network，cause 上记着 timedOut（qqTransport.ts）。
             ['the request was not answered in time', () => new OnlineProviderError('network', `The request was not answered in ${QQ_ONLINE_REQUEST_LIMIT_MS / 1000} s`, 'qq', { timedOut: true })],
-        ])('stops at the first request where %s', async (_label, thrown) => {
+        ])('gives up at the first level where %s', async (_label, thrown) => {
             const error = thrown();
             requestMock.mockRejectedValue(error);
 
             await expect(qqProvider.playback!.getAudioSource(SONG, 'lossless')).rejects.toBe(error);
-            expect(requestMock).toHaveBeenCalledTimes(1);
+            // The levels are asked at once, so each was sent; the first one's answer decides.
+            expect(requestMock).toHaveBeenCalledTimes(3);
         });
 
         it('degrades past a network failure and returns the next quality that has a URL', async () => {
@@ -1265,7 +1268,7 @@ describe('qqProvider', () => {
                 fetchedAt: expect.any(Number),
                 quality: 'high',
             });
-            expect(requestMock).toHaveBeenCalledTimes(2);
+            expect(requestMock).toHaveBeenCalledTimes(3);
         });
 
         it('rethrows the very same auth-required instance from a lower quality', async () => {
@@ -1277,7 +1280,7 @@ describe('qqProvider', () => {
             const error = await qqProvider.playback!.getAudioSource(SONG, 'lossless').catch((thrown: unknown) => thrown);
 
             expect(error).toBe(authError);
-            expect(requestMock).toHaveBeenCalledTimes(2);
+            expect(requestMock).toHaveBeenCalledTimes(3);
         });
 
         // The backend's answer says more than a request that failed beside it.
@@ -1394,7 +1397,8 @@ describe('qqProvider', () => {
                 requestMock.mockResolvedValueOnce(EMPTY_PLAY_LINK).mockRejectedValueOnce(wait);
 
                 await expect(qqProvider.playback!.getAudioSource(SONG, 'lossless')).rejects.toBe(wait);
-                expect(levelsAsked()).toEqual(['flac', '320']);
+                // All levels were asked at once; the wait still ends it (no preview is asked after it).
+                expect(levelsAsked()).toEqual(['flac', '320', '128']);
             });
         });
 

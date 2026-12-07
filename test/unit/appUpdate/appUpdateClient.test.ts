@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideAppUpdate, extractAndroidIteration, normalizeGitHubRelease, appUpdateSources, type AppUpdateInfo } from '../../../src/services/appUpdate/appUpdateClient';
+import { decideAppUpdate, extractAndroidIteration, normalizeGitHubRelease, pickLatestAndroidRelease, appUpdateSources, type AppUpdateInfo } from '../../../src/services/appUpdate/appUpdateClient';
 
 // test/unit/appUpdate/appUpdateClient.test.ts
 // 更新清单的解析与判定：不可信的字段要丢掉，强制 / 跳过 / 不提示的边界用纯函数钉住。
@@ -36,6 +36,20 @@ describe('normalizeAppUpdate', () => {
     it('ignores nightly tags and releases without an APK', () => {
         expect(normalizeGitHubRelease({ tag_name: 'limo', assets: [] })).toBeNull();
         expect(normalizeGitHubRelease({ tag_name: 'v0.7.29-android.486', assets: [{ name: 'notes.txt' }] })).toBeNull();
+    });
+
+    it('reads releases from kyrianhu/folia-major and picks the newest Android one from the list', () => {
+        expect(appUpdateSources().metadata.at(-1)).toBe('https://api.github.com/repos/kyrianhu/folia-major/releases?per_page=20');
+        const apk = (tag: string) => [{ name: `Folia-Android-${tag}.apk`, size: 1, browser_download_url: `https://github.com/kyrianhu/folia-major/releases/download/${tag}/a.apk` }];
+        const picked = pickLatestAndroidRelease([
+            { tag_name: 'v0.8.3', assets: [{ name: 'Folia ovO-0.8.3-arm64.dmg', browser_download_url: 'https://example.test/a.dmg' }] },
+            { tag_name: 'v0.8.2-android.545', prerelease: true, assets: apk('v0.8.2-android.545') },
+            { tag_name: 'v0.8.2-android.544', draft: true, assets: apk('v0.8.2-android.544') },
+            { tag_name: 'v0.8.2-android.541', assets: apk('v0.8.2-android.541') },
+            { tag_name: 'v0.8.2-android.532', assets: apk('v0.8.2-android.532') },
+        ]);
+        expect(picked).toMatchObject({ versionCode: 541, versionName: '0.8.2-android.541' });
+        expect(pickLatestAndroidRelease([])).toBeNull();
     });
 
 });

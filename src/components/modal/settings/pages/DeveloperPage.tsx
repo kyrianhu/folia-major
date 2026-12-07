@@ -1,5 +1,5 @@
 import React, { useSyncExternalStore } from 'react';
-import { FolderOpen } from 'lucide-react';
+import { FolderOpen, Share2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import ConsoleLogPanel from '../../../shared/ConsoleLogPanel';
 import {
@@ -9,7 +9,8 @@ import {
     subscribeToDebugModule,
     type DebugLogMode,
 } from '../../../../services/debug/debugModule';
-import { isConsoleCaptureEnabled, setConsoleCaptureEnabled, subscribeToConsoleLog } from '../../../../utils/consoleLogBuffer';
+import { exportDiagnosticReport } from '../../../../services/exportDiagnosticReport';
+import { formatConsoleLog, getConsoleLogEntries, isConsoleCaptureEnabled, setConsoleCaptureEnabled, subscribeToConsoleLog } from '../../../../utils/consoleLogBuffer';
 import { Button, Group, Keys, Reveal, Row, Segmented, Toggle, option, useSettingsKitTheme, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
 
 // src/components/modal/settings/pages/DeveloperPage.tsx
@@ -18,14 +19,20 @@ import { Button, Group, Keys, Reveal, Row, Segmented, Toggle, option, useSetting
 // session log (with the log itself to read, filter and copy) and the memory monitor. The packaged
 // desktop app has no console, so this page and the two shortcuts printed on it are the way in.
 // The log viewer is the panel the Alt+Shift+D overlay also shows (shared/ConsoleLogPanel).
+//
+// 安卓（手机）上没有键盘快捷键、写不了日志文件、也没有内存监控（都只有桌面版的主进程做得到），
+// 这几行在那里不画，换成「导出日志」：把记下的运行日志写成 txt，直接拉起系统分享面板。
 
 const TOOLS: SettingsGroupDef = { id: 'developerTools', titleKey: 'options.developerTools' };
 
+const isDesktopApp = () => typeof window !== 'undefined' && Boolean(window.electron);
+
 const O = {
     sessionLog: option(TOOLS, 'consoleLogCapture', 'options.consoleLogCapture'),
-    logToFile: option(TOOLS, 'debugLogsToFile', 'options.debugLogsToFile'),
-    memoryMonitor: option(TOOLS, 'memoryMonitor', 'options.memoryMonitor'),
-    memoryInterval: option(TOOLS, 'memoryMonitorInterval', 'options.memoryMonitorInterval'),
+    logToFile: option(TOOLS, 'debugLogsToFile', 'options.debugLogsToFile', { electronOnly: true }),
+    exportLog: option(TOOLS, 'exportConsoleLog', 'options.exportConsoleLog', { available: () => !isDesktopApp() }),
+    memoryMonitor: option(TOOLS, 'memoryMonitor', 'options.memoryMonitor', { electronOnly: true }),
+    memoryInterval: option(TOOLS, 'memoryMonitorInterval', 'options.memoryMonitorInterval', { electronOnly: true }),
 };
 
 export const OPTIONS: SettingsOptionDef[] = Object.values(O);
@@ -36,6 +43,22 @@ const MEMORY_INTERVAL_CHOICES = MEMORY_INTERVALS_MS.map(interval => ({ value: St
 /** Where a recording is written: a path has no spaces, so it may break anywhere. */
 const filePath = (path: string | null) => path && <span className="break-all">{path}</span>;
 
+/** 导出的日志正文：开头几行说明是哪个版本、哪台机器、什么时候导的，下面是记下的全部日志。 */
+const buildLogExport = (): string => {
+    const entries = getConsoleLogEntries();
+    const version = typeof __APP_VERSION__ === 'undefined' ? 'unknown' : __APP_VERSION__;
+    const head = [
+        `Folia ${version}`,
+        `Exported: ${new Date().toISOString()}`,
+        `User agent: ${typeof navigator === 'undefined' ? 'unknown' : navigator.userAgent}`,
+        `Lines: ${entries.length}`,
+        '',
+    ];
+    return `${head.join('\n')}${formatConsoleLog(entries)}\n`;
+};
+
+type ExportState = 'idle' | 'working' | 'shared' | 'downloaded' | 'failed';
+
 const DeveloperPage: React.FC = () => {
     const { t } = useTranslation();
     const { isDaylight } = useSettingsKitTheme();
@@ -43,58 +66,89 @@ const DeveloperPage: React.FC = () => {
     // did not change with it.
     const capturing = useSyncExternalStore(subscribeToConsoleLog, isConsoleCaptureEnabled);
     const debug = useSyncExternalStore(subscribeToDebugModule, getDebugModuleSnapshot);
+    const desktop = isDesktopApp();
+    const [exportState, setExportState] = React.useState<ExportState>('idle');
     const modeChoices: Array<{ value: DebugLogMode; label: string }> = [
         { value: 'append', label: t('options.debugLogModeAppend') },
         { value: 'overwrite', label: t('options.debugLogModeOverwrite') },
     ];
 
+    const exportLog = async () => {
+        setExportState('working');
+        try {
+            const result = await exportDiagnosticReport(buildLogExport(), t('options.exportConsoleLog'), 'folia-log');
+            setExportState(result === 'cancelled' ? 'idle' : result);
+        } catch (error) {
+            console.warn('[Settings] log:export-failed', error);
+            setExportState('failed');
+        }
+        window.setTimeout(() => setExportState('idle'), 2400);
+    };
+    const exportLabel = exportState === 'working' ? t('options.exportConsoleLogWorking')
+        : exportState === 'shared' ? t('help.exportDiagnosticsShared')
+            : exportState === 'downloaded' ? t('help.exportDiagnosticsDownloaded')
+                : exportState === 'failed' ? t('help.exportDiagnosticsFailed')
+                    : t('options.exportConsoleLogAction');
+
     return (
         <Group def={TOOLS} bare foot={t('options.consoleLogConvention')}>
             <Row option={O.sessionLog} hint={t('options.consoleLogCaptureDesc')}>
-                <Keys keys={['Alt', 'Shift', 'D']} />
+                {desktop && <Keys keys={['Alt', 'Shift', 'D']} />}
                 <Toggle checked={capturing} onChange={setConsoleCaptureEnabled} />
             </Row>
             {/* With the session log off nothing is kept, so there is nothing to write or to read. */}
             <Reveal when={capturing}>
-                <Row sub desktopOnly option={O.logToFile} hint={filePath(debug.runtimeFile ?? debug.logsRoot)}>
-                    <Button icon={FolderOpen} tip={t('options.debugLogsOpenFolder')} onClick={() => void openDebugLogsFolder('runtime')} />
-                    <Segmented
-                        value={debug.runtimeLogMode}
-                        options={modeChoices}
-                        onChange={mode => void setDebugModuleState({ runtimeLogMode: mode })}
-                        disabled={!debug.available || !debug.runtimeLogEnabled}
-                    />
-                    <Toggle checked={debug.runtimeLogEnabled} onChange={enabled => void setDebugModuleState({ runtimeLogEnabled: enabled })} />
-                </Row>
+                {desktop ? (
+                    <Row sub option={O.logToFile} hint={filePath(debug.runtimeFile ?? debug.logsRoot)}>
+                        <Button icon={FolderOpen} tip={t('options.debugLogsOpenFolder')} onClick={() => void openDebugLogsFolder('runtime')} />
+                        <Segmented
+                            value={debug.runtimeLogMode}
+                            options={modeChoices}
+                            onChange={mode => void setDebugModuleState({ runtimeLogMode: mode })}
+                            disabled={!debug.available || !debug.runtimeLogEnabled}
+                        />
+                        <Toggle checked={debug.runtimeLogEnabled} onChange={enabled => void setDebugModuleState({ runtimeLogEnabled: enabled })} />
+                    </Row>
+                ) : (
+                    <Row sub option={O.exportLog} hint={t('options.exportConsoleLogDesc')}>
+                        <Button icon={Share2} onClick={() => void exportLog()} disabled={exportState === 'working'}>
+                            {exportLabel}
+                        </Button>
+                    </Row>
+                )}
                 <Row below={<ConsoleLogPanel isDaylight={isDaylight} className="rounded-lg bg-[var(--st-pv)]" listMaxHeightClass="max-h-[22rem]" />} />
             </Reveal>
 
-            <Row desktopOnly option={O.memoryMonitor} hint={t('options.memoryMonitorDesc')}>
-                <Keys keys={['Alt', 'Shift', 'M']} />
-                <Toggle checked={debug.memoryMonitorEnabled} onChange={enabled => void setDebugModuleState({ memoryMonitorEnabled: enabled })} />
-            </Row>
-            {/* No samples are taken with the monitor off, so no file is written and no interval runs. */}
-            <Reveal when={debug.memoryMonitorEnabled}>
-                {/* Named by `label`, not an option: the search already lists 写入本地文件 once, for the row above. */}
-                <Row sub desktopOnly label={t('options.debugLogsToFile')} hint={filePath(debug.memoryFile ?? debug.logsRoot)}>
-                    <Button icon={FolderOpen} tip={t('options.debugLogsOpenFolder')} onClick={() => void openDebugLogsFolder('memory')} />
-                    <Segmented
-                        value={debug.memoryLogMode}
-                        options={modeChoices}
-                        onChange={mode => void setDebugModuleState({ memoryLogMode: mode })}
-                        disabled={!debug.available || !debug.memoryLogEnabled}
-                    />
-                    <Toggle checked={debug.memoryLogEnabled} onChange={enabled => void setDebugModuleState({ memoryLogEnabled: enabled })} />
-                </Row>
-                <Row sub desktopOnly option={O.memoryInterval}>
-                    <Segmented
-                        value={String(debug.memoryIntervalMs)}
-                        options={MEMORY_INTERVAL_CHOICES}
-                        onChange={interval => void setDebugModuleState({ memoryIntervalMs: Number(interval) })}
-                        disabled={!debug.available}
-                    />
-                </Row>
-            </Reveal>
+            {desktop && (
+                <>
+                    <Row option={O.memoryMonitor} hint={t('options.memoryMonitorDesc')}>
+                        <Keys keys={['Alt', 'Shift', 'M']} />
+                        <Toggle checked={debug.memoryMonitorEnabled} onChange={enabled => void setDebugModuleState({ memoryMonitorEnabled: enabled })} />
+                    </Row>
+                    {/* No samples are taken with the monitor off, so no file is written and no interval runs. */}
+                    <Reveal when={debug.memoryMonitorEnabled}>
+                        {/* Named by `label`, not an option: the search already lists 写入本地文件 once, for the row above. */}
+                        <Row sub label={t('options.debugLogsToFile')} hint={filePath(debug.memoryFile ?? debug.logsRoot)}>
+                            <Button icon={FolderOpen} tip={t('options.debugLogsOpenFolder')} onClick={() => void openDebugLogsFolder('memory')} />
+                            <Segmented
+                                value={debug.memoryLogMode}
+                                options={modeChoices}
+                                onChange={mode => void setDebugModuleState({ memoryLogMode: mode })}
+                                disabled={!debug.available || !debug.memoryLogEnabled}
+                            />
+                            <Toggle checked={debug.memoryLogEnabled} onChange={enabled => void setDebugModuleState({ memoryLogEnabled: enabled })} />
+                        </Row>
+                        <Row sub option={O.memoryInterval}>
+                            <Segmented
+                                value={String(debug.memoryIntervalMs)}
+                                options={MEMORY_INTERVAL_CHOICES}
+                                onChange={interval => void setDebugModuleState({ memoryIntervalMs: Number(interval) })}
+                                disabled={!debug.available}
+                            />
+                        </Row>
+                    </Reveal>
+                </>
+            )}
         </Group>
     );
 };

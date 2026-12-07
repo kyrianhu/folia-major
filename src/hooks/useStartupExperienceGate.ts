@@ -4,24 +4,16 @@ import { skipsStartupExperience } from '../dev/devLaunchFlags';
 import { hasOnboardingLibrarySuiteChoice } from '../library/app/librarySuiteChoice';
 import { requestPlaybackEntryViewPrompt, usePlaybackEntryViewStore } from '../stores/usePlaybackEntryViewStore';
 import { loadSourcesOnboarding, useSourcesOnboardingStore } from '../components/modal/playback-entry-view/sourcesOnboarding';
-import { useSettingsModalStore } from '../stores/useSettingsModalStore';
 import { loadLocalFolderAccessCheck, openLocalFolderAccessPrompt, useLocalFolderAccessStore } from '../components/local-folder-access/localFolderAccessCheck';
 
 // src/hooks/useStartupExperienceGate.ts
 
 const LAST_SEEN_RELEASE_NOTES_VERSION_STORAGE_KEY = 'folia_last_seen_guide_version';
 
-export type StartupExperienceStep = 'release-notes' | 'playback-entry-view' | 'ponder' | 'local-folder-access' | null;
+export type StartupExperienceStep = 'release-notes' | 'playback-entry-view' | 'local-folder-access' | null;
 
 type StartupExperienceState = {
     isCurrentRelease: boolean;
-    /** Ponder onboarding was completed in some version (it is shown once per install). */
-    hasSeenPonder: boolean;
-    /**
-     * Ponder onboarding was completed in this version. It is the last startup step and nothing else opens it,
-     * so this means the whole sequence already ran for this release.
-     */
-    hasFinishedThisRelease: boolean;
     hasSeenReleaseNotes: boolean;
     isReleaseNotesOpen: boolean;
     hasChosenPlaybackEntryView: boolean;
@@ -36,7 +28,6 @@ type StartupExperienceState = {
      */
     needsSourcesPrompt: boolean;
     isPlaybackEntryViewPromptOpen: boolean;
-    isPonderOnboardingOpen: boolean;
     /**
      * Imported folders can no longer be reached and the one-time page asking for them again is still owed
      * (localFolderAccessCheck.ts). Not gated by the release: it is the last step whenever it is owed.
@@ -48,25 +39,21 @@ type StartupExperienceState = {
 /** Chooses the next blocking surface while ensuring that two startup dialogs never overlap. */
 export const resolveStartupExperienceStep = ({
     isCurrentRelease,
-    hasSeenPonder,
-    hasFinishedThisRelease,
     hasSeenReleaseNotes,
     isReleaseNotesOpen,
     hasChosenPlaybackEntryView,
     needsLibrarySuitePrompt,
     needsSourcesPrompt,
     isPlaybackEntryViewPromptOpen,
-    isPonderOnboardingOpen,
     needsLocalFolderAccessPrompt,
     isLocalFolderAccessPromptOpen,
 }: StartupExperienceState): StartupExperienceStep => {
-    if (isReleaseNotesOpen || isPlaybackEntryViewPromptOpen || isPonderOnboardingOpen || isLocalFolderAccessPromptOpen) {
+    if (isReleaseNotesOpen || isPlaybackEntryViewPromptOpen || isLocalFolderAccessPromptOpen) {
         return null;
     }
-    // The release sequence (notes, the playback choice, the Ponder gate) only runs on the release that auto-opens
-    // it, and not again once finished. Release notes are per version; the playback choice and the Ponder gate are
-    // once per install, so having finished Ponder must not suppress a later release's notes.
-    const releaseDue = isCurrentRelease && !hasFinishedThisRelease;
+    // The release sequence (notes, then the playback choice) only runs on the release that auto-opens it. Release
+    // notes are per version; the playback choice is once per install.
+    const releaseDue = isCurrentRelease;
     if (releaseDue && !hasSeenReleaseNotes) {
         return 'release-notes';
     }
@@ -75,7 +62,6 @@ export const resolveStartupExperienceStep = ({
     if ((releaseDue && !hasChosenPlaybackEntryView) || needsLibrarySuitePrompt || needsSourcesPrompt) {
         return 'playback-entry-view';
     }
-    if (releaseDue && !hasSeenPonder) return 'ponder';
     return needsLocalFolderAccessPrompt ? 'local-folder-access' : null;
 };
 
@@ -87,14 +73,11 @@ const readLastSeenReleaseNotesVersion = (): string | null => (
 
 /**
  * Runs the first-launch sequence: release notes, the choice prompt (the sources a fresh profile uses, library
- * interface, then playback destination), then the Ponder shortcut gate, and last the one-time page asking again for
+ * interface, then playback destination), and last the one-time page asking again for
  * imported folders that can no longer be reached. The prompt is gated by the playback
  * choice alone, so installs that answered the older single-page prompt are not asked again.
  */
 export const useStartupExperienceGate = () => {
-    const lastSeenPonderVersion = useSettingsModalStore(state => state.lastSeenGuideVersion);
-    const isPonderOnboardingOpen = useSettingsModalStore(state => state.isUserGuideModalOpen);
-    const setIsPonderOnboardingOpen = useSettingsModalStore(state => state.setIsUserGuideModalOpen);
     const hasChosenPlaybackEntryView = usePlaybackEntryViewStore(state => state.hasChosenPlaybackEntryView);
     const hasSeenLibrarySuitePrompt = usePlaybackEntryViewStore(state => state.hasSeenLibrarySuitePrompt);
     const needsLibrarySuitePrompt = hasOnboardingLibrarySuiteChoice() && !hasSeenLibrarySuitePrompt;
@@ -110,15 +93,12 @@ export const useStartupExperienceGate = () => {
     // Dev shortcut (devLaunchFlags.ts): nothing opens and nothing is marked seen, so turning it off brings the sequence back.
     const nextStep = skipsStartupExperience ? null : resolveStartupExperienceStep({
         isCurrentRelease: Boolean(appVersion && USER_GUIDE_AUTO_OPEN_VERSION === appVersion),
-        hasSeenPonder: lastSeenPonderVersion !== null,
-        hasFinishedThisRelease: Boolean(appVersion && lastSeenPonderVersion === appVersion),
         hasSeenReleaseNotes: Boolean(appVersion && lastSeenReleaseNotesVersion === appVersion),
         isReleaseNotesOpen,
         hasChosenPlaybackEntryView,
         needsLibrarySuitePrompt,
         needsSourcesPrompt,
         isPlaybackEntryViewPromptOpen,
-        isPonderOnboardingOpen,
         needsLocalFolderAccessPrompt,
         isLocalFolderAccessPromptOpen,
     });
@@ -143,12 +123,10 @@ export const useStartupExperienceGate = () => {
                 withSources: sourcesOnboardingStatus === 'owed',
                 withLibrarySuite: hasOnboardingLibrarySuiteChoice(),
             });
-        } else if (nextStep === 'ponder') {
-            setIsPonderOnboardingOpen(true);
         } else if (nextStep === 'local-folder-access') {
             openLocalFolderAccessPrompt();
         }
-    }, [nextStep, sourcesOnboardingStatus, setIsPonderOnboardingOpen]);
+    }, [nextStep, sourcesOnboardingStatus]);
 
     const closeReleaseNotes = useCallback(() => {
         if (appVersion) {

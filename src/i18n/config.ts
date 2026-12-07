@@ -1,20 +1,12 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import en from './locales/en.ts';
 import zhCN from './locales/zh-CN.ts';
-import zhTW from 'virtual:folia-locale-zh-TW';
-import ind from './locales/in.ts';
-import vi from './locales/vi.ts';
 import { resolveMissingTranslation } from './missingTranslation';
 import { isPerfCheckSurface } from '../utils/appSurface';
 
 /*
  * Chinese fallback for keys the active locale does not contain.
- * zh-CN is flattened when this module loads into one dotted-key map, which
- * parseMissingKeyHandler reads through resolveMissingTranslation. A repeated
- * path keeps the position of its first write and the value of its last write.
- * Arrays are indexed (`items.0`); empty objects add no keys; other leaves
- * are String(value).
+ * Lazily flattened on first missing-key lookup instead of eagerly scanning 7900+ keys at module boot.
  */
 export function flattenLocale(obj: Record<string, any>, prefix = ''): Record<string, string> {
   const result: Record<string, string> = {};
@@ -32,10 +24,31 @@ export function flattenLocale(obj: Record<string, any>, prefix = ''): Record<str
   return result;
 }
 
-const ZH_FALLBACKS: Record<string, string> = flattenLocale(zhCN);
+let cachedZhFallbacks: Record<string, string> | null = null;
+const getZhFallbacks = (): Record<string, string> => {
+  if (!cachedZhFallbacks) cachedZhFallbacks = flattenLocale(zhCN);
+  return cachedZhFallbacks;
+};
 
 export type AppLanguagePreference = 'system' | 'en' | 'zh-CN' | 'zh-TW' | 'in' | 'vi';
+type SupportedLanguage = Exclude<AppLanguagePreference, 'system'>;
 export const APP_LANGUAGE_STORAGE_KEY = 'folia_app_language';
+
+const loadedLocales = new Set<SupportedLanguage>(['zh-CN']);
+
+/** 按需动态加载非默认语言包，冷启动只解析当前使用的语言，避免同步解析全部 3 万行多语字典。 */
+const ensureLocaleLoaded = async (lang: SupportedLanguage): Promise<void> => {
+  // 英文是繁中 / 印尼语 / 越南语缺词时的退路（fallbackLng），跟它们一起装上；只用简中的人不装。
+  if (lang !== 'zh-CN' && lang !== 'en') await ensureLocaleLoaded('en');
+  if (loadedLocales.has(lang)) return;
+  let bundle: Record<string, any>;
+  if (lang === 'en') bundle = (await import('./locales/en.ts')).default;
+  else if (lang === 'zh-TW') bundle = (await import('virtual:folia-locale-zh-TW')).default;
+  else if (lang === 'in') bundle = (await import('./locales/in.ts')).default;
+  else bundle = (await import('./locales/vi.ts')).default;
+  i18n.addResourceBundle(lang, 'translation', bundle, true, true);
+  loadedLocales.add(lang);
+};
 
 const isSupportedManualLanguage = (value: string | null | undefined): value is Exclude<AppLanguagePreference, 'system'> => (
   value === 'en' || value === 'zh-CN' || value === 'zh-TW' || value === 'in' || value === 'vi'
@@ -125,36 +138,41 @@ const detectSystemLanguage = (): Exclude<AppLanguagePreference, 'system'> => (
   normalizeSupportedLanguage(typeof navigator !== 'undefined' ? (navigator.languages?.[0] ?? navigator.language) : 'en')
 );
 
+const initialResolvedLanguage: SupportedLanguage = initialLanguagePreference === 'system'
+  ? detectSystemLanguage()
+  : initialLanguagePreference;
+
 i18n
   .use(initReactI18next)
   .init({
     resources: {
-      en: {
-        translation: en
-      },
       'zh-CN': {
         translation: zhCN
-      },
-      'zh-TW': {
-        translation: zhTW
-      },
-      in: {
-        translation: ind
-      },
-      vi: {
-        translation: vi
       }
     },
+    // 退路仍是英文（与懒加载之前一致）；英文包没装上时（只用简中），缺的词由下面的中文兜底补。
     fallbackLng: 'en',
     parseMissingKeyHandler: (key: string, defaultValue?: string): string => (
-      resolveMissingTranslation(ZH_FALLBACKS, key, defaultValue)
+      resolveMissingTranslation(getZhFallbacks(), key, defaultValue)
     ),
     supportedLngs: ['en', 'zh-CN', 'zh-TW', 'in', 'vi'],
-    lng: initialLanguagePreference === 'system' ? detectSystemLanguage() : initialLanguagePreference,
+    lng: initialResolvedLanguage,
     interpolation: {
       escapeValue: false
     }
   });
+
+/**
+ * 起始语言的包装好并切过去之后才 resolve；首屏渲染等它（bootstrap.tsx），
+ * 免得选了英文等语言的人启动时先看到一闪中文。简中不用等。
+ */
+export const initialLocaleReady: Promise<void> = initialResolvedLanguage === 'zh-CN'
+  ? Promise.resolve()
+  : ensureLocaleLoaded(initialResolvedLanguage)
+    .then(() => i18n.changeLanguage(initialResolvedLanguage))
+    .then(() => undefined, (error: unknown) => {
+      console.warn('[i18n] Failed to load the starting language:', error);
+    });
 
 /*
  * The Electron main process keeps its own tiny locale table for the tray menu and
@@ -187,6 +205,7 @@ export const applyAppLanguagePreference = async (
   }
 
   const nextLanguage = preference === 'system' ? detectSystemLanguage() : preference;
+  await ensureLocaleLoaded(nextLanguage);
   await i18n.changeLanguage(nextLanguage);
   if (typeof window !== 'undefined') {
     await window.electron?.setAppLocale?.(nextLanguage);

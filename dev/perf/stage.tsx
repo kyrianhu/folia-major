@@ -348,7 +348,6 @@ const Stage: React.FC<{ bridge: React.ReactNode }> = ({ bridge }) => {
             showTransparentWindowBorder={false}
             isPlayerView
             isTitlebarRevealed={false}
-            alwaysShowMainWindowTitlebar={false}
             isMainWindowClickThroughEnabled={false}
             showMainWindowClickThroughToggle={false}
             onToggleMainWindowClickThrough={noop}

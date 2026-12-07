@@ -27,10 +27,10 @@ const DIAGNOSTIC_FILE_BASENAME = 'folia-diagnostics';
 const pad = (value: number): string => String(value).padStart(2, '0');
 
 /** 本地时间戳文件名，便于用户按时间区分多次导出。 */
-export const buildDiagnosticFileName = (now: Date = new Date()): string => {
+export const buildDiagnosticFileName = (now: Date = new Date(), basename: string = DIAGNOSTIC_FILE_BASENAME): string => {
     const date = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
     const time = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-    return `${DIAGNOSTIC_FILE_BASENAME}-${date}-${time}.txt`;
+    return `${basename}-${date}-${time}.txt`;
 };
 
 const getNativePlugin = (): DiagnosticSharePlugin | null => {
@@ -60,14 +60,16 @@ const downloadFile = (filename: string, content: string): void => {
 /**
  * 把诊断报告导出成 txt 并打开系统分享。
  *
- * @param content 已经生成好的诊断报告正文
- * @param title   分享面板标题（来自界面文案）
+ * @param content  已经生成好的诊断报告正文
+ * @param title    分享面板标题（来自界面文案）
+ * @param basename 文件名前缀（「开发者 → 导出日志」用 folia-log）
  */
 export const exportDiagnosticReport = async (
     content: string,
     title: string,
+    basename: string = DIAGNOSTIC_FILE_BASENAME,
 ): Promise<DiagnosticExportResult> => {
-    const filename = buildDiagnosticFileName();
+    const filename = buildDiagnosticFileName(new Date(), basename);
     const plugin = getNativePlugin();
     if (typeof plugin?.shareTextFile === 'function') {
         await plugin.shareTextFile({ filename, content, title });

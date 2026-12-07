@@ -222,16 +222,6 @@ export function useSessionRestoreController({
                     return;
                 }
 
-                // Read at restore time rather than subscribed: this effect runs once, and the
-                // switch only ever has to answer for this one launch.
-                const autoPlayOnLaunch = useAudioSettingsStore.getState().autoPlayOnLaunch;
-                if (autoPlayOnLaunch) {
-                    // Arm before the source lands. The bridge's autoplay effect fires on the commit
-                    // that gives the deck its src, and it spends this flag there; setting it after
-                    // would miss that run and leave the deck buffered in silence.
-                    shouldAutoPlayRef.current = true;
-                }
-
                 let outcome: RestorePlaybackSourceOutcome = 'failed';
                 handedToSourceRestore = true;
                 try {

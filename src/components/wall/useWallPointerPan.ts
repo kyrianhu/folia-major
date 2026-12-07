@@ -53,7 +53,8 @@ export const useWallPointerPan = ({
         const next = { ...cameraRef.current, x, y };
         const visible = getWorldBounds(next, viewportRef.current);
         const culled = boundsRef.current;
-        const padding = overscan - CULL_EDGE_MARGIN_PX;
+        const cullEdgeMargin = Math.min(CULL_EDGE_MARGIN_PX, Math.round(overscan * 0.6));
+        const padding = overscan - cullEdgeMargin;
         const nearCullEdge = visible.left < culled.left - padding
             || visible.right > culled.right + padding
             || visible.top < culled.top - padding

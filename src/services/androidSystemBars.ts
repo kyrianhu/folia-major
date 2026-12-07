@@ -72,25 +72,40 @@ export const resolveBarColor = (color: string): { hex: string; light: boolean } 
     return { hex, light };
 };
 
-/** 把系统栏的底色设成 color（页面背景）。 */
+let lastSystemBarKey: string | null = null;
+let lastSystemBarsHidden: boolean | null = false;
+let lastScreenOrientation: 'portrait' | 'auto' | null = 'auto';
+
+/** 把系统栏的底色设成 color（页面背景）；与上次一致时跳过原生 IPC，避免触发无意义的 relayoutWindow。 */
 export const useAndroidSystemBars = (color: string | undefined): void => {
     useEffect(() => {
         if (!IS_ANDROID_WEBVIEW || !color) return;
         const resolved = resolveBarColor(color);
         const target = plugin();
         if (!resolved || typeof target?.setSystemBarColors !== 'function') return;
-        void target.setSystemBarColors({ color: resolved.hex, light: resolved.light }).catch(() => undefined);
+        const key = `${resolved.hex}:${resolved.light ? '1' : '0'}`;
+        if (lastSystemBarKey === key) return;
+        lastSystemBarKey = key;
+        void target.setSystemBarColors({ color: resolved.hex, light: resolved.light }).catch(() => {
+            if (lastSystemBarKey === key) lastSystemBarKey = null;
+        });
     }, [color]);
 };
 
-/** 横屏播放页的全屏：藏起或放回状态栏和小白条（桌面上什么都不做）。 */
+/** 横屏播放页的全屏：藏起或放回状态栏和小白条（桌面上什么都不做；状态未变时不重复通知原生避免窗口重排闪烁）。 */
 export const setAndroidSystemBarsHidden = (hidden: boolean): void => {
-    if (!IS_ANDROID_WEBVIEW) return;
-    void plugin()?.setSystemBarsHidden?.({ hidden }).catch(() => undefined);
+    if (!IS_ANDROID_WEBVIEW || lastSystemBarsHidden === hidden) return;
+    lastSystemBarsHidden = hidden;
+    void plugin()?.setSystemBarsHidden?.({ hidden }).catch(() => {
+        if (lastSystemBarsHidden === hidden) lastSystemBarsHidden = null;
+    });
 };
 
-/** 锁成竖屏（「退出横屏」）或交回系统跟着手机转。 */
+/** 锁成竖屏（「退出横屏」）或交回系统跟着手机转（状态未变时不重复调用原生）。 */
 export const setAndroidScreenOrientation = (mode: 'portrait' | 'auto'): void => {
-    if (!IS_ANDROID_WEBVIEW) return;
-    void plugin()?.setScreenOrientation?.({ mode }).catch(() => undefined);
+    if (!IS_ANDROID_WEBVIEW || lastScreenOrientation === mode) return;
+    lastScreenOrientation = mode;
+    void plugin()?.setScreenOrientation?.({ mode }).catch(() => {
+        if (lastScreenOrientation === mode) lastScreenOrientation = null;
+    });
 };

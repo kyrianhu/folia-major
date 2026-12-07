@@ -1,18 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronRight, CircleHelp, Search, X, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { IS_ANDROID_WEBVIEW } from '../../../../utils/platform';
 import type { SettingsNavGroup, SettingsSectionId } from './settingsNavModel';
 
 // src/components/modal/settings/navigation/SettingsPhoneMenu.tsx
 // 手机整页设置的一级分类目录：采用统一的 Folia Studio Mobile 设计语言（--ph-surface 卡片、
 // 1px 轻描边、克制的色调图标容器、统一搜索栏与大标题节奏，与主页/资料库/播放页底抽屉完全一致）。
 
-/** 手机整页设置是否在用：列表界面的手机排法挂着时根元素有 data-list-phone。 */
+/** 手机整页设置是否在用：安卓 WebView 恒为 true（零 MutationObserver 开销）；桌面端按 data-list-phone 判定。 */
 export const usePhoneSettingsPage = (): boolean => {
-    const read = () => typeof document !== 'undefined' && document.documentElement.hasAttribute('data-list-phone');
+    const read = () => IS_ANDROID_WEBVIEW || (typeof document !== 'undefined' && document.documentElement.hasAttribute('data-list-phone'));
     const [phone, setPhone] = useState(read);
     useEffect(() => {
+        if (IS_ANDROID_WEBVIEW) return undefined;
         const observer = new MutationObserver(() => setPhone(read()));
         observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-list-phone'] });
         setPhone(read());
@@ -30,6 +32,9 @@ type SettingsPhoneMenuProps = {
     onSubmitQuery: () => void;
     results: React.ReactNode;
     reducedMotion: boolean;
+    /** 返回设置主页时恢复上次进入二级菜单前的滚动位置。 */
+    initialScrollTop?: number;
+    onScrollTopChange?: (scrollTop: number) => void;
 };
 
 const Row: React.FC<{ icon: LucideIcon; label: string; onClick: () => void; last: boolean }> = ({ icon: Icon, label, onClick, last }) => (
@@ -56,9 +61,18 @@ const Row: React.FC<{ icon: LucideIcon; label: string; onClick: () => void; last
 
 export const SettingsPhoneMenu: React.FC<SettingsPhoneMenuProps> = ({
     groups, onSelectSection, onSelectHelp, query, onQueryChange, onSubmitQuery, results, reducedMotion,
+    initialScrollTop = 0, onScrollTopChange,
 }) => {
     const { t } = useTranslation();
     const isSearching = query.trim() !== '';
+    const scrollRef = useRef<HTMLDivElement>(null);
+
+    // 返回设置主页时在首帧绘制前恢复上次离开时的滚动位置（哪进的就从哪退出）。
+    useLayoutEffect(() => {
+        if (!isSearching && scrollRef.current && initialScrollTop > 0) {
+            scrollRef.current.scrollTop = initialScrollTop;
+        }
+    }, [initialScrollTop, isSearching]);
 
     return (
         <motion.div
@@ -109,7 +123,14 @@ export const SettingsPhoneMenu: React.FC<SettingsPhoneMenuProps> = ({
                     </label>
                 </form>
             </header>
-            <div data-settings-phone-scroll className="phone-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-1">
+            <div
+                ref={scrollRef}
+                data-settings-phone-scroll
+                className="phone-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-1"
+                onScroll={event => {
+                    if (!isSearching) onScrollTopChange?.(event.currentTarget.scrollTop);
+                }}
+            >
                 {isSearching ? (
                     <div className="pb-4">{results}</div>
                 ) : (

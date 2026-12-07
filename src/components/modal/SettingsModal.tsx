@@ -9,15 +9,17 @@ import { DualTheme, StageStatus, StageSource, Theme, ThemeMode, type NowPlayingC
 import { getNavidromeConfig, saveNavidromeConfig, clearNavidromeConfig, hashPassword, navidromeApi, setNavidromeEnabled, getCachedNavidromeServerProfile, refreshNavidromeServerProfile, getNavidromeConfigOrigin, dismissNavidromeServerPreset } from '../../services/navidromeService';
 import { fetchNavidromeServerPreset, markNavidromeConfigAsPresetIfMatching, restoreNavidromeServerPreset } from '../../services/navidromeServerPreset';
 import { NavidromeConfig, NavidromeServerProfile } from '../../types/navidrome';
-import VisPlayground from '../visualizer/window/VisPlayground';
 import { useVisualizerTunings } from '../visualizer/useVisualizerTunings';
-import ThemePark from './ThemePark';
-import SceneWindow from '../scenes/settings/SceneWindow';
-// The mods window (installed mods and the market), loaded when it is first opened.
-const ModsWindow = lazy(() => import('../../mods/market/ModsWindow'));
-import LyricFilterSettingsModal from './LyricFilterSettingsModal';
 import type { LyricFilterDraft } from './LyricFilterSettingsModal';
-import GlobalLyricOffsetModal from './settings/GlobalLyricOffsetModal';
+// 全屏二级编辑窗与辅助弹窗均按需懒加载，缩短首次打开设置页的解析与挂载耗时。
+const VisPlayground = lazy(() => import('../visualizer/window/VisPlayground'));
+const ThemePark = lazy(() => import('./ThemePark'));
+const SceneWindow = lazy(() => import('../scenes/settings/SceneWindow'));
+const ModsWindow = lazy(() => import('../../mods/market/ModsWindow'));
+const LyricFilterSettingsModal = lazy(() => import('./LyricFilterSettingsModal'));
+const GlobalLyricOffsetModal = lazy(() => import('./settings/GlobalLyricOffsetModal'));
+const AiHelpPromptModal = lazy(() => import('./AiHelpPromptModal').then(mod => ({ default: mod.AiHelpPromptModal })));
+const ReleaseNotesDialog = lazy(() => import('./ReleaseNotesDialog'));
 import type { PlayerCapConnectionStatus } from '../../types/playerCap';
 import { PageHeader } from './settings/kit';
 import { SettingsKitThemeContext, settingsTokens } from './settings/kit/kitTheme';
@@ -26,8 +28,6 @@ import { parseNumberText } from './settings/kit/numberText';
 import { SETTINGS_PAGES, SETTINGS_PAGE_OPTIONS } from './settings/pages';
 import HelpPage from './settings/pages/HelpPage';
 import { SettingsPageContext, type CacheCategory, type SettingsPageContextValue } from './settings/pages/settingsPageContext';
-import { AiHelpPromptModal } from './AiHelpPromptModal';
-import ReleaseNotesDialog from './ReleaseNotesDialog';
 import meowImageUrl from '../../../build/miao.png';
 import type { LyricData } from '../../types';
 import { type SettingsModalState, type SettingsSubviewId, type VisualizerSettingsSection } from '../../stores/useSettingsModalStore';
@@ -62,6 +62,7 @@ import { selectThemeSettingsSnapshot, useThemeSettingsStore } from '../../stores
 import { selectDesktopSettingsSnapshot, useDesktopSettingsStore } from '../../stores/useDesktopSettingsStore';
 import { useSettingsModalStore } from '../../stores/useSettingsModalStore';
 import { useAppViewStore } from '../../stores/useAppViewStore';
+import { PHONE_TAB_SLIDE_MS, phoneTabIndex, phoneTabPageTranslate, phoneTabSlideTransition, usePhoneDockStore } from '../../stores/usePhoneDockStore';
 import { setNavidromeEnabledState, useLibraryStore } from '../../stores/useLibraryStore';
 import { isDirectAiTextRuntime, useAiClientSettingsStore } from '../../stores/useAiClientSettingsStore';
 import { openAIEndpointOf } from '../../utils/openAIEndpoint';
@@ -187,9 +188,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     const overlayMouseDownTargetsRef = useRef(new WeakSet<HTMLDivElement>());
     const {
         voiceInputPauseEnabled,
-        openPlayerOnLaunch,
         handleToggleVoiceInputPause: onToggleVoiceInputPause,
-        handleToggleOpenPlayerOnLaunch: onToggleOpenPlayerOnLaunch,
     } = useDesktopSettingsStore(useShallow(selectDesktopSettingsSnapshot));
     const {
         useCoverColorBg,
@@ -204,8 +203,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     const {
         lyricsCustomFontFamily,
         lyricsCustomFontLabel,
-    } = useTypographySettingsStore(useShallow(selectTypographySettingsSnapshot));
-    const {
         hidePlayerTranslationSubtitle,
         showSubtitleTranslation,
         subtitleContentMode,
@@ -303,6 +300,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     // 手机整页的设置先停在分类目录（SettingsPhoneMenu）；点名要去某一页（二级面板、锚点）时直接进那一页。
     const isPhoneSettingsPage = usePhoneSettingsPage();
     const [isPhoneMenuOpen, setIsPhoneMenuOpen] = useState(() => initialSubview === null && initialAnchor === null && initialTab !== 'help');
+    // 记住离开设置主页进入二级菜单时的滚动位置，返回主页时精准恢复原位。
+    const phoneMenuScrollTopRef = useRef(0);
     // The group or row the dialog is asked to land on, from outside (a command, a link) or a search hit.
     const [landingTarget, setLandingTarget] = useState<SettingsLandingTarget | null>(null);
     const landingSeqRef = useRef(0);
@@ -1115,6 +1114,34 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     const kitTheme = useMemo(() => ({ isDaylight, theme }), [isDaylight, theme]);
     const prefersReducedMotion = useReducedMotionFor('settingsScroll');
     const reducedKitMotion = useKitReducedMotion();
+    // 手机上设置是底栏四个页签的最后一页：和主页 / 搜索 / 资料库排在同一条横带上（usePhoneDockStore 的 PHONE_TAB_ORDER），
+    // 从哪一页点过来就从右边隔几页滑进来，点回别的页签就往右滑出去（中间经过的页在 ListHome 那边一起平移）。
+    // 打开着工作窗 / 子页时不是页签（浮在最上层），照旧淡入淡出。
+    const slidesAsPhoneTab = isPhonePeerTab && !reducedKitMotion;
+    const phoneActiveTab = usePhoneDockStore(state => state.activeTab);
+    const settingsTabIndex = phoneTabIndex('settings');
+    const settingsRootRef = useRef<HTMLDivElement>(null);
+    const settingsPageReady = usePhoneDockStore(state => state.settingsPageMounted);
+    const phonePreviousTab = usePhoneDockStore(state => state.previousTab);
+    // 设置整页是 App 里最大的一棵树，建它那一帧本身就要 60–90ms：先摆在来的那一页的右边（屏幕外）画出来，
+    // 再过一帧才报「建好了」，横带与这一页在同一次提交里一起开始滑——不然滑动的开头那 100ms 会被建页吃掉，画面一跳。
+    useEffect(() => {
+        let second = 0;
+        const first = requestAnimationFrame(() => {
+            second = requestAnimationFrame(() => usePhoneDockStore.getState().setSettingsPageMounted(true));
+        });
+        return () => {
+            cancelAnimationFrame(first);
+            cancelAnimationFrame(second);
+            usePhoneDockStore.getState().setSettingsPageMounted(false);
+        };
+    }, []);
+    // 还没建好时停在来的那一页的右边；建好后按当前页签的位置（当前就是设置时为 none）。
+    const phoneTabTranslate = slidesAsPhoneTab
+        ? phoneTabPageTranslate(settingsTabIndex, phoneTabIndex(
+            phoneActiveTab === 'settings' && !settingsPageReady ? phonePreviousTab : phoneActiveTab,
+        ))
+        : undefined;
     const { activeAnchorId, scrollToAnchor } = useSettingsScrollSpy({
         containerRef: contentScrollRef,
         anchors: settingsAnchors,
@@ -1256,10 +1283,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     updateBadgeLabel,
                     updateStatus,
                 },
-                preferences: {
-                    onToggleOpenPlayerOnLaunch,
-                    openPlayerOnLaunch,
-                },
             },
             lab: {
                 voiceInputPause: {
@@ -1274,9 +1297,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
     return (
         <motion.div
-            initial={{ opacity: 0 }}
+            ref={settingsRootRef}
+            // 手机页签：不淡入淡出，整页平移；关掉时等滑出去（同一条横带的时长）再卸载。
+            initial={slidesAsPhoneTab ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            exit={slidesAsPhoneTab ? { opacity: 0, transition: { delay: PHONE_TAB_SLIDE_MS / 1000, duration: 0.01 } } : { opacity: 0 }}
             transition={shellTransition}
             data-folia-keyboard-window={isPhonePeerTabHiddenUnderPlayer ? undefined : 'true'}
             data-folia-settings-overlay="true"
@@ -1290,12 +1315,18 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 backgroundColor: overlayBackground,
                 visibility: isPhonePeerTabVisible ? 'visible' : 'hidden',
                 pointerEvents: isPhonePeerTabHiddenUnderPlayer ? 'none' : undefined,
+                translate: phoneTabTranslate,
+                transition: slidesAsPhoneTab ? phoneTabSlideTransition(false) : undefined,
+                // 先单独成层并栅格化好（在屏幕外时就画好），开始滑的那一刻不用现画。
+                willChange: slidesAsPhoneTab ? 'translate' : undefined,
             }}
             onMouseDown={handleOverlayMouseDown}
             onClick={(event) => handleBackdropClose(event, onClose)}
         >
             <motion.div
-                {...panelMotion}
+                initial={slidesAsPhoneTab ? false : panelMotion.initial}
+                animate={panelMotion.animate}
+                exit={slidesAsPhoneTab ? undefined : panelMotion.exit}
                 transition={shellTransition}
                 role={isPhonePeerTab ? undefined : 'dialog'}
                 aria-modal={isPhonePeerTab ? undefined : 'true'}
@@ -1322,6 +1353,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                     }}
                                     results={<SettingsSearchResults hits={searchHits} onSelect={handleSelectSearchHit} />}
                                     reducedMotion={reducedKitMotion}
+                                    initialScrollTop={phoneMenuScrollTopRef.current}
+                                    onScrollTopChange={scrollTop => { phoneMenuScrollTopRef.current = scrollTop; }}
                                 />
                             )}
                         </AnimatePresence>
@@ -1382,7 +1415,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             data-folia-settings-content="true"
                             className="relative min-h-0 flex-1 overflow-y-auto px-4 pb-12 md:px-8 md:pb-16 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:border-4 [&::-webkit-scrollbar-thumb]:border-solid [&::-webkit-scrollbar-thumb]:border-transparent [&::-webkit-scrollbar-thumb]:bg-[var(--st-fill2)] [&::-webkit-scrollbar-thumb]:bg-clip-content [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:w-3"
                         >
-                            {isSearching ? (
+                            {/* 手机端停在一级分类目录（SettingsPhoneMenu）时不挂载背后被遮住的二级页，显著缩短首次打开设置的耗时。 */}
+                            {isPhoneSettingsPage && isPhoneMenuOpen ? null : isSearching ? (
                                 <SettingsSearchResults hits={searchHits} onSelect={handleSelectSearchHit} />
                             ) : activeTab === 'help' ? (
                                 <SettingsPageContext.Provider value={pageContext}>
@@ -1431,6 +1465,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             </motion.div>
             <AnimatePresence>
                 {showVisPlayground && (
+                    <Suspense fallback={null}>
                     <VisPlayground
                         theme={theme}
                         isDaylight={isDaylight}
@@ -1520,10 +1555,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         onToggleHarmonySubtitleBackground={onToggleHarmonySubtitleBackground}
                         onClose={() => closeSubviewOrModal(() => setShowVisPlayground(false))}
                     />
+                    </Suspense>
                 )}
             </AnimatePresence>
             <AnimatePresence>
                 {showThemePark && (
+                    <Suspense fallback={null}>
                     <ThemePark
                         initialTheme={themeParkInitialTheme}
                         isDaylight={isDaylight}
@@ -1566,15 +1603,18 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         }}
                         onClose={() => closeSubviewOrModal(() => setShowThemePark(false))}
                     />
+                    </Suspense>
                 )}
             </AnimatePresence>
             <AnimatePresence>
                 {showSceneWindow && (
+                    <Suspense fallback={null}>
                     <SceneWindow
                         isDaylight={isDaylight}
                         theme={theme}
                         onClose={() => closeSubviewOrModal(() => setShowSceneWindow(false))}
                     />
+                    </Suspense>
                 )}
             </AnimatePresence>
             <AnimatePresence>
@@ -1589,36 +1629,52 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 )}
             </AnimatePresence>
 
-            <LyricFilterSettingsModal
-                isOpen={showLyricFilterSettings}
-                isDaylight={isDaylight}
-                currentSongTitle={currentSongTitle}
-                initialRules={lyricLineRules}
-                initialStaffPolicy={lyricStaffPolicy}
-                initialStaffMinDwellSeconds={lyricStaffMinDwellSeconds}
-                initialStaffAbsorbMode={lyricStaffAbsorbMode}
-                initialStaffPattern={lyricStaffPattern}
-                loadPreviewLyrics={loadLyricFilterPreview}
-                onClose={() => closeSubviewOrModal(() => setShowLyricFilterSettings(false))}
-                onSave={onSaveLyricFilterPattern}
-            />
-            <GlobalLyricOffsetModal
-                isOpen={showGlobalLyricOffset}
-                isDaylight={isDaylight}
-                lyrics={currentLyrics}
-                lyricCurrentTime={lyricCurrentTime}
-                onClose={() => closeSubviewOrModal(() => setShowGlobalLyricOffset(false))}
-            />
-            <AiHelpPromptModal
-                isOpen={showAiHelpPrompt}
-                isDaylight={isDaylight}
-                onClose={() => setShowAiHelpPrompt(false)}
-            />
-            <ReleaseNotesDialog
-                isOpen={showReleaseNotes}
-                isDaylight={isDaylight}
-                onClose={() => setShowReleaseNotes(false)}
-            />
+            {showLyricFilterSettings && (
+                <Suspense fallback={null}>
+                    <LyricFilterSettingsModal
+                        isOpen={showLyricFilterSettings}
+                        isDaylight={isDaylight}
+                        currentSongTitle={currentSongTitle}
+                        initialRules={lyricLineRules}
+                        initialStaffPolicy={lyricStaffPolicy}
+                        initialStaffMinDwellSeconds={lyricStaffMinDwellSeconds}
+                        initialStaffAbsorbMode={lyricStaffAbsorbMode}
+                        initialStaffPattern={lyricStaffPattern}
+                        loadPreviewLyrics={loadLyricFilterPreview}
+                        onClose={() => closeSubviewOrModal(() => setShowLyricFilterSettings(false))}
+                        onSave={onSaveLyricFilterPattern}
+                    />
+                </Suspense>
+            )}
+            {showGlobalLyricOffset && (
+                <Suspense fallback={null}>
+                    <GlobalLyricOffsetModal
+                        isOpen={showGlobalLyricOffset}
+                        isDaylight={isDaylight}
+                        lyrics={currentLyrics}
+                        lyricCurrentTime={lyricCurrentTime}
+                        onClose={() => closeSubviewOrModal(() => setShowGlobalLyricOffset(false))}
+                    />
+                </Suspense>
+            )}
+            {showAiHelpPrompt && (
+                <Suspense fallback={null}>
+                    <AiHelpPromptModal
+                        isOpen={showAiHelpPrompt}
+                        isDaylight={isDaylight}
+                        onClose={() => setShowAiHelpPrompt(false)}
+                    />
+                </Suspense>
+            )}
+            {showReleaseNotes && (
+                <Suspense fallback={null}>
+                    <ReleaseNotesDialog
+                        isOpen={showReleaseNotes}
+                        isDaylight={isDaylight}
+                        onClose={() => setShowReleaseNotes(false)}
+                    />
+                </Suspense>
+            )}
         </motion.div>
     );
 };

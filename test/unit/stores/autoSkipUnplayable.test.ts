@@ -55,7 +55,6 @@ describe('auto-skip unplayable setting', () => {
         before.handleToggleAutoSkipUnplayable(true);
         const after = useAudioSettingsStore.getState();
         expect(after.playbackFadeEnabled).toBe(before.playbackFadeEnabled);
-        expect(after.autoPlayOnLaunch).toBe(before.autoPlayOnLaunch);
     });
 
     it('is part of the audio settings snapshot with its handler', async () => {

@@ -86,9 +86,14 @@ export const filterOnScreenSlots = <Slot extends { x: number; y: number; width: 
 };
 
 /** 可见范围离已裁剪范围的边缘还剩不到一截 overscan 时才需要重新裁剪。 */
-export const needsRecull = (visible: Bounds, culled: Bounds | null) => {
+export const needsRecull = (
+    visible: Bounds,
+    culled: Bounds | null,
+    overscan = BRAVAIS_OVERSCAN,
+    cullEdgeMargin = BRAVAIS_CULL_EDGE_MARGIN,
+) => {
     if (!culled) return true;
-    const padding = BRAVAIS_OVERSCAN - BRAVAIS_CULL_EDGE_MARGIN;
+    const padding = Math.max(0, overscan - cullEdgeMargin);
     return visible.left < culled.left - padding
         || visible.right > culled.right + padding
         || visible.top < culled.top - padding
@@ -100,16 +105,22 @@ export const useBravaisCamera = ({
     renderFrame,
     fieldRef,
     reducedMotion,
+    overscan = BRAVAIS_OVERSCAN,
+    cullEdgeMargin = BRAVAIS_CULL_EDGE_MARGIN,
+    isPhone = false,
 }: {
     frameRef: MutableRefObject<BravaisFrameState>;
     renderFrame: () => void;
     fieldRef: RefObject<HTMLDivElement | null>;
     reducedMotion: boolean;
+    overscan?: number;
+    cullEdgeMargin?: number;
+    isPhone?: boolean;
 }) => {
     // 已裁剪（渲染了 slot）的可见范围；墙渲染它外扩 overscan 的 slot。
-    // 性能优先：相机补间最多只预留一屏，少画一倍的片。
+    // 性能优先或手机端：相机补间最多只预留一屏，少画一倍的片。
     const performanceMode = useLatticeSettingsStore(state => state.latticePerformanceMode);
-    const reservedViewports = performanceMode ? 1 : MAX_RESERVED_VIEWPORTS;
+    const reservedViewports = performanceMode || isPhone ? 1 : MAX_RESERVED_VIEWPORTS;
     const [bounds, setBounds] = useState<Bounds | null>(null);
     const boundsRef = useRef<Bounds | null>(null);
     boundsRef.current = bounds;
@@ -142,8 +153,8 @@ export const useBravaisCamera = ({
         syncPointerCamera();
         renderFrame();
         const visible = getVisibleWorldBounds(frameRef.current);
-        if (visible && (forceRecull || needsRecull(visible, boundsRef.current))) scheduleRecull();
-    }, [frameRef, renderFrame, scheduleRecull, syncPointerCamera]);
+        if (visible && (forceRecull || needsRecull(visible, boundsRef.current, overscan, cullEdgeMargin))) scheduleRecull();
+    }, [cullEdgeMargin, frameRef, overscan, renderFrame, scheduleRecull, syncPointerCamera]);
 
     /**
      * 相机没动、可见范围变了（缝开口补间：两半各让出半个开口，可见的世界范围随之变宽）时按此刻的可见范围重新裁剪
@@ -152,8 +163,8 @@ export const useBravaisCamera = ({
      */
     const checkCull = useCallback((force = false) => {
         const visible = getVisibleWorldBounds(frameRef.current);
-        if (visible && (force || needsRecull(visible, boundsRef.current))) scheduleRecull();
-    }, [frameRef, scheduleRecull]);
+        if (visible && (force || needsRecull(visible, boundsRef.current, overscan, cullEdgeMargin))) scheduleRecull();
+    }, [cullEdgeMargin, frameRef, overscan, scheduleRecull]);
 
     const stopCamera = useCallback(() => {
         animationRef.current?.stop();
@@ -248,7 +259,7 @@ export const useBravaisCamera = ({
         stopPan: stopCamera,
         containerRef: fieldRef,
         reducedMotion,
-        overscan: BRAVAIS_OVERSCAN,
+        overscan,
         bounds: bounds ?? { left: 0, right: 0, top: 0, bottom: 0 },
         cameraRef,
         getWorldBounds,

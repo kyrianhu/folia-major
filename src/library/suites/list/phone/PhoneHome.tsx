@@ -168,7 +168,8 @@ const PhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
             }
 
             if (mode !== 'y') return;
-            if (event.cancelable) event.preventDefault();
+            // 不再 preventDefault（监听是 passive）：第一页本来就没有能竖着滚的东西（touch-action: pan-x 也挡掉了浏览器的竖向平移），
+            // 第二页只有滚到顶再往下拉才接管，那时原生滚动本来就不动（overscroll-behavior: none）。
 
             const now = performance.now();
             const dt = Math.max(1, now - lastTime);
@@ -220,16 +221,27 @@ const PhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
         const onTouchEnd = () => finishTouch(false);
         const onTouchCancel = () => finishTouch(true);
 
+        // 从后台回来：上一次手势可能停在半路（切走时没收到 touchend），翻页动画也可能停在半路——一律复位到当前那一页。
+        const onVisibility = () => {
+            if (document.visibilityState !== 'visible') return;
+            mode = 'idle';
+            stopPageAnim();
+            pageY.set(pageRef.current === 0 ? 0 : -stageHeightRef.current);
+        };
+
+        // 全部 passive：手指滑动不必等主线程（主线程忙时——比如回到前台读资料库——非 passive 的 touchmove 会让整页滑不动）。
         stage.addEventListener('touchstart', onTouchStart, { passive: true });
-        stage.addEventListener('touchmove', onTouchMove, { passive: false });
+        stage.addEventListener('touchmove', onTouchMove, { passive: true });
         stage.addEventListener('touchend', onTouchEnd, { passive: true });
         stage.addEventListener('touchcancel', onTouchCancel, { passive: true });
+        document.addEventListener('visibilitychange', onVisibility);
         return () => {
             stopPageAnim();
             stage.removeEventListener('touchstart', onTouchStart);
             stage.removeEventListener('touchmove', onTouchMove);
             stage.removeEventListener('touchend', onTouchEnd);
             stage.removeEventListener('touchcancel', onTouchCancel);
+            document.removeEventListener('visibilitychange', onVisibility);
         };
     }, [goToPage, pageY, stopPageAnim]);
 
@@ -270,6 +282,8 @@ const PhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                             paddingBottom: 'calc(var(--list-scroll-pad, 0px) - 4px)',
                             scale: reduced ? 1 : page0Scale,
                             opacity: reduced ? 1 : page0Opacity,
+                            // 第一页只横着滚（「我的喜欢」那一排）；竖着的滑动全归翻页手势，浏览器不接管。
+                            touchAction: 'pan-x',
                             transformOrigin: 'center bottom',
                             willChange: 'transform, opacity',
                         }}
@@ -296,7 +310,7 @@ const PhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                     </motion.section>
                     <section
                         ref={forYouScrollRef}
-                        className="phone-scroll overflow-y-auto overscroll-y-contain"
+                        className="phone-scroll overflow-y-auto overscroll-y-none"
                         style={{ height: stageHeight }}
                     >
                         <PhoneForYou home={listen} playback={playback} onOpenMix={setMix} onSongLongPress={setPendingRemoveSong} />

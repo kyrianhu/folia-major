@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AnimatePresence, motion, type TargetAndTransition } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useReducedMotionFor } from '../../../hooks/useReducedMotionFor';
 import { ChevronLeft, FileUp, FolderPlus, ListMusic, ListPlus, Loader2, RefreshCw, Smartphone } from 'lucide-react';
 import type { LocalLibraryGroup } from '../../../types';
@@ -37,8 +37,9 @@ import { useUnifiedLibraryDriver } from './mine/useMineData';
 import PhoneHome from './phone/PhoneHome';
 import PhoneLibrary from './phone/PhoneLibrary';
 import PhoneSearch from './phone/PhoneSearch';
-import { applyPhoneDefaultsOnce } from './phone/phoneDefaults';
-import { EASE_ACCELERATE, EASE_DECELERATE, sharedAxisX } from './phone/phoneMotion';
+import PhoneLibrarySuitePrompt from './phone/PhoneLibrarySuitePrompt';
+import { sharedAxisX } from './phone/phoneMotion';
+import { isPhoneStripPageShown, PHONE_TAB_SLIDE_MS, phoneTabIndex, phoneTabPageTranslate, phoneTabSlideTransition, usePhoneDockStore } from '../../../stores/usePhoneDockStore';
 import './list.css';
 
 // src/library/suites/list/ListHome.tsx
@@ -423,7 +424,7 @@ const ListNavidrome: React.FC<LibraryHomeSurfaceProps & { query: string; onQuery
 };
 
 /**
- * 手机的首页这一层：按页签画主页、搜索、资料库（目录，或目录点进去的那一页）。换页签淡出淡入，资料库里进出一层左右滑。
+ * 手机的首页这一层：按页签画主页、搜索、资料库（目录，或目录点进去的那一页）。换页签按底栏顺序整条横滑，资料库里进出一层左右滑。
  * 返回键：先关登录窗口，再退出资料库里的那一页、收起主页打开的推荐，再回到主页；在主页上没人接，交给宿主（再按一次退出）。
  * 别的弹窗、设置、搜索结果、打开着的集合开着时不管，它们自己接。
  */
@@ -447,7 +448,6 @@ const ListPhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
     }, [settingsOpen]);
 
     useEffect(() => {
-        applyPhoneDefaultsOnce();
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key !== 'Escape' || event.defaultPrevented) return;
             // 仅在首页视图生效，避免全屏视觉播放页下被保活的首页误消费返回键。
@@ -459,7 +459,9 @@ const ListPhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                 return;
             }
             const shell = useListShellStore.getState();
-            if (shell.openCollection || useSearchNavigationStore.getState().isSearchOpen) return;
+            const dock = usePhoneDockStore.getState();
+            const collectionActiveOnThisTab = dock.collectionOwnerTab === shell.phoneTab && (Boolean(shell.openCollection) || Boolean(dock.suiteCollectionPop));
+            if (collectionActiveOnThisTab || useSearchNavigationStore.getState().isSearchOpen) return;
             if (useSettingsModalStore.getState().settingsModalState.isOpen) return;
             // 别的弹窗开着：返回键是它的，不在它底下换页。
             if (document.querySelector('[aria-modal="true"]')) return;
@@ -474,34 +476,95 @@ const ListPhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
     }, []);
 
     const libraryPage = libraryAt === 'index' ? 'index' : view;
-    // 去过的页签都留着（只是藏起来）：换页签只做淡入淡出，不在动画里现建整页（手机上那一下最卡），
-    // 回来时也还停在原来滚到的地方。
+    // 四个页签排成一条横带（主页 · 搜索 · 资料库 · 设置，usePhoneDockStore 的 PHONE_TAB_ORDER），换页签整条带子平移：
+    // 每页的 translate 是「它的序号 − 当前页序号」个整页宽，用同一条 CSS 过渡（合成线程上跑，不在动画里重排）。
+    // 设置是另开的整页（SettingsModal），它自己按同一套序号滑进滑出。
+    // 点「设置」时设置整页还没建好（它是延后渲染的）：横带先停在原地，等它挂上再和它一起滑（同一次提交），
+    // 免得前几页先走、设置半路才冒出来。万一它一直没来（不该发生），最多等 450ms 照常滑。
+    const settingsPageMounted = usePhoneDockStore(state => state.settingsPageMounted);
+    const [settingsWaitExpired, setSettingsWaitExpired] = useState(false);
+    const waitsForSettings = phoneTab === 'settings' && !settingsPageMounted && !settingsWaitExpired;
+    useEffect(() => {
+        if (phoneTab !== 'settings') {
+            setSettingsWaitExpired(false);
+            return undefined;
+        }
+        if (settingsPageMounted) return undefined;
+        const timer = window.setTimeout(() => setSettingsWaitExpired(true), 450);
+        return () => window.clearTimeout(timer);
+    }, [phoneTab, settingsPageMounted]);
+    const lastIndexRef = useRef(phoneTabIndex(phoneTab));
+    const activeIndex = waitsForSettings ? lastIndexRef.current : phoneTabIndex(phoneTab);
+    // 换页签时带子走过的那一段：起点到终点之间的页都得画出来（主页点资料库，中途要看得见搜索）；落定后只留当前页。
+    // 动画没走完又换了页签：那一段并进来，直到最后一次换页走完。
+    const [passing, setPassing] = useState<{ low: number; high: number } | null>(null);
+    useLayoutEffect(() => {
+        const from = lastIndexRef.current;
+        lastIndexRef.current = activeIndex;
+        if (from === activeIndex) return undefined;
+        if (reduced) {
+            setPassing(null);
+            return undefined;
+        }
+        setPassing(range => ({
+            low: Math.min(range?.low ?? from, from, activeIndex),
+            high: Math.max(range?.high ?? from, from, activeIndex),
+        }));
+        const timer = window.setTimeout(() => setPassing(null), PHONE_TAB_SLIDE_MS + 80);
+        return () => window.clearTimeout(timer);
+    }, [activeIndex, reduced]);
+    const isPageVisible = (index: number): boolean => isPhoneStripPageShown(index, activeIndex, passing);
+    // 横带停在哪、正走过哪一段，交给画在横带外面、要跟着一起平移的东西（布拉维晶格的墙，在宿主的 stage 里）。
+    useLayoutEffect(() => {
+        usePhoneDockStore.getState().setStrip(activeIndex, passing);
+    }, [activeIndex, passing]);
+    // 去过的页签都留着（只是藏起来）：回来时还停在原来滚到的地方。主页、搜索与列表的资料库目录在空闲时先建好，
+    // 换页签时带子经过它们不用在动画里现建整页（手机上那一下最卡）；网格 / 布拉维晶格的资料库重，仍等第一次去才建。
     const [visited, setVisited] = useState<readonly PhoneTab[]>(() => [phoneTab]);
     useEffect(() => {
         setVisited(tabs => (tabs.includes(phoneTab) ? tabs : [...tabs, phoneTab]));
     }, [phoneTab]);
-    const layer = (tab: PhoneTab): TargetAndTransition => {
-        const active = tab === phoneTab;
-        return active
-            ? { opacity: 1, y: 0, visibility: 'visible', transition: { duration: reduced ? 0.1 : 0.26, ease: EASE_DECELERATE } }
-            : { opacity: 0, y: reduced ? 0 : 6, transition: { duration: reduced ? 0.08 : 0.16, ease: EASE_ACCELERATE }, transitionEnd: { visibility: 'hidden' } };
-    };
+    const hasLibraryOverride = Boolean(props.phoneLibraryOverride);
+    useEffect(() => {
+        const warm = (): void => setVisited(tabs => {
+            const wanted: PhoneTab[] = hasLibraryOverride ? ['home', 'search'] : ['home', 'search', 'library'];
+            const missing = wanted.filter(tab => !tabs.includes(tab));
+            return missing.length === 0 ? tabs : [...tabs, ...missing];
+        });
+        const idle = window.requestIdleCallback;
+        let idleHandle = 0;
+        const timer = window.setTimeout(() => {
+            if (typeof idle === 'function') idleHandle = idle(warm, { timeout: 2000 });
+            else warm();
+        }, 1200);
+        return () => {
+            window.clearTimeout(timer);
+            if (idleHandle) window.cancelIdleCallback?.(idleHandle);
+        };
+    }, [hasLibraryOverride]);
     return (
         <>
-            {(['home', 'search', 'library'] as const).filter(tab => visited.includes(tab)).map(tab => (
-                <motion.div
+            {(['home', 'search', 'library'] as const).filter((tab, index) => visited.includes(tab) || isPageVisible(index)).map(tab => {
+                const index = phoneTabIndex(tab);
+                const active = index === activeIndex && tab === phoneTab;
+                return (
+                <div
                     key={tab}
-                    initial={false}
-                    animate={layer(tab)}
                     className="fixed inset-0"
                     // 布拉维晶格的墙画在这一层下面的 stage 里：资料库页签整层让点击穿下去（页签栏与迷你播放条在 stage 之上，不受影响）。
-                    style={{ pointerEvents: tab === phoneTab && !(tab === 'library' && props.phoneLibraryOverride && props.phoneLibraryPassThrough) ? undefined : 'none', zIndex: tab === phoneTab ? 1 : 0 }}
-                    inert={tab !== phoneTab || undefined}
-                    aria-hidden={tab !== phoneTab || undefined}
+                    style={{
+                        translate: phoneTabPageTranslate(index, activeIndex),
+                        transition: phoneTabSlideTransition(reduced),
+                        visibility: isPageVisible(index) ? 'visible' : 'hidden',
+                        pointerEvents: active && !(tab === 'library' && props.phoneLibraryOverride && props.phoneLibraryPassThrough) ? undefined : 'none',
+                        zIndex: active ? 1 : 0,
+                    }}
+                    inert={!active || undefined}
+                    aria-hidden={!active || undefined}
                     data-list-phone-page={tab}
                 >
-                    {tab === 'home' && <PhoneHome {...props} isInteractive={props.isInteractive && tab === phoneTab} />}
-                    {tab === 'search' && <PhoneSearch {...props} isInteractive={props.isInteractive && tab === phoneTab} />}
+                    {tab === 'home' && <PhoneHome {...props} isInteractive={props.isInteractive && active} />}
+                    {tab === 'search' && <PhoneSearch {...props} isInteractive={props.isInteractive && active} />}
                     {tab === 'library' && (
                         props.phoneLibraryOverride ? (
                             <div className={`fixed inset-0 overflow-hidden${props.phoneLibraryPassThrough ? ' pointer-events-none' : ''}`} data-phone-suite-library>
@@ -525,8 +588,11 @@ const ListPhoneHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                             </AnimatePresence>
                         )
                     )}
-                </motion.div>
-            ))}
+                </div>
+                );
+            })}
+            {/* 第一次点开「资料库」页签时问一次用哪种界面（默认列表）。 */}
+            <PhoneLibrarySuitePrompt />
         </>
     );
 };

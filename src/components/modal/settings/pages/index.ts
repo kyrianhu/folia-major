@@ -12,6 +12,7 @@ import * as integration from './IntegrationPage';
 import * as interaction from './InteractionPage';
 import * as lyrics from './LyricsPage';
 import * as mods from './ModsPage';
+import * as phoneHome from './PhoneHomePage';
 import * as playback from './PlaybackPage';
 import * as player from './PlayerPage';
 import * as remote from './RemotePage';
@@ -29,6 +30,7 @@ const PAGE_MODULES: Record<SettingsSectionId, PageModule> = {
     appearance,
     ai,
     player,
+    phoneHome,
     home,
     playback,
     lyrics,

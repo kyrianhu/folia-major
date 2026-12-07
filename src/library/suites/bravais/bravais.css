@@ -695,3 +695,33 @@
     .bravais-wall-hint { transition: none; }
     .bravais-wall-hint-text { animation: none; }
 }
+
+/* ---------- 手机端（.is-phone）：Android WebView 轻量化合成规则 ---------- */
+/* 去掉触屏无意义的悬停缩放（避免点击瞬间粘滞 :hover 跳动）、大半径 64px 缝投影、focus-actions drop-shadow
+   以及每卡 CSS 过渡；所有磁贴均走 2D translate 合入两半 .lattice-world，彻底消除 GPU 瓦片预算爆仓导致的闪烁。 */
+.bravais-root.is-phone {
+    --bravais-seam-shadow: 0 8px 20px rgb(0 0 0 / 24%);
+}
+
+.bravais-root.is-phone.is-daylight {
+    --bravais-seam-shadow: 0 8px 20px rgb(42 35 27 / 14%);
+}
+
+.bravais-root.is-phone .bravais-tile-face {
+    transition: none;
+}
+
+.bravais-root.is-phone .bravais-tile:hover > .bravais-tile-face:not(.is-expanded) {
+    transform: none;
+}
+
+.bravais-root.is-phone .bravais-focus-actions {
+    filter: none;
+}
+
+.bravais-root.is-phone .bravais-seam::before,
+.bravais-root.is-phone .bravais-seam::after,
+.bravais-root.is-phone .bravais-seam-tab::before,
+.bravais-root.is-phone .bravais-seam-tab::after {
+    display: none;
+}

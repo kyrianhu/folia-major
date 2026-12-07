@@ -145,14 +145,16 @@ export const createFrameRateLimitedRaf = (
 };
 
 /**
- * 个人版（安卓）：歌词动画「不限制」时按 60 帧画。手机屏多是 90 / 120Hz（启动时还向系统要了最高刷新率），
- * 不限制时歌词动画跟着 120 帧画，GPU 活儿翻倍、掉帧，动态分辨率又追着 120 一路往下降、每降一档顿一下。
- * 60 帧在 120Hz 屏上每帧正好显示两次，节奏是匀的；界面的动画（framer-motion 早先拿走了原生的 requestAnimationFrame）
- * 和滚动不受这个上限管，照样 120。用的人自己选了具体帧数时照选的来。
+ * 个人版（安卓）：「不限制」就是不限制，跟着屏幕刷新率画（一加 15 上是 120）。
+ *
+ * 以前安卓把「不限制」当 60 帧：想的是歌词动画 / 可视化不必跟着 120 帧画。可实测（一加 15，ColorOS）系统的刷新率
+ * 调度是看 App 实际出帧的节奏的——可视化一直以 60 帧出画面，系统就把整块屏切到 60Hz 的省电档，播放页的展开、
+ * 收起、拖动、歌词滚动全被拖到 60 帧，界面动画自己的 120 帧（framer-motion 拿的是原生 requestAnimationFrame）
+ * 也没用。想省电的人在设置里自己选 60 / 30。
  */
-export const ANDROID_UNCAPPED_VISUALIZER_FPS: VisualizerFrameRate = 60;
+export const ANDROID_UNCAPPED_VISUALIZER_FPS: VisualizerFrameRate = 'off';
 
-/** 实际生效的上限：安卓上「不限制」是 60，其余照原值。 */
+/** 实际生效的上限：用的人选了几帧就是几帧，「不限制」是不限制（安卓也一样）。 */
 export const effectiveVisualizerFrameRate = (frameRate: VisualizerFrameRate): VisualizerFrameRate => (
     IS_ANDROID_WEBVIEW && frameRate === 'off' ? ANDROID_UNCAPPED_VISUALIZER_FPS : frameRate
 );

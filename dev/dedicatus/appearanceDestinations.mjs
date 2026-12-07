@@ -39,7 +39,6 @@ export const APPEARANCE_DESTINATIONS = {
     'library_wall_stack_edges': { config: 'libraryWallStackEdges' },
     'library_wall_windows_per_block': { config: null, why: '用户决定不进（2026-10-06，useLibraryWallLookStore.ts 的 @note）' },
     // src/stores/usePlayerChromeSettingsStore.ts
-    'always_show_main_window_titlebar': { config: null, why: '主窗口标题栏，OBS 页面没有（用户 2026-11-08 定：配置码也用于 web 版 OBS 链接，只加 OBS 页面看得到的）' },
     'always_show_player_back_button': { config: null, why: '播放页控件，OBS 页面不显示（isPlayerChromeHidden）（用户 2026-11-08 定：配置码也用于 web 版 OBS 链接，只加 OBS 页面看得到的）' },
     'always_show_track_switch_buttons': { config: null, why: '播放页控件，OBS 页面不显示（isPlayerChromeHidden）（用户 2026-11-08 定：配置码也用于 web 版 OBS 链接，只加 OBS 页面看得到的）' },
     'auto_hide_command_palette_button': { config: null, why: '命令面板按钮的显示，OBS 页面没有命令面板（用户 2026-11-08 定：配置码也用于 web 版 OBS 链接，只加 OBS 页面看得到的）' },

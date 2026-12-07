@@ -8,6 +8,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.os.Build;
+import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
 import android.os.PowerManager;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
@@ -40,7 +42,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.nio.channels.FileChannel;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.util.ArrayList;
@@ -49,7 +53,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import okhttp3.Headers;
 import okhttp3.MediaType;
@@ -1210,6 +1220,27 @@ public class FoliaNativePlugin extends Plugin {
         }
     }
 
+    /** 挑中的一个音频：文件夹遍历时顺手读出名字与大小（省掉每首两次查询）；逐个挑文件的那条路名字与大小留空，复制前再查。 */
+    private static final class PickedAudio {
+        final Uri uri;
+        final String displayName;
+        final long size;
+
+        PickedAudio(Uri uri, String displayName, long size) {
+            this.uri = uri;
+            this.displayName = displayName;
+            this.size = size;
+        }
+    }
+
+    /** 在后台线程里列出挑中的音频（文件夹要递归遍历，几百上千首时不能放在主线程）。 */
+    private interface PickedAudioSource {
+        List<PickedAudio> list();
+    }
+
+    /** 同时复制几首：SAF 每次打开、读取都要跨进程，单线程时大部分时间在等；再多就只是抢同一块闪存。 */
+    private static final int AUDIO_IMPORT_THREADS = 3;
+
     @ActivityCallback
     private void handlePickedAudio(PluginCall call, ActivityResult activityResult) {
         isAudioPickerOpen = false;
@@ -1218,21 +1249,21 @@ public class FoliaNativePlugin extends Plugin {
         // -1 = RESULT_OK，0 = RESULT_CANCELED。区分「用户取消」和「选完了却没数据」，
         // 否则两种情况的返回值一模一样，只能靠猜。
         int resultCode = activityResult == null ? Activity.RESULT_CANCELED : activityResult.getResultCode();
-        List<Uri> uris = new ArrayList<>();
+        List<PickedAudio> picked = new ArrayList<>();
         Intent data = activityResult == null ? null : activityResult.getData();
         if (data != null) {
             ClipData clipData = data.getClipData();
             if (clipData != null) {
                 for (int index = 0; index < clipData.getItemCount(); index += 1) {
                     Uri uri = clipData.getItemAt(index).getUri();
-                    if (uri != null) uris.add(uri);
+                    if (uri != null) picked.add(new PickedAudio(uri, null, -1));
                 }
             } else if (data.getData() != null) {
-                uris.add(data.getData());
+                picked.add(new PickedAudio(data.getData(), null, -1));
             }
         }
 
-        completePickedAudioImport(call, uris, resultCode);
+        completePickedAudioImport(call, () -> picked, resultCode);
     }
 
     @ActivityCallback
@@ -1240,30 +1271,37 @@ public class FoliaNativePlugin extends Plugin {
         isAudioPickerOpen = false;
         if (call == null) return;
         int resultCode = activityResult == null ? Activity.RESULT_CANCELED : activityResult.getResultCode();
-        List<Uri> uris = new ArrayList<>();
         Intent data = activityResult == null ? null : activityResult.getData();
         Uri treeUri = data == null ? null : data.getData();
-        if (treeUri != null) {
-            try {
-                getContext().getContentResolver().takePersistableUriPermission(
-                    treeUri,
-                    data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION
-                );
-            } catch (Exception ignored) {
-                // Some providers do not offer persistable grants; the current grant is still usable.
-            }
-            collectAudioDocuments(treeUri, DocumentsContract.getTreeDocumentId(treeUri), uris);
+        if (treeUri == null) {
+            completePickedAudioImport(call, ArrayList::new, resultCode);
+            return;
         }
-        completePickedAudioImport(call, uris, resultCode);
+        try {
+            getContext().getContentResolver().takePersistableUriPermission(
+                treeUri,
+                data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION
+            );
+        } catch (Exception ignored) {
+            // Some providers do not offer persistable grants; the current grant is still usable.
+        }
+        // 遍历挪到后台线程：以前在主线程里一层层查子目录，大文件夹会把界面卡住好几秒。
+        completePickedAudioImport(call, () -> {
+            List<PickedAudio> picked = new ArrayList<>();
+            collectAudioDocuments(treeUri, DocumentsContract.getTreeDocumentId(treeUri), picked);
+            return picked;
+        }, resultCode);
     }
 
-    private void collectAudioDocuments(Uri treeUri, String parentDocumentId, List<Uri> output) {
+    private void collectAudioDocuments(Uri treeUri, String parentDocumentId, List<PickedAudio> output) {
         Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocumentId);
         String[] projection = new String[]{
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-            DocumentsContract.Document.COLUMN_MIME_TYPE
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE
         };
+        List<String> subdirectories = new ArrayList<>();
         try (Cursor cursor = getContext().getContentResolver().query(childrenUri, projection, null, null, null)) {
             if (cursor == null) return;
             while (cursor.moveToNext()) {
@@ -1271,16 +1309,19 @@ public class FoliaNativePlugin extends Plugin {
                 String displayName = cursor.getString(1);
                 String mimeType = cursor.getString(2);
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mimeType)) {
-                    collectAudioDocuments(treeUri, documentId, output);
+                    subdirectories.add(documentId);
                     continue;
                 }
                 if (isAudioDocument(displayName, mimeType)) {
-                    output.add(DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId));
+                    long size = cursor.isNull(3) ? -1 : cursor.getLong(3);
+                    output.add(new PickedAudio(DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId), displayName, size));
                 }
             }
         } catch (Exception ignored) {
             // A provider can deny one subtree without invalidating the rest of the selection.
         }
+        // 先关掉这一层的游标再进下一层：深目录时不会同时开着一串游标。
+        for (String documentId : subdirectories) collectAudioDocuments(treeUri, documentId, output);
     }
 
     private static boolean isAudioDocument(String displayName, String mimeType) {
@@ -1291,72 +1332,168 @@ public class FoliaNativePlugin extends Plugin {
             || lower.endsWith(".opus") || lower.endsWith(".ape") || lower.endsWith(".wma");
     }
 
-    private void completePickedAudioImport(PluginCall call, List<Uri> uris, int resultCode) {
-        if (uris.isEmpty()) {
-            JSObject result = new JSObject();
-            result.put("tracks", new JSArray());
-            result.put("cancelled", resultCode != Activity.RESULT_OK);
-            result.put("picked", 0);
-            result.put("resultCode", resultCode);
-            if (resultCode == Activity.RESULT_OK) {
-                result.put("error", "Picker returned RESULT_OK without a readable document uri");
-            }
-            call.resolve(result);
-            return;
+    /** 导入进度推给页面（复制到第几首）：最多每 120ms 一次，最后一首必推。 */
+    private void notifyAudioImportProgress(int done, int total, long[] lastAt) {
+        long now = SystemClock.uptimeMillis();
+        synchronized (lastAt) {
+            if (done < total && now - lastAt[0] < 120) return;
+            lastAt[0] = now;
         }
+        JSObject progress = new JSObject();
+        progress.put("phase", "copy");
+        progress.put("done", done);
+        progress.put("total", total);
+        Activity activity = getActivity();
+        if (activity != null) activity.runOnUiThread(() -> notifyListeners("audioImportProgress", progress));
+        else notifyListeners("audioImportProgress", progress);
+    }
 
+    /**
+     * 复制一首进私有目录。能拿到真实文件描述符时走 FileChannel.transferTo（内核里直接拷，不经 Java 缓冲区）；
+     * 云盘之类只给管道的提供方退回流式复制。先写临时文件再改名，复制到一半失败不会留下一个「看着完整」的副本。
+     */
+    private static void copyAudioDocument(ContentResolver resolver, Uri uri, File target) throws IOException {
+        File partial = new File(target.getParentFile(), target.getName() + ".part");
+        boolean copied = false;
+        try {
+            try (ParcelFileDescriptor descriptor = resolver.openFileDescriptor(uri, "r")) {
+                if (descriptor == null) throw new IOException("Provider returned no file descriptor");
+                long size = descriptor.getStatSize();
+                try (FileInputStream input = new FileInputStream(descriptor.getFileDescriptor());
+                     FileOutputStream output = new FileOutputStream(partial)) {
+                    if (size > 0) {
+                        FileChannel source = input.getChannel();
+                        FileChannel sink = output.getChannel();
+                        long position = 0;
+                        while (position < size) {
+                            long moved = source.transferTo(position, size - position, sink);
+                            if (moved <= 0) break;
+                            position += moved;
+                        }
+                        if (position < size) {
+                            // transferTo 中途不动了（个别 FUSE 实现）：剩下的照流式接着拷。
+                            source.position(position);
+                            streamCopy(input, output);
+                        }
+                    } else {
+                        streamCopy(input, output);
+                    }
+                }
+            } catch (IOException | RuntimeException descriptorError) {
+                // 没有文件描述符（或者中途出错）：整首从头按流再来一次。
+                try (InputStream input = resolver.openInputStream(uri);
+                     OutputStream output = new FileOutputStream(partial)) {
+                    if (input == null) throw new IOException("Provider returned no input stream", descriptorError);
+                    streamCopy(input, output);
+                }
+            }
+            if (target.exists() && !target.delete()) throw new IOException("Could not replace " + target.getName());
+            if (!partial.renameTo(target)) throw new IOException("Could not finish " + target.getName());
+            copied = true;
+        } finally {
+            if (!copied) partial.delete();
+        }
+    }
+
+    private static void streamCopy(InputStream input, OutputStream output) throws IOException {
+        byte[] buffer = new byte[512 * 1024];
+        int read;
+        while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+    }
+
+    private void completePickedAudioImport(PluginCall call, PickedAudioSource source, int resultCode) {
         final Activity activity = getActivity();
         new Thread(() -> {
+          ExecutorService pool = null;
           try {
+            List<PickedAudio> picked = source.list();
+            if (picked.isEmpty()) {
+                JSObject result = new JSObject();
+                result.put("tracks", new JSArray());
+                result.put("cancelled", resultCode != Activity.RESULT_OK);
+                result.put("picked", 0);
+                result.put("resultCode", resultCode);
+                if (resultCode == Activity.RESULT_OK) {
+                    result.put("error", "Picker returned RESULT_OK without a readable document uri");
+                }
+                if (activity != null) activity.runOnUiThread(() -> call.resolve(result));
+                else call.resolve(result);
+                return;
+            }
+
             if (localAudioServer == null) localAudioServer = new LocalAudioServer(getContext());
             int port = localAudioServer.start();
             File directory = localAudioServer.importedAudioDirectory();
             ContentResolver resolver = getContext().getContentResolver();
+            int total = picked.size();
+            AtomicInteger done = new AtomicInteger();
+            long[] lastProgressAt = new long[]{0};
+            notifyAudioImportProgress(0, total, lastProgressAt);
+
+            // 同名同大小的两首（不同子文件夹里的同一个文件）落到同一个副本：只拷一次，免得两个线程同时写一个文件。
+            Set<String> scheduled = new HashSet<>();
+            List<Future<JSObject>> jobs = new ArrayList<>();
+            pool = Executors.newFixedThreadPool(AUDIO_IMPORT_THREADS);
+            for (PickedAudio item : picked) {
+                String displayName = item.displayName;
+                long fileSize = item.size;
+                if (displayName == null || displayName.isEmpty()) displayName = queryDisplayName(resolver, item.uri);
+                if (fileSize < 0) fileSize = queryFileSize(resolver, item.uri);
+                if (displayName == null || displayName.isEmpty()) displayName = "track-" + System.currentTimeMillis();
+                String safeName = "imported-" + stableFileId(displayName, fileSize, directory);
+                if (!scheduled.add(safeName)) {
+                    notifyAudioImportProgress(done.incrementAndGet(), total, lastProgressAt);
+                    continue;
+                }
+                final String name = displayName;
+                final long size = fileSize;
+                jobs.add(pool.submit(() -> {
+                    try {
+                        File target = new File(directory, safeName);
+                        // 已经拷过（重新导入同一个文件夹）：大小对得上就不再拷。
+                        if (!target.isFile() || size < 0 || target.length() != size) {
+                            copyAudioDocument(resolver, item.uri, target);
+                        }
+                        JSObject track = new JSObject();
+                        track.put("id", safeName);
+                        track.put("fileName", name);
+                        track.put("fileSize", target.length());
+                        track.put("mimeType", LocalAudioServer.guessMimeType(safeName));
+                        track.put("url", "http://127.0.0.1:" + port + "/audio/" + safeName);
+                        return track;
+                    } catch (Exception error) {
+                        // 单个文件读不了不该让整批失败，但必须把原因带回去，
+                        // 否则界面只会「什么都没发生」。
+                        JSObject failure = new JSObject();
+                        failure.put("failed", true);
+                        failure.put("uri", String.valueOf(item.uri));
+                        failure.put("message", error.getMessage() == null ? error.toString() : error.getMessage());
+                        return failure;
+                    } finally {
+                        notifyAudioImportProgress(done.incrementAndGet(), total, lastProgressAt);
+                    }
+                }));
+            }
+
             JSArray tracks = new JSArray();
             JSArray failures = new JSArray();
             int copied = 0;
-
-            for (Uri uri : uris) {
-                try {
-                    String displayName = queryDisplayName(resolver, uri);
-                    long fileSize = queryFileSize(resolver, uri);
-                    if (displayName == null || displayName.isEmpty()) displayName = "track-" + System.currentTimeMillis();
-                    String safeName = "imported-" + stableFileId(displayName, fileSize, directory);
-                    File target = new File(directory, safeName);
-                    if (!target.isFile() || target.length() != fileSize) {
-                        try (InputStream source = resolver.openInputStream(uri);
-                             OutputStream sink = new FileOutputStream(target)) {
-                            if (source == null) continue;
-                            byte[] buffer = new byte[128 * 1024];
-                            int read;
-                            while ((read = source.read(buffer)) != -1) {
-                                sink.write(buffer, 0, read);
-                            }
-                        }
-                    }
-
-                    JSObject track = new JSObject();
-                    track.put("id", safeName);
-                    track.put("fileName", displayName);
-                    track.put("fileSize", target.length());
-                    track.put("mimeType", LocalAudioServer.guessMimeType(safeName));
-                    track.put("url", "http://127.0.0.1:" + port + "/audio/" + safeName);
-                    tracks.put(track);
+            // 按挑选的顺序收结果（线程完成的先后不一定）。
+            for (Future<JSObject> job : jobs) {
+                JSObject outcome = job.get();
+                if (outcome.optBoolean("failed", false)) {
+                    outcome.remove("failed");
+                    failures.put(outcome);
+                } else {
+                    tracks.put(outcome);
                     copied += 1;
-                } catch (Exception error) {
-                    // 单个文件读不了不该让整批失败，但必须把原因带回去，
-                    // 否则界面只会「什么都没发生」。
-                    JSObject failure = new JSObject();
-                    failure.put("uri", String.valueOf(uri));
-                    failure.put("message", error.getMessage() == null ? error.toString() : error.getMessage());
-                    failures.put(failure);
                 }
             }
 
             JSObject result = new JSObject();
             result.put("tracks", tracks);
             result.put("port", port);
-            result.put("picked", uris.size());
+            result.put("picked", total);
             result.put("copied", copied);
             result.put("failures", failures);
             result.put("resultCode", resultCode);
@@ -1366,6 +1503,8 @@ public class FoliaNativePlugin extends Plugin {
             String message = error.getMessage() == null ? error.toString() : error.getMessage();
             if (activity != null) activity.runOnUiThread(() -> call.reject(message, error));
             else call.reject(message, error);
+          } finally {
+            if (pool != null) pool.shutdown();
           }
         }, "folia-audio-import").start();
     }

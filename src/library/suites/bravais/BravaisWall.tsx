@@ -27,6 +27,9 @@ type BravaisWallProps = {
     linkedKey?: string | null;
     pixelScale: number;
     reducedMotion: boolean;
+    isPhone?: boolean;
+    showLightsOut?: boolean;
+    showTint?: boolean;
     didDragRef: MutableRefObject<boolean>;
     handlers: BravaisTileHandlers;
     leftRef: RefObject<HTMLDivElement | null>;
@@ -46,6 +49,9 @@ const BravaisWall: React.FC<BravaisWallProps> = ({
     linkedKey = null,
     pixelScale,
     reducedMotion,
+    isPhone = false,
+    showLightsOut = true,
+    showTint = true,
     didDragRef,
     handlers,
     leftRef,
@@ -76,6 +82,9 @@ const BravaisWall: React.FC<BravaisWallProps> = ({
                 linked={Boolean(item && linkedKey !== null && item.key === linkedKey)}
                 pixelScale={pixelScale}
                 reducedMotion={reducedMotion}
+                isPhone={isPhone}
+                showLightsOut={showLightsOut}
+                showTint={showTint}
                 entrance={display?.entrance ?? null}
                 didDragRef={didDragRef}
                 handlers={handlers}

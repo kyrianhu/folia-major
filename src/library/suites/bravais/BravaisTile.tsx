@@ -88,6 +88,12 @@ type BravaisTileProps = {
     pixelScale: number;
     /** 换层转场降级成淡入淡出（bravaisMotion）。 */
     reducedMotion: boolean;
+    /** 手机窄屏优化：省略触屏用不到的悬停快捷按钮与双色调离屏混合层。 */
+    isPhone?: boolean;
+    /** 仅在熄灯开启且非性能模式时挂载熄灯叠层。 */
+    showLightsOut?: boolean;
+    /** 仅在叠色开启且非性能模式时挂载叠色叠层。 */
+    showTint?: boolean;
     /** B11：整墙入场（来源是搜索 / 播放页）；没有时为 null。 */
     entrance?: BravaisEntrance | null;
     didDragRef: MutableRefObject<boolean>;
@@ -142,6 +148,9 @@ function BravaisTile({
     linked = false,
     pixelScale,
     reducedMotion,
+    isPhone = false,
+    showLightsOut = true,
+    showTint = true,
     entrance = null,
     didDragRef,
     handlers,
@@ -290,8 +299,8 @@ function BravaisTile({
     const form = display ? resolveBravaisTileForm(display) : 'poster';
     const isStack = form === 'stack';
     const isPortrait = form === 'portrait';
-    // 全透明档不画封面：歌手不做双色调（也就不取色）。头像本身加载不出来（tone === false）时也不画人像层。
-    const portraitWanted = isPortrait && !face.seeThrough;
+    // 全透明档不画封面：歌手不做双色调（也就不取色）；手机端省略离屏 mix-blend-mode + filter，避免 Android WebView 掉帧。
+    const portraitWanted = isPortrait && !face.seeThrough && !isPhone;
     const tone = useBravaisArtistTone(display?.coverUrl, portraitWanted);
     const drawsPortrait = portraitWanted && tone !== false;
     // 专辑墙（has-album-wall）：整面墙拼成的那一块，或从封面上切下来的碎片（bravaisAlbumWall）。聚焦卡画整张封面。
@@ -334,7 +343,8 @@ function BravaisTile({
     };
 
     const style = {
-        transform: `translate3d(${rect.x}px, ${rect.y}px, 0)`,
+        // 2D translate：不为每张磁贴单独升 GPU 合成层（与 BravaisBlockPlate 同理），整半面墙统一落在两半 .lattice-world 合成层内。
+        transform: `translate(${rect.x}px, ${rect.y}px)`,
         width: rect.width,
         height: rect.height,
         '--bravais-pop-x': ((rect.width + BRAVAIS_METRICS.gap * 2) / Math.max(rect.width, 1)).toFixed(4),
@@ -411,9 +421,9 @@ function BravaisTile({
                             </span>
                         )}
                         <span className="lattice-poster-shade" />
-                        {/* 实测反馈 1：熄灯层（wall.css；全透明档的窗与聚焦卡等豁免在 bravais.css）。 */}
-                        <span className="lattice-poster-lights-out" />
-                        {!face.seeThrough && <span className="lattice-poster-tint" />}
+                        {/* 实测反馈 1：熄灯层（wall.css；全透明档的窗与聚焦卡等豁免在 bravais.css）。仅在需要时挂载，减少每卡 DOM。 */}
+                        {showLightsOut && <span className="lattice-poster-lights-out" />}
+                        {showTint && !face.seeThrough && <span className="lattice-poster-tint" />}
                         <BravaisTileBadge item={display} current={isCurrent} />
                         {(display.hideable || display.selected) && (
                             <BravaisTileMarks
@@ -432,7 +442,7 @@ function BravaisTile({
                             />
                         ) : (
                             <>
-                            {rect.width >= BRAVAIS_QUICK_ACTIONS_MIN_WIDTH && (
+                            {!isPhone && rect.width >= BRAVAIS_QUICK_ACTIONS_MIN_WIDTH && (
                                 <BravaisTileQuickActions slotKey={slotKey} item={display} actions={handlers} />
                             )}
                             <span className="lattice-poster-copy">

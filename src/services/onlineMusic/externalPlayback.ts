@@ -22,8 +22,10 @@ import { noteExternalPlaybackEnd, noteExternalPlaybackSnapshot, type ExternalPla
 // This file knows no platform: what to ask is Omni's `externalPlayback` capability, and the
 // player's own answers come back as `ProviderExternalPlaybackStatus`.
 
-/** How often the player is asked for its state while a track is loaded. */
+/** How often the player is asked for its state while a track is actively playing or starting. */
 const STATUS_INTERVAL_MS = 500;
+/** Slower poll interval while explicitly paused so idle native bridge + hidden WebView wakeups drop by 5x. */
+const STATUS_PAUSED_INTERVAL_MS = 2500;
 /** After a failed answer, a slower retry keeps a signed-out player from being asked twice a second. */
 const STATUS_RETRY_INTERVAL_MS = 2000;
 /** How far a position answer may be extrapolated, as `hifiClock` does. */
@@ -661,6 +663,9 @@ async function poll(): Promise<void> {
         failureNoted = false;
         // A repeat write that failed (or was skipped while handed over) is sent again.
         if (appliedRepeatOne === null) syncExternalRepeatOne();
+        if (!current.playing && !current.starting && !current.seekPending && current.pauseRequested) {
+            delay = STATUS_PAUSED_INTERVAL_MS;
+        }
     } catch (error) {
         // Handed over meanwhile: a failed answer says nothing this window acts on either.
         if (session !== current || current.handedOver || !isExternalRoute() || current.positionRevision !== positionRevision) return;
@@ -1120,6 +1125,7 @@ export const resumeExternalPlayback = (): boolean => {
         current.stallActedAtMs = Number.NEGATIVE_INFINITY;
     }
     markPlaying(current.clock.read());
+    if (!pollRunning && !current.handedOver && isExternalRoute()) schedulePoll(STATUS_INTERVAL_MS);
     const write = restartFromSec === null
         ? omni.resumeExternalPlayback(current.song)
         : omni.playSongExternally(current.song, restartFromSec);

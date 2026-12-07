@@ -304,12 +304,38 @@ public class FoliaAppleMusicPlugin extends Plugin {
             applyPageFacts();
             probeStorefront();
             handler.postDelayed(this::probeStorefront, 4000);
+            handler.postDelayed(this::warmDrm, 1500);
             List<Runnable> work = new ArrayList<>(queued);
             queued.clear();
             for (Runnable runnable : work) runnable.run();
         } catch (Throwable error) {
             bridgeInjected = false;
             note("bridge injection failed " + error.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Wakes the page's Widevine CDM before the first play. The first start of a session otherwise sets the
+     * CDM up inside MusicKit's setQueue (the protected-media grant comes mid-queue): on the OnePlus 15 that
+     * queue took 3.3 s against 1.0–1.4 s for later ones. Once per page, with a deadline (on some devices
+     * createMediaKeys never answers), and nothing is kept: MusicKit makes its own keys as before.
+     */
+    private static final String DRM_WARMUP_SCRIPT = "(function(){try{if(window.__foliaDrmWarm)return;window.__foliaDrmWarm=1;"
+            + "if(!navigator.requestMediaKeySystemAccess)return;"
+            + "var c=[{initDataTypes:['cenc'],audioCapabilities:[{contentType:'audio/mp4; codecs=mp4a.40.2'}],"
+            + "distinctiveIdentifier:'optional',persistentState:'optional',sessionTypes:['temporary']}];"
+            + "var t0=Date.now();var done=false;setTimeout(function(){if(!done)console.info('[AppleMusic] drm warm-up still waiting');},4000);"
+            + "navigator.requestMediaKeySystemAccess('com.widevine.alpha',c).then(function(a){return a.createMediaKeys();})"
+            + ".then(function(){done=true;console.info('[AppleMusic] drm warmed in '+(Date.now()-t0)+'ms');},"
+            + "function(e){done=true;console.info('[AppleMusic] drm warm-up failed '+((e&&e.name)||'error'));});"
+            + "}catch(e){}})()";
+
+    private void warmDrm() {
+        if (webView == null || !bridgeInjected) return;
+        try {
+            webView.evaluateJavascript(DRM_WARMUP_SCRIPT, null);
+        } catch (Throwable error) {
+            note("drm warm-up failed " + error.getClass().getSimpleName());
         }
     }
 

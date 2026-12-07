@@ -1,7 +1,7 @@
 import type { LocalSong } from '../types';
-import { saveLocalSongs } from './db';
+import { getLocalSong, saveLocalSongs } from './db';
 import { buildImportedMetadataSnapshot } from '../utils/localSongMetadata';
-import { parseEmbeddedMetadataAsync } from '../utils/localMetadataWorkerClient';
+import { parseEmbeddedMetadataFromUrlAsync } from '../utils/localMetadataWorkerClient';
 import { noteLibraryStep } from '../nativeBridge/api/libraryTrace.js';
 import { repairLatin1DecodedText } from '../utils/legacyTagTextRepair';
 
@@ -51,7 +51,13 @@ type NativeScanResponse = {
     needsAllFilesAccess?: boolean;
 };
 
+type NativeImportProgress = { phase?: string; done?: number; total?: number };
+
 type NativePlugin = {
+    addListener?: (
+        eventName: 'audioImportProgress',
+        listener: (event: NativeImportProgress) => void,
+    ) => Promise<{ remove: () => Promise<void> | void }> | { remove: () => Promise<void> | void };
     scanLocalAudio?: () => Promise<NativeScanResponse>;
     pickAudioFiles?: () => Promise<NativePickResponse>;
     pickAudioFolder?: () => Promise<NativePickResponse>;
@@ -267,6 +273,26 @@ export const scanAndroidDeviceMusic = async (): Promise<LocalSong[]> => {
     }
 };
 
+/** 导入进度：复制与读标签各占一半（completed / total 给「扫描进度 N%」用）。 */
+export type AndroidImportProgress = { active: boolean; completed: number; total: number };
+
+/** 同时解析几首：工作线程里是异步的取数据 + 解析，几首交错着走，回环取数据的等待就被盖住了。 */
+const METADATA_CONCURRENCY = 4;
+
+const mapInPool = async <T, R>(items: readonly T[], limit: number, run: (item: T, index: number) => Promise<R>): Promise<R[]> => {
+    const results = new Array<R>(items.length);
+    let next = 0;
+    const worker = async () => {
+        while (next < items.length) {
+            const index = next;
+            next += 1;
+            results[index] = await run(items[index], index);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+    return results;
+};
+
 /**
  * 用系统文件管理器（Storage Access Framework）挑选音频文件。
  *
@@ -275,8 +301,12 @@ export const scanAndroidDeviceMusic = async (): Promise<LocalSong[]> => {
  *
  * 选中的文件由原生侧复制进 App 私有目录，之后通过本机回环地址流式播放，
  * 所以不依赖 MediaStore 是否收录过这些文件，也不需要整盘存储权限。
+ *
+ * 快慢：原生那边后台线程遍历、三个线程并行复制（已经拷过、大小没变的不再拷）；回到这里读标签时，
+ * 工作线程按字节区间只取标签那几段（不再把整首下成 Blob），四首并行；曲库里已经有、大小也没变的歌
+ * 直接沿用原来的记录（不重读，也不冲掉用户改过的东西）。全程把进度报给 onProgress。
  */
-export const pickAndroidLocalMusic = async (): Promise<LocalSong[]> => {
+export const pickAndroidLocalMusic = async (onProgress?: (progress: AndroidImportProgress) => void): Promise<LocalSong[]> => {
     const plugin = getPlugin();
     const source = plugin?.pickAudioFolder ? 'folder' : 'files';
     const picker = plugin?.pickAudioFolder ?? plugin?.pickAudioFiles;
@@ -289,6 +319,21 @@ export const pickAndroidLocalMusic = async (): Promise<LocalSong[]> => {
     }
 
     noteLibraryStep('local', 'pick:start', { source });
+    const startedAt = Date.now();
+    let copyTotal = 0;
+    // 原生复制时的进度（旧包没有这个事件也照常导入，只是没有进度）。
+    let progressHandle: { remove: () => Promise<void> | void } | null = null;
+    try {
+        progressHandle = (await plugin?.addListener?.('audioImportProgress', (event) => {
+            const total = Number(event?.total) || 0;
+            if (total <= 0) return;
+            copyTotal = total;
+            onProgress?.({ active: true, completed: Math.min(total, Number(event?.done) || 0), total: total * 2 });
+        })) ?? null;
+    } catch {
+        progressHandle = null;
+    }
+
     let response: NativePickResponse;
     try {
         response = await picker();
@@ -296,10 +341,14 @@ export const pickAndroidLocalMusic = async (): Promise<LocalSong[]> => {
         noteLibraryStep('local', 'pick:error', {
             message: error instanceof Error ? error.message : String(error),
         });
+        onProgress?.({ active: false, completed: 0, total: 0 });
         throw error;
+    } finally {
+        void Promise.resolve(progressHandle?.remove()).catch(() => undefined);
     }
 
     const failures = Array.isArray(response.failures) ? response.failures : [];
+    const copiedAt = Date.now();
     noteLibraryStep('local', 'pick:result', {
         cancelled: response.cancelled === true,
         picked: response.picked ?? (response.tracks || []).length,
@@ -310,73 +359,103 @@ export const pickAndroidLocalMusic = async (): Promise<LocalSong[]> => {
         failures: failures.length,
         firstFailure: failures[0]?.message,
         port: response.port,
+        ms: copiedAt - startedAt,
     });
 
-    if (response.cancelled) return [];
+    if (response.cancelled) {
+        onProgress?.({ active: false, completed: 0, total: 0 });
+        return [];
+    }
     noteAudioServerPort(response.port);
 
     const now = Date.now();
-    const songs: LocalSong[] = [];
+    const tracks = response.tracks || [];
+    const half = Math.max(copyTotal, tracks.length);
+    let parsed = 0;
+    let reused = 0;
+    if (tracks.length > 0) onProgress?.({ active: true, completed: half, total: half * 2 });
 
-    for (const track of response.tracks || []) {
+    const results = await mapInPool(tracks, METADATA_CONCURRENCY, async (track): Promise<{ song: LocalSong; fresh: boolean }> => {
         const fileName = track.fileName || `track-${track.id}`;
-        const fallbackTitle = titleFromFileName(fileName);
-        let metadata: Awaited<ReturnType<typeof parseEmbeddedMetadataAsync>> = null;
-        let metadataError: string | undefined;
+        const id = `android-imported-${track.id}`;
+        const fileSize = Number(track.fileSize) || 0;
         try {
-            // 回环地址是跨源的，LocalAudioServer 那边带 `Access-Control-Allow-Origin: *`。
-            const blob = await (await fetch(track.url)).blob();
-            metadata = await parseEmbeddedMetadataAsync(new File([blob], fileName, {
-                type: track.mimeType || 'audio/*',
-            }), true);
-        } catch (error) {
-            metadataError = error instanceof Error ? error.message : String(error);
-            console.warn('[NativeLocalMusic] Failed to parse embedded metadata', fileName, error);
-        }
-        noteLibraryStep('local', 'pick:track', {
-            fileName,
-            fileSize: track.fileSize,
-            metadata: metadata ? 'ok' : 'none',
-            metadataError,
-        });
+            // 同一个文件之前导入过（同名同大小落到同一个副本）：沿用原来那条记录。
+            const existing = await getLocalSong(id);
+            if (existing && existing.nativeAudioRef === track.id && (Number(existing.fileSize) || 0) === fileSize) {
+                reused += 1;
+                return { song: existing, fresh: false };
+            }
 
-        const title = metadata?.title || fallbackTitle;
-        songs.push({
-            id: `android-imported-${track.id}`,
-            fileName,
-            filePath: `Android/Imported/${track.id}`,
-            nativeAudioRef: track.id,
-            duration: Number(metadata?.duration) || Number(track.duration) || 0,
-            fileSize: Number(track.fileSize) || 0,
-            fileLastModified: now,
-            mimeType: track.mimeType || 'audio/*',
-            addedAt: now,
-            title,
-            titleOrigin: 'import',
-            importedMetadata: buildImportedMetadataSnapshot({
+            const fallbackTitle = titleFromFileName(fileName);
+            let metadata: Awaited<ReturnType<typeof parseEmbeddedMetadataFromUrlAsync>> = null;
+            // 回环地址是跨源的，LocalAudioServer 那边带 `Access-Control-Allow-Origin: *`，也认 Range。
+            const metadataUrl = await nativeAudioUrlForRef(track.id) ?? track.url;
+            metadata = await parseEmbeddedMetadataFromUrlAsync(metadataUrl, fileName, fileSize, track.mimeType || 'audio/*');
+            if (!metadata) console.warn('[NativeLocalMusic] Failed to parse embedded metadata', fileName);
+            noteLibraryStep('local', 'pick:track', {
                 fileName,
-                embeddedTitle: metadata?.title,
-                fallbackTitle,
-                embeddedArtist: metadata?.artist,
-                embeddedArtists: metadata?.artists,
-                fallbackArtist: track.artist || '',
-                embeddedAlbum: metadata?.album,
-                fallbackAlbum: track.album || '',
-            }),
-            folderName: ANDROID_IMPORTED_FOLDER_NAME,
-            hasManualLyricSelection: false,
-            noAutoMatch: false,
-        });
-    }
+                fileSize: track.fileSize,
+                metadata: metadata ? 'ok' : 'none',
+            });
 
-    if (songs.length > 0) {
-        await saveLocalSongs(songs);
-        noteLibraryStep('local', 'pick:saved', { songs: songs.length });
-    } else if (failures.length > 0) {
+            const title = metadata?.title || fallbackTitle;
+            return {
+                fresh: true,
+                song: {
+                    id,
+                    fileName,
+                    filePath: `Android/Imported/${track.id}`,
+                    nativeAudioRef: track.id,
+                    duration: Number(metadata?.duration) || Number(track.duration) || 0,
+                    fileSize,
+                    fileLastModified: now,
+                    mimeType: track.mimeType || 'audio/*',
+                    addedAt: now,
+                    title,
+                    titleOrigin: 'import',
+                    importedMetadata: buildImportedMetadataSnapshot({
+                        fileName,
+                        embeddedTitle: metadata?.title,
+                        fallbackTitle,
+                        embeddedArtist: metadata?.artist,
+                        embeddedArtists: metadata?.artists,
+                        fallbackArtist: track.artist || '',
+                        embeddedAlbum: metadata?.album,
+                        fallbackAlbum: track.album || '',
+                    }),
+                    folderName: ANDROID_IMPORTED_FOLDER_NAME,
+                    hasManualLyricSelection: false,
+                    noAutoMatch: false,
+                },
+            };
+        } finally {
+            parsed += 1;
+            onProgress?.({ active: true, completed: half + parsed, total: half * 2 });
+        }
+    });
+
+    const songs = results.map(result => result.song);
+    const freshSongs = results.filter(result => result.fresh).map(result => result.song);
+    try {
+        if (freshSongs.length > 0) {
+            await saveLocalSongs(freshSongs);
+        }
+    } finally {
+        onProgress?.({ active: false, completed: half * 2, total: half * 2 });
+    }
+    noteLibraryStep('local', 'pick:saved', {
+        songs: songs.length,
+        fresh: freshSongs.length,
+        reused,
+        copyMs: copiedAt - startedAt,
+        metadataMs: Date.now() - copiedAt,
+    });
+    if (songs.length === 0 && failures.length > 0) {
         // 选了文件却一个都没进来：把原生侧的原因抛出去，界面至少会报错，
         // 而不是像以前那样静默什么都不做。
         throw new Error(`Imported 0 of ${failures.length} picked file(s): ${failures[0]?.message || 'unknown error'}`);
-    } else if (response.error) {
+    } else if (songs.length === 0 && response.error) {
         // RESULT_OK 却没给出任何可读的 uri：这是原生侧明确的异常，同样要报出来。
         throw new Error(response.error);
     }

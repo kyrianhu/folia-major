@@ -106,7 +106,8 @@ export const splitStaleTracks = (
 };
 
 const writeTileRect = (tile: HTMLElement, rect: PlateRect) => {
-    tile.style.transform = `translate3d(${rect.x}px, ${rect.y}px, 0)`;
+    // 2D translate：不为每张磁贴单独升 GPU 合成层，所有磁贴统一画在两半 .lattice-world 层内。
+    tile.style.transform = `translate(${rect.x}px, ${rect.y}px)`;
     tile.style.width = `${rect.width}px`;
     tile.style.height = `${rect.height}px`;
 };

@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { LatticeViewArt, PlayerViewArt, StayViewArt } from './playbackEntryViewArt';
 import { OnboardingChoiceCards, type OnboardingChoiceArt, type OnboardingChoiceCard } from './OnboardingChoiceCards';
 import type { PlaybackEntryView } from '../../../stores/usePlaybackEntryViewStore';
-import { useIsPhoneViewport } from '../../../hooks/usePhoneViewport';
 
 // src/components/modal/playback-entry-view/PlaybackEntryViewOptions.tsx
 // The picture-and-text cards for choosing where playback opens (fb3 added the third, 留在原处).
@@ -32,24 +31,18 @@ export const PlaybackEntryViewOptions: React.FC<PlaybackEntryViewOptionsProps> =
     accentColor,
 }) => {
     const { t } = useTranslation();
-    const isPhone = useIsPhoneViewport();
     const cards = useMemo<OnboardingChoiceCard<PlaybackEntryView>[]>(() => OPTIONS.map(({ value: optionValue, art, i18nKey }) => ({
         value: optionValue,
         art,
         title: t(`playbackEntryView.${i18nKey}.title`),
-        description: isPhone && optionValue === 'stay'
-            ? t('options.playbackEntryViewPhone_stayDisabled')
-            : t(`playbackEntryView.${i18nKey}.description`),
-        disabled: isPhone && optionValue === 'stay',
-    })), [isPhone, t]);
+        description: t(`playbackEntryView.${i18nKey}.description`),
+    })), [t]);
 
     return (
         <OnboardingChoiceCards
             cards={cards}
-            value={isPhone && value === 'stay' ? 'player' : value}
-            onChange={(next) => {
-                if (!isPhone || next !== 'stay') onChange(next);
-            }}
+            value={value}
+            onChange={onChange}
             isDaylight={isDaylight}
             accentColor={accentColor}
             dataAttribute="data-playback-entry-view"

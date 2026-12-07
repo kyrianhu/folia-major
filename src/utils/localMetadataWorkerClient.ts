@@ -63,6 +63,24 @@ export const parseEmbeddedMetadataAsync = (
     });
 };
 
+/**
+ * 解析本机音频服务（安卓 LocalAudioServer）上的一首歌：工作线程按字节区间只取标签所在的几段，不把整首下进来。
+ * 不取封面（封面在播放 / 显示时再按需抽）。
+ */
+export const parseEmbeddedMetadataFromUrlAsync = (
+    url: string,
+    fileName: string,
+    size: number,
+    mimeType: string,
+): Promise<EmbeddedMetadataResult | null> => {
+    return new Promise((resolve) => {
+        const worker = initMetadataWorker();
+        const requestId = `meta_url_req_${++workerRequestId}`;
+        workerCallbacks.set(requestId, result => resolve(result as EmbeddedMetadataResult | null));
+        worker.postMessage({ type: 'parse-metadata-url', url, fileName, size, mimeType, requestId });
+    });
+};
+
 export const hashLocalCoverBlobAsync = (cover: Blob): Promise<HashedLocalCoverResult | null> => {
     return new Promise((resolve) => {
         const worker = initMetadataWorker();

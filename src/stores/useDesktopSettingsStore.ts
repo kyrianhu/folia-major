@@ -58,8 +58,6 @@ export const WALLPAPER_ENTRY_CONFIRMED_STORAGE_KEY = 'wallpaper_entry_confirmed'
 // is hidden automatically; the switch is the explicit override the main process honours).
 export const WALLPAPER_MAC_AUTOHIDE_DOCK_STORAGE_KEY = 'wallpaper_mac_autohide_dock';
 
-export const OPEN_PLAYER_ON_LAUNCH_STORAGE_KEY = 'open_player_on_launch';
-
 // Mirrored from the main process's GPU_PREFERENCE (electron/gpuPreference.cjs), which reads it
 // before the GPU process starts. Windows only; a change takes effect on the next launch.
 export const GPU_PREFERENCE_STORAGE_KEY = 'gpu_preference';
@@ -127,7 +125,6 @@ export type DesktopSettingsState = {
     /** macOS-only: auto-hide the Dock while wallpaper mode is active. On by default — a bottom Dock
      *  is hidden automatically; switching it off overrides the automatic rule. */
     wallpaperMacAutohideDock: boolean;
-    openPlayerOnLaunch: boolean;
     /** Windows only: the saved GPU choice, which the next launch starts with. */
     gpuPreference: GpuPreference;
     /**
@@ -171,7 +168,6 @@ export type DesktopSettingsState = {
     confirmWallpaperEntry: () => void;
     cancelWallpaperEntry: () => void;
     handleToggleWallpaperMacAutohideDock: (enable: boolean) => void;
-    handleToggleOpenPlayerOnLaunch: (enable: boolean) => void;
     handleSetGpuPreference: (preference: GpuPreference) => void;
     handleToggleBackgroundThrottling: (enable: boolean) => void;
     handleToggleUiZoom: (enable: boolean) => void;
@@ -211,7 +207,6 @@ export const useDesktopSettingsStore = create<DesktopSettingsState>((set, get) =
     wallpaperEntryConfirmed: getStoredBoolean(WALLPAPER_ENTRY_CONFIRMED_STORAGE_KEY, false),
     wallpaperEntryConfirmOpen: false,
     wallpaperMacAutohideDock: getStoredBoolean(WALLPAPER_MAC_AUTOHIDE_DOCK_STORAGE_KEY, true),
-    openPlayerOnLaunch: getStoredBoolean(OPEN_PLAYER_ON_LAUNCH_STORAGE_KEY, false),
     gpuPreference: readGpuPreference(getStoredString(GPU_PREFERENCE_STORAGE_KEY, 'auto')) ?? 'auto',
     backgroundThrottling: getStoredBoolean(BACKGROUND_THROTTLING_STORAGE_KEY, false),
     uiZoomEnabled: getStoredBoolean(UI_ZOOM_ENABLED_STORAGE_KEY, false),
@@ -482,14 +477,6 @@ export const useDesktopSettingsStore = create<DesktopSettingsState>((set, get) =
             text: i18n.t('notifications.' + (enable ? 'macWallpaperAutohideDockOn' : 'macWallpaperAutohideDockOff')),
         });
     },
-    handleToggleOpenPlayerOnLaunch: (enable) => {
-        setStoredBoolean(OPEN_PLAYER_ON_LAUNCH_STORAGE_KEY, enable);
-        set({ openPlayerOnLaunch: enable });
-        setStatusMessage({
-            type: 'info',
-            text: i18n.t('notifications.' + (enable ? 'openPlayerOnLaunch' : 'openHomeOnLaunch')),
-        });
-    },
     // The main process owns the value: it adds the Chromium switch before the next launch's GPU process starts.
     handleSetGpuPreference: (preference) => {
         if (preference === get().gpuPreference) {
@@ -568,7 +555,6 @@ export const selectDesktopSettingsSnapshot = (state: DesktopSettingsState) => ({
     remoteControlTextShade: state.remoteControlTextShade,
     wallpaperMode: state.wallpaperMode,
     wallpaperMacAutohideDock: state.wallpaperMacAutohideDock,
-    openPlayerOnLaunch: state.openPlayerOnLaunch,
     handleToggleMinimizeToTray: state.handleToggleMinimizeToTray,
     handleToggleCloseToTray: state.handleToggleCloseToTray,
     handleToggleVoiceInputPause: state.handleToggleVoiceInputPause,
@@ -582,6 +568,5 @@ export const selectDesktopSettingsSnapshot = (state: DesktopSettingsState) => ({
     handleToggleRemoteControlTextShade: state.handleToggleRemoteControlTextShade,
     handleToggleWallpaperMode: state.handleToggleWallpaperMode,
     handleToggleWallpaperMacAutohideDock: state.handleToggleWallpaperMacAutohideDock,
-    handleToggleOpenPlayerOnLaunch: state.handleToggleOpenPlayerOnLaunch,
     setDesktopPreferenceSnapshot: state.setDesktopPreferenceSnapshot,
 });

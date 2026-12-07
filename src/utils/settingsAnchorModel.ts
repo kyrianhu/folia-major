@@ -1,7 +1,7 @@
 import type { SettingsSubviewId } from '../stores/useSettingsModalStore';
 
 // src/utils/settingsAnchorModel.ts
-// The places inside the settings that other code names: commands, Ponder scenes and links open the
+// The places inside the settings that other code names: commands and links open the
 // dialog on one of these. Each entry says which category's page the place is on, which a caller has
 // to know before that page exists. The id itself is carried by a group or a row of the page:
 // settingsAnchorCoverage.test.ts holds this table against the options the pages declare. The
@@ -23,6 +23,9 @@ export const SETTINGS_ANCHOR_DEFINITIONS = {
     stageTrackPill: { section: 'player' },
     videoLayerSettings: { section: 'player' },
     labPlayerUi: { section: 'player' },
+
+    // pages/PhoneHomePage
+    phoneHomeLiked: { section: 'phoneHome' },
 
     // pages/HomePage; the library UI is drawn only where there is more than one to choose from, and
     // the Bravais group only while bravais is the one in effect.
@@ -51,11 +54,7 @@ export const SETTINGS_ANCHOR_DEFINITIONS = {
 
     // pages/GeneralPage, and the pinned commands on pages/InteractionPage
     languageSettings: { section: 'general' },
-    ponderHints: { section: 'general' },
     pinnedCommands: { section: 'interaction' },
-
-    // pages/GeneralPage (start-up and window)
-    labWindowAndTools: { section: 'general' },
 
     // pages/InteractionPage
     gridActionButton: { section: 'interaction' },

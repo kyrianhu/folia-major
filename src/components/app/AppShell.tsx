@@ -11,7 +11,7 @@ import ClickThroughMediaControls from './ClickThroughMediaControls';
 import ClickThroughPinButton from './ClickThroughPinButton';
 import type { TransportButtonAction } from './playback/bridges/useTransportCommandRefs';
 import { usePlayerOverlayRoot, usePlayerOverlayReservation } from '../../hooks/usePlayerOverlayLayout';
-import { useIsPhoneViewport } from '../../hooks/usePhoneViewport';
+import { useIsPhoneViewport, usePhoneSizeClass } from '../../hooks/usePhoneViewport';
 import { usePlayerChromeSettingsStore } from '../../stores/usePlayerChromeSettingsStore';
 import { useAppViewStore } from '../../stores/useAppViewStore';
 import { useNativeTrafficLights } from '../../hooks/useNativeTrafficLights';
@@ -37,7 +37,6 @@ type AppShellProps = {
     showTransparentWindowBorder: boolean;
     isPlayerView: boolean;
     isTitlebarRevealed: boolean;
-    alwaysShowMainWindowTitlebar: boolean;
     isMainWindowClickThroughEnabled: boolean;
     showMainWindowClickThroughToggle: boolean;
     onToggleMainWindowClickThrough: () => void;
@@ -68,7 +67,6 @@ const AppShell: React.FC<AppShellProps> = ({
     showTransparentWindowBorder,
     isPlayerView,
     isTitlebarRevealed,
-    alwaysShowMainWindowTitlebar,
     isMainWindowClickThroughEnabled,
     showMainWindowClickThroughToggle,
     onToggleMainWindowClickThrough,
@@ -118,6 +116,14 @@ const AppShell: React.FC<AppShellProps> = ({
     // 手机上此刻在哪一页（home / player / lattice）：墙的右下角工具按钮、左上角返回键在资料库页签里要让开页签栏与迷你播放条，
     // 在 Lattice 全屏时不用（phoneDesignSystem.css 据它分开）。
     const appView = useAppViewStore(state => state.view);
+    // 手机外壳的尺寸档（narrow / compact / expanded）：折叠屏合上是外屏、展开是内屏，样式据它限宽居中或收紧。
+    const phoneSizeClass = usePhoneSizeClass();
+    useEffect(() => {
+        const root = document.documentElement;
+        if (isPhoneViewport) root.setAttribute('data-phone-size', phoneSizeClass);
+        else root.removeAttribute('data-phone-size');
+        return () => root.removeAttribute('data-phone-size');
+    }, [isPhoneViewport, phoneSizeClass]);
     useEffect(() => {
         const root = document.documentElement;
         if (isPhoneViewport) root.setAttribute('data-phone-view', appView);
@@ -225,12 +231,12 @@ const AppShell: React.FC<AppShellProps> = ({
     }, [useCustomWindowRadius]);
 
     const shouldApplyWindowRadius = useCustomWindowRadius && !isWindowMaximized && !isWindowFullscreen;
-    const areTitlebarControlsVisible = isTitlebarRevealed || alwaysShowMainWindowTitlebar;
+    const areTitlebarControlsVisible = isTitlebarRevealed;
     // 播放页顶栏模糊背景：浅色主题压在深色画面上时，标题栏按钮看不清，开了就给播放页也垫上主页那层磨砂底。
-    // 跟着按钮一起出现（悬停顶部或「始终显示标题栏控制按钮」），点击穿透时按钮都藏了，底也不画。
+    // 悬停顶部时随按钮一起出现，点击穿透时按钮都藏了，底也不画。
     const showsPlayerHeaderBlur = isPlayerView && playerHeaderBlur && !isMainWindowClickThroughEnabled;
     const shouldRenderTitlebarBackdrop = !isPlayerView || showsPlayerHeaderBlur || (useCustomWindowRadius && !isMainWindowClickThroughEnabled);
-    const isTitlebarBackdropVisible = isTitlebarRevealed || (showsPlayerHeaderBlur && alwaysShowMainWindowTitlebar);
+    const isTitlebarBackdropVisible = isTitlebarRevealed;
     // 开了顶栏模糊时用更实的一层：0.18 的白在深色画面上只会混成深灰，浅色主题的深色按钮照样看不清，
     // 得把底色抬到接近浅色主题的底；深色主题同理压暗。透明窗口原有的 0.18 样式不变。
     const titlebarBackdropClassName = showsPlayerHeaderBlur

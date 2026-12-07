@@ -4,7 +4,6 @@ import { SettingsKitThemeContext, settingsTokens } from '../../src/components/mo
 import { kitMotionTokens } from '../../src/components/modal/settings/kit/motion';
 import HelpPage from '../../src/components/modal/settings/pages/HelpPage';
 import { SettingsPageContext, type SettingsPageContextValue } from '../../src/components/modal/settings/pages/settingsPageContext';
-import PonderHost from '../../src/components/ponder/PonderHost';
 import { DEFAULT_THEME } from '../../src/services/baseThemes';
 import type { ProbeDefinition } from './definition';
 
@@ -24,7 +23,6 @@ const ProbeBody: React.FC = () => {
 
     return (
         <div
-            data-ponder-page-scope="help-page"
             className="min-h-screen bg-zinc-950 p-10 text-white"
             style={{ '--text-primary': '#fafafa', '--text-secondary': '#a1a1aa' } as React.CSSProperties}
         >
@@ -47,15 +45,14 @@ const ProbeBody: React.FC = () => {
                 isDaylight={false}
                 onClose={() => setShowReleaseNotes(false)}
             />
-            <PonderHost theme={DEFAULT_THEME} isDaylight={false} />
         </div>
     );
 };
 
 const probe: ProbeDefinition = {
     id: 'settingsHelpActions',
-    title: 'Help · 版本更新与页面思索入口',
-    description: '验证两个入口各自打开 release notes 和 Help 页面级 Ponder。',
+    title: 'Help · 版本更新入口',
+    description: '验证版本更新入口打开 release notes。',
     Component: ProbeBody,
 };
 

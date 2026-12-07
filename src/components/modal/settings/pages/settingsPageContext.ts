@@ -171,10 +171,6 @@ export type SettingsPageContextValue = {
                 updateBadgeLabel: string;
                 updateStatus: ElectronUpdateStatus | null;
             };
-            preferences: {
-                openPlayerOnLaunch: boolean;
-                onToggleOpenPlayerOnLaunch: (enabled: boolean) => void;
-            };
         };
         lab: {
             /** Pausing playback while voice input is in use; only the Windows desktop app supports it. */

@@ -240,7 +240,6 @@ beforeEach(() => {
     env.released.length = 0;
     env.hifiInstalls = 0;
     useHifiSettingsStore.setState({ enabled: false });
-    useAudioSettingsStore.setState({ autoPlayOnLaunch: false });
     vi.mocked(prefetchNearbySongs).mockClear();
     clearPlaybackRepresentationsForTests();
     useStatusMessageStore.setState({ message: null });
@@ -451,7 +450,6 @@ describe('restoring the last session and the current song', () => {
 
     it('does not leave the intent to play standing when no source lands for the remembered song', async () => {
         const { refs, setLyrics } = watchWithRefs();
-        useAudioSettingsStore.setState({ autoPlayOnLaunch: true });
         // The remembered song has no address any more: the restore answers no, without throwing.
         env.audioResultFor.set('x1', unavailable());
 
@@ -465,7 +463,6 @@ describe('restoring the last session and the current song', () => {
 
     it('leaves the intent to play and the prefetch to the play that overtook the restore', async () => {
         const { refs, setLyrics } = watchWithRefs();
-        useAudioSettingsStore.setState({ autoPlayOnLaunch: true });
         // Another song is asked for while the remembered one's address is fetched, as its play does.
         env.reached = wait => {
             if (!wait.startsWith('wait audio source')) return;
@@ -520,7 +517,6 @@ describe('restoring the last session and the current song', () => {
     // 审查第 3 条：上次在放的那首自己的音源不在时，会话照样恢复（停着、不取音频），队列不丢。
     it('restores the session around a remembered song whose platform is missing, paused and without fetching its audio', async () => {
         const { refs, watch, setLyrics } = watchWithRefs();
-        useAudioSettingsStore.setState({ autoPlayOnLaunch: true });
         const goneSong: SongResult = { ...onlineSong, id: 'g1', name: 'G', sourceRef: { kind: 'online', providerId: 'gone-source', mediaId: 'g1' } };
         const restore = restoreLastSession(refs, setLyrics);
         env.cache.set('last_song', goneSong);

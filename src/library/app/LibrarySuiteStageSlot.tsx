@@ -12,10 +12,15 @@ import { useLibraryPlayerOcclusionReporter } from './useLibraryPlayerOcclusionRe
 
 type LibrarySuiteStageSlotProps = Omit<LibrarySuiteStageProps, 'reportPlayerOcclusion' | 'reportPlayerBackdrop'> & {
     stage: ResolvedLibraryStage | null;
+    /**
+     * 挂着但此刻不在屏幕上（手机上离开了资料库页签、藏起来的墙）时为 false：登记注销，遮挡与透出画面回到没有 stage 时的样子；
+     * 回到 true 时换一个新身份，stage 的报告函数随之换新，它的 effect 重新报一次。默认 true。
+     */
+    reporting?: boolean;
 };
 
-const LibrarySuiteStageSlot: React.FC<LibrarySuiteStageSlotProps> = ({ stage, ...stageProps }) => {
-    const { reportPlayerOcclusion, reportPlayerBackdrop } = useLibraryPlayerOcclusionReporter(stage?.suiteId ?? null);
+const LibrarySuiteStageSlot: React.FC<LibrarySuiteStageSlotProps> = ({ stage, reporting = true, ...stageProps }) => {
+    const { reportPlayerOcclusion, reportPlayerBackdrop } = useLibraryPlayerOcclusionReporter(reporting ? stage?.suiteId ?? null : null);
     if (!stage) return null;
     const Stage = stage.component;
     return (

@@ -5,7 +5,10 @@ import { triggerLightHaptic } from '../../../../components/phone-player/phonePla
 import { getSongArtistLabel, getSongCoverUrl } from '../../../../services/onlineMusic/songMetadata';
 import type { SongResult } from '../../../../types';
 import { useLongPress } from '../../../../hooks/useLongPress';
+import { useAppViewStore } from '../../../../stores/useAppViewStore';
 import { isSongHiddenOnHome, useHiddenHomeSongsStore } from '../../../../stores/useHiddenHomeSongsStore';
+import { usePhoneDockStore } from '../../../../stores/usePhoneDockStore';
+import { usePhoneHomeSettingsStore } from '../../../../stores/usePhoneHomeSettingsStore';
 import { extractColors } from '../../../../utils/colorExtractor';
 import { getSizedCoverUrl } from '../../../../utils/coverUrl';
 import { formatSongName } from '../../../../utils/songNameFormatter';
@@ -95,12 +98,17 @@ const PhoneLikedCard: React.FC<{ liked: Liked; onSongLongPress?: (song: SongResu
     const hiddenSongs = useHiddenHomeSongsStore(state => state.hidden);
     const scrollerRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
+    const pointerActiveRef = useRef(false);
+    const lastInteractionRef = useRef(0);
     const [box, setBox] = useState({ width: 360, height: 360 });
     const [left, setLeft] = useState(0);
     const [query, setQuery] = useState('');
     const [isSearching, setIsSearching] = useState(false);
     const [batchOffset, setBatchOffset] = useState(0);
     const [dateKey, setDateKey] = useState(getLocalDateKey);
+    const isHomeActive = useAppViewStore(state => state.view === 'home');
+    const isHomeTabActive = usePhoneDockStore(state => state.activeTab === 'home');
+    const autoScrollSeconds = usePhoneHomeSettingsStore(state => state.likedAutoScrollSeconds);
 
     // 跨天回到前台时自动刷新当天轮换种子，确保主页展示歌曲每天换一批。
     useEffect(() => {
@@ -163,6 +171,43 @@ const PhoneLikedCard: React.FC<{ liked: Liked; onSongLongPress?: (song: SongResu
     // 封面：宽的 68%，又不能高到盖住下面两行字（字约 56px）。
     const size = Math.max(120, Math.round(Math.min(box.width * 0.68, box.height - 64)));
     const step = size + GAP;
+
+    // 按「设置 → 主页 → 我的喜欢自动右划间隔」（默认 5 秒，0 为关闭）自动向右平滑轮播下一首；
+    // 用户手动滑动 / 搜索 / 离开主页或切到后台时自动暂停，避免与手指打架或浪费电量。
+    useEffect(() => {
+        const intervalMs = autoScrollSeconds * 1000;
+        if (intervalMs <= 0 || shown.length <= 1 || isSearching || !isHomeActive || !isHomeTabActive) return undefined;
+        let timer = 0;
+        const schedule = (delay = intervalMs) => {
+            window.clearTimeout(timer);
+            timer = window.setTimeout(() => {
+                const scroller = scrollerRef.current;
+                if (!scroller || document.visibilityState !== 'visible') {
+                    schedule(intervalMs);
+                    return;
+                }
+                const sinceInteract = performance.now() - lastInteractionRef.current;
+                if (pointerActiveRef.current || sinceInteract < intervalMs - 120) {
+                    schedule(Math.max(400, intervalMs - sinceInteract));
+                    return;
+                }
+                const currentIndex = Math.max(0, Math.min(shown.length - 1, Math.round(scroller.scrollLeft / step)));
+                const nextIndex = (currentIndex + 1) % shown.length;
+                scroller.scrollTo({ left: nextIndex * step, behavior: 'smooth' });
+                schedule(intervalMs);
+            }, delay);
+        };
+        schedule(intervalMs);
+        const onVisibility = () => {
+            if (document.visibilityState === 'visible') schedule(intervalMs);
+            else window.clearTimeout(timer);
+        };
+        document.addEventListener('visibilitychange', onVisibility);
+        return () => {
+            window.clearTimeout(timer);
+            document.removeEventListener('visibilitychange', onVisibility);
+        };
+    }, [autoScrollSeconds, isHomeActive, isHomeTabActive, isSearching, shown.length, step]);
     const inset = Math.max(16, Math.round((box.width - size) / 2));
     const first = Math.max(0, Math.floor((left - inset) / step) - OVERSCAN);
     const last = Math.min(shown.length, Math.ceil((left + box.width) / step) + OVERSCAN);
@@ -293,7 +338,35 @@ const PhoneLikedCard: React.FC<{ liked: Liked; onSongLongPress?: (song: SongResu
             </div>
             <ShelfSourceChips sources={sources} selected={selected} onSelect={select} accent={color} className="relative z-[1] mt-3 shrink-0 px-5" />
             <div className="relative z-[1] mt-4 min-h-0 flex-1">
-                <div ref={scrollerRef} className="list-shelf-scroll absolute inset-0 overflow-x-auto overflow-y-hidden" style={{ scrollSnapType: 'x mandatory' }}>
+                <div
+                    ref={scrollerRef}
+                    className="list-shelf-scroll absolute inset-0 overflow-x-auto overflow-y-hidden"
+                    style={{ scrollSnapType: 'x mandatory' }}
+                    onTouchStart={() => {
+                        pointerActiveRef.current = true;
+                        lastInteractionRef.current = performance.now();
+                    }}
+                    onTouchEnd={() => {
+                        pointerActiveRef.current = false;
+                        lastInteractionRef.current = performance.now();
+                    }}
+                    onTouchCancel={() => {
+                        pointerActiveRef.current = false;
+                        lastInteractionRef.current = performance.now();
+                    }}
+                    onPointerDown={() => {
+                        pointerActiveRef.current = true;
+                        lastInteractionRef.current = performance.now();
+                    }}
+                    onPointerUp={() => {
+                        pointerActiveRef.current = false;
+                        lastInteractionRef.current = performance.now();
+                    }}
+                    onPointerCancel={() => {
+                        pointerActiveRef.current = false;
+                        lastInteractionRef.current = performance.now();
+                    }}
+                >
                     <div className="relative h-full" style={{ width: totalWidth }}>
                         {shown.slice(first, last).map((item, index) => (
                             <div

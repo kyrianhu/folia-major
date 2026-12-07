@@ -24,6 +24,7 @@ export type BravaisSeamLook = {
 export const useBravaisWallLook = (
     reportPlayerOcclusion: (occludes: boolean) => void,
     reportPlayerBackdrop: (backdrop: LibraryPlayerBackdrop) => void,
+    isPhone = false,
 ): { wallLook: BravaisWallLook; seamLook: BravaisSeamLook } => {
     const { look, windowsPerBlock, seamClear, seamStyle, backdropLyrics, backdropBlur } = useLibraryWallLookStore(useShallow(state => ({
         look: state.look,
@@ -33,20 +34,25 @@ export const useBravaisWallLook = (
         backdropLyrics: state.backdropLyrics,
         backdropBlur: state.backdropBlur,
     })));
-    const backdrop = backdropReportFor(look, seamClear, backdropLyrics, backdropBlur);
+    // 手机上播放页可视化停在 z-[94] 之上，墙面背后没有可视化画面；强制走实色档可彻底省掉 80+ 内联 SVG 挖洞底板，
+    // 并让 Android WebView 合成器启用不透明层遮挡剔除，消除墙面卡顿与组件闪烁。
+    const effectiveLook = isPhone ? 'solid' : look;
+    const effectiveWindowsPerBlock = isPhone ? 0 : windowsPerBlock;
+    const effectiveSeamClear = isPhone ? false : seamClear;
+    const backdrop = backdropReportFor(effectiveLook, effectiveSeamClear, backdropLyrics, backdropBlur);
 
     useEffect(() => {
-        reportPlayerOcclusion(occludesPlayerFor(look, seamClear));
-    }, [look, reportPlayerOcclusion, seamClear]);
+        reportPlayerOcclusion(occludesPlayerFor(effectiveLook, effectiveSeamClear));
+    }, [effectiveLook, effectiveSeamClear, reportPlayerOcclusion]);
     useEffect(() => {
         reportPlayerBackdrop({ lyrics: backdrop.lyrics, blur: backdrop.blur });
     }, [backdrop.blur, backdrop.lyrics, reportPlayerBackdrop]);
 
-    const wallLook = useMemo(() => ({ look, windowsPerBlock }), [look, windowsPerBlock]);
+    const wallLook = useMemo(() => ({ look: effectiveLook, windowsPerBlock: effectiveWindowsPerBlock }), [effectiveLook, effectiveWindowsPerBlock]);
     const seamLook = useMemo<BravaisSeamLook>(() => ({
-        seamClear,
-        seamStyle: seamClear ? null : seamStyle,
+        seamClear: effectiveSeamClear,
+        seamStyle: effectiveSeamClear ? null : seamStyle,
         backdropBlur: backdrop.blur,
-    }), [backdrop.blur, seamClear, seamStyle]);
+    }), [backdrop.blur, effectiveSeamClear, seamStyle]);
     return { wallLook, seamLook };
 };

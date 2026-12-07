@@ -50,7 +50,6 @@ export const TRADITIONAL_TERM_OVERRIDES = [
 
     // 音视频。
     ['均衡器', '等化器'],
-    ['快退', '倒轉'],
     ['快進', '快轉'],
 
     // 排版与权限。

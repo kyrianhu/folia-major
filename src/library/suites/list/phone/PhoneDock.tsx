@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { House, LibraryBig, Search, Settings } from 'lucide-react';
@@ -7,7 +7,8 @@ import { useSafeAreaStore } from '../../../../services/androidSystemBars';
 import { closeSettings, openSettings, useSettingsModalStore } from '../../../../stores/useSettingsModalStore';
 import { useSearchNavigationStore } from '../../../../stores/useSearchNavigationStore';
 import { selectDisplaySong, usePlaybackStore } from '../../../../stores/usePlaybackStore';
-import { PHONE_DOCK, usePhoneDockStore } from '../../../../stores/usePhoneDockStore';
+import { canCollapsePhoneDock, PHONE_DOCK, phoneDockFrame, phoneDockTransition, usePhoneDockStore } from '../../../../stores/usePhoneDockStore';
+import { useViewportWidth } from '../../../../hooks/usePhoneViewport';
 import { leaveToHome, useListShellStore, type PhoneTab } from '../listShellStore';
 import './phone.css';
 
@@ -26,18 +27,26 @@ const TABS: readonly { name: TabName; icon: React.FC<{ size?: number; strokeWidt
     { name: 'settings', icon: Settings, label: 'libraryList.settings' },
 ];
 
-/** 换到任意一个底栏同级页签（主页 / 搜索 / 资料库 / 设置）：同一层级、同一优先级。 */
+/** 换到任意一个底栏同级页签（主页 / 搜索 / 资料库 / 设置）：同一层级、同一优先级。
+ *  切去其他页签时保留资料库内已打开的文件夹 / 歌单层（三套界面一致），仅在再次点按当前页签时退回该页签顶层。 */
 export const goPhoneTab = (tab: PhoneTab, home: LibraryHomeSurfaceProps | null): void => {
     const shell = useListShellStore.getState();
     const search = useSearchNavigationStore.getState();
+    const dock = usePhoneDockStore.getState();
     const settingsOpen = useSettingsModalStore.getState().settingsModalState.isOpen;
-    const again = shell.phoneTab === tab && !shell.openCollection;
+    const sameTab = shell.phoneTab === tab;
+    const ownedCollectionOpen = dock.collectionOwnerTab === tab && (Boolean(shell.openCollection) || Boolean(dock.suiteCollectionPop));
+    if (sameTab && ownedCollectionOpen) {
+        if (dock.suiteCollectionPop) dock.suiteCollectionPop();
+        else leaveToHome();
+        return;
+    }
+    const again = sameTab && !ownedCollectionOpen;
     if (tab === 'settings') {
         search.hideSearchOverlay();
         home?.onNativeTabSelected?.();
         shell.setPhoneTab('settings');
-        usePhoneDockStore.getState().setCollapsed(false);
-        leaveToHome();
+        dock.setCollapsed(false);
         if (!settingsOpen || again) openSettings('options');
         return;
     }
@@ -47,8 +56,7 @@ export const goPhoneTab = (tab: PhoneTab, home: LibraryHomeSurfaceProps | null):
     if (tab !== 'search' || again) search.hideSearchOverlay();
     home?.onNativeTabSelected?.();
     shell.setPhoneTab(tab);
-    usePhoneDockStore.getState().setCollapsed(false);
-    leaveToHome();
+    dock.setCollapsed(false);
 };
 
 const COLLAPSE_AFTER = 28;
@@ -105,14 +113,20 @@ const useCollapseOnScroll = (enabled: boolean): void => {
     }, [enabled]);
 };
 
-export const useWindowWidth = (): number => {
-    const [width, setWidth] = useState(() => (typeof window === 'undefined' ? 390 : window.innerWidth));
-    useEffect(() => {
-        const onResize = () => setWidth(window.innerWidth);
-        window.addEventListener('resize', onResize);
-        return () => window.removeEventListener('resize', onResize);
-    }, []);
-    return width;
+export const useWindowWidth = useViewportWidth;
+
+/** 手指横移这么多（px）、而且主要是横着，才算在页签上划（不然是点按）。 */
+const TAB_SWIPE_LOCK_PX = 6;
+/** 划动时底光鼓起来的大小（照 iOS 26 液态玻璃页签：手指按住拖动时选中的那块变大一点、跟着手指走）。 */
+const LENS_LIFT_X = 1.08;
+const LENS_LIFT_Y = 1.12;
+
+const tick = (): void => {
+    try {
+        navigator.vibrate?.(6);
+    } catch {
+        // 没有震动的设备不管。
+    }
 };
 
 const PhoneDock: React.FC<{ home: LibraryHomeSurfaceProps | null; style: React.CSSProperties }> = ({ home, style }) => {
@@ -123,97 +137,210 @@ const PhoneDock: React.FC<{ home: LibraryHomeSurfaceProps | null; style: React.C
     const hasSong = usePlaybackStore(state => Boolean(selectDisplaySong(state)));
     const safeBottom = useSafeAreaStore(state => state.bottom);
     const viewport = useWindowWidth();
+    // 在页签胶囊上横着划（照 iOS 26 液态玻璃页签）：底光鼓起来跟着手指走，经过哪个页签哪个亮，松手落到那一格、换过去。
+    // 跟手那段直接写底光的 CSS 变量（--ph-lens），不经 React；只有「按住了 / 经过了哪一格」两个离散状态走 state。
+    const glowRef = useRef<HTMLSpanElement>(null);
+    const swipeRef = useRef<{ id: number; startX: number; startY: number; locked: boolean; index: number } | null>(null);
+    const suppressClickUntilRef = useRef(0);
+    const [lensIndex, setLensIndex] = useState<number | null>(null);
 
     useCollapseOnScroll(hasSong);
-    const collapsed = usePhoneDockStore(state => state.collapsed) && hasSong;
+    // 窄屏（翻盖 / 窄的外屏）放不下收起的那一行时一直是两行。
+    const collapsed = usePhoneDockStore(state => state.collapsed) && hasSong && canCollapsePhoneDock(viewport);
     const active: TabName = settingsOpen ? 'settings' : isSearchOpen ? 'search' : phoneTab;
     const activeIndex = Math.max(0, TABS.findIndex(tab => tab.name === active));
     const host = typeof document === 'undefined' ? null : document.querySelector('[data-folia-app-shell]') ?? document.body;
     if (!host) return null;
 
-    const expandedWidth = Math.max(240, viewport - PHONE_DOCK.margin * 2);
+    // 大屏（折叠屏内屏）上限宽居中，小屏左右各留 margin（phoneDockFrame）。
+    // 收成一行 / 展开全走合成器（clip-path 与 transform 的 CSS 过渡）：页签胶囊的盒子永远是展开时的大小，收起时用 clip-path
+    // 只露出左边 168px、上下各裁 4px，四个按钮各自平移到收起后的位置，底光平移加缩放。原来改 width / height / bottom，
+    // 每帧重排、重画毛玻璃，主线程又只有 60Hz，比旁边 120Hz 的滚动明显卡。
+    const frame = phoneDockFrame(viewport);
+    const width = frame.width;
+    const height = PHONE_DOCK.tabHeight;
     const pad = 4;
-    const pillWidth = collapsed ? PHONE_DOCK.collapsedTabWidth : expandedWidth;
-    const pillHeight = collapsed ? PHONE_DOCK.tabHeight - 8 : PHONE_DOCK.tabHeight;
-    const slotWidth = (pillWidth - pad * 2) / TABS.length;
-    const glowX = pad + activeIndex * slotWidth;
+    const collapsedWidth = PHONE_DOCK.collapsedTabWidth;
+    const slot = (width - pad * 2) / TABS.length;
+    const collapsedSlot = (collapsedWidth - pad * 2) / TABS.length;
+    const bottom = safeBottom + PHONE_DOCK.bottomGap;
+    const glowTransform = collapsed
+        ? `translate3d(${pad + activeIndex * collapsedSlot}px, 0, 0) scale(${collapsedSlot / slot}, ${(height - 16) / (height - 8)})`
+        : `translate3d(${pad + activeIndex * slot}px, 0, 0) scale(1, 1)`;
+
+    // 手指在胶囊里的横坐标 → 底光此刻的样子与它下面是哪一格（收成一行时按收起后那四格算）。
+    const slotWidth = collapsed ? collapsedSlot : slot;
+    const railWidth = collapsed ? collapsedWidth : width;
+    const lensAt = (localX: number): { transform: string; index: number } => {
+        const index = Math.max(0, Math.min(TABS.length - 1, Math.floor((localX - pad) / slotWidth)));
+        const shown = slotWidth * LENS_LIFT_X;
+        const left = Math.max(pad - (shown - slotWidth) / 2, Math.min(railWidth - pad - shown + (shown - slotWidth) / 2, localX - shown / 2));
+        const baseScaleX = slotWidth / slot;
+        const baseScaleY = collapsed ? (height - 16) / (height - 8) : 1;
+        return { transform: `translate3d(${left}px, 0, 0) scale(${baseScaleX * LENS_LIFT_X}, ${baseScaleY * LENS_LIFT_Y})`, index };
+    };
+    const onSwipeDown = (event: React.PointerEvent<HTMLElement>) => {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        swipeRef.current = { id: event.pointerId, startX: event.clientX, startY: event.clientY, locked: false, index: activeIndex };
+    };
+    const onSwipeMove = (event: React.PointerEvent<HTMLElement>) => {
+        const swipe = swipeRef.current;
+        if (!swipe || swipe.id !== event.pointerId) return;
+        const dx = event.clientX - swipe.startX;
+        const dy = event.clientY - swipe.startY;
+        if (!swipe.locked) {
+            if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+                swipeRef.current = null;
+                return;
+            }
+            if (!(Math.abs(dx) > TAB_SWIPE_LOCK_PX && Math.abs(dx) > Math.abs(dy))) return;
+            swipe.locked = true;
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+        }
+        const lens = lensAt(event.clientX - event.currentTarget.getBoundingClientRect().left);
+        glowRef.current?.style.setProperty('--ph-lens', lens.transform);
+        if (lens.index !== swipe.index || lensIndex === null) {
+            if (lens.index !== swipe.index) tick();
+            swipe.index = lens.index;
+            setLensIndex(lens.index);
+        }
+    };
+    const onSwipeEnd = (event: React.PointerEvent<HTMLElement>, cancelled: boolean) => {
+        const swipe = swipeRef.current;
+        if (!swipe || swipe.id !== event.pointerId) return;
+        swipeRef.current = null;
+        if (!swipe.locked) return;
+        suppressClickUntilRef.current = performance.now() + 300;
+        setLensIndex(null);
+        if (!cancelled && swipe.index !== activeIndex) goPhoneTab(TABS[swipe.index].name, home);
+    };
+    const swipeHandlers = {
+        onPointerDown: onSwipeDown,
+        onPointerMove: onSwipeMove,
+        onPointerUp: (event: React.PointerEvent<HTMLElement>) => onSwipeEnd(event, false),
+        onPointerCancel: (event: React.PointerEvent<HTMLElement>) => onSwipeEnd(event, true),
+        // 划过之后松手不算点按（指针被胶囊抓着，按钮本来也收不到，这里再挡一次）。
+        onClickCapture: (event: React.MouseEvent<HTMLElement>) => {
+            if (performance.now() >= suppressClickUntilRef.current) return;
+            event.preventDefault();
+            event.stopPropagation();
+        },
+    };
+    const lensShown = lensIndex !== null;
+    const highlighted = lensShown ? lensIndex : activeIndex;
 
     return createPortal(
-        <nav
-            aria-label={t('libraryList.sidebar')}
-            data-list-phone-tabbar
-            data-collapsed={collapsed || undefined}
-            className="phone-glass fixed"
-            style={{
-                ...style,
-                backgroundColor: undefined,
-                left: PHONE_DOCK.margin,
-                bottom: safeBottom + PHONE_DOCK.bottomGap + (collapsed ? 4 : 0),
-                width: pillWidth,
-                height: pillHeight,
-                padding: pad,
-                zIndex: 91,
-                contain: 'layout style',
-                transition: 'width 360ms cubic-bezier(0.32, 0.72, 0, 1), height 360ms cubic-bezier(0.32, 0.72, 0, 1), bottom 360ms cubic-bezier(0.32, 0.72, 0, 1)',
-            }}
-        >
-            {/* 选中指示底光：纯 GPU transform */}
-            <span
+        <>
+            {/* 阴影单独一层（clip-path 会裁掉胶囊自己的投影）：按可见大小缩放，阴影是虚的，看不出变形。 */}
+            <div
                 aria-hidden
-                className="phone-tab-glow pointer-events-none absolute left-0 rounded-full"
+                className="pointer-events-none fixed"
                 style={{
-                    top: pad,
-                    bottom: pad,
-                    width: slotWidth,
-                    transform: `translate3d(${glowX}px, 0, 0)`,
-                    transition: 'transform 360ms cubic-bezier(0.32, 0.72, 0, 1), width 360ms cubic-bezier(0.32, 0.72, 0, 1)',
-                    willChange: 'transform',
+                    left: frame.left,
+                    bottom,
+                    width,
+                    height,
+                    borderRadius: height / 2,
+                    boxShadow: 'var(--ph-chrome-shadow)',
+                    zIndex: 91,
+                    transformOrigin: '0 50%',
+                    scale: collapsed ? `${collapsedWidth / width} ${(height - 8) / height}` : '1 1',
+                    transition: phoneDockTransition('scale'),
                 }}
             />
+            <nav
+                aria-label={t('libraryList.sidebar')}
+                data-list-phone-tabbar
+                data-collapsed={collapsed || undefined}
+                data-lens={lensShown || undefined}
+                className="phone-glass fixed"
+                {...swipeHandlers}
+                style={{
+                    ...style,
+                    backgroundColor: undefined,
+                    left: frame.left,
+                    bottom,
+                    width,
+                    height,
+                    padding: pad,
+                    zIndex: 91,
+                    contain: 'layout style',
+                    boxShadow: 'none',
+                    // 横着划由这里自己跟手（不交给 WebView 当成滚动或返回手势）。
+                    touchAction: 'none',
+                    clipPath: collapsed
+                        ? `inset(4px ${width - collapsedWidth}px 4px 0px round ${(height - 8) / 2}px)`
+                        : `inset(0px 0px 0px 0px round ${height / 2}px)`,
+                    transition: phoneDockTransition('clip-path'),
+                }}
+            >
+                {/* 选中指示底光：换页签与收起都只动 transform。 */}
+                <span
+                    ref={glowRef}
+                    aria-hidden
+                    className="phone-tab-glow pointer-events-none absolute left-0 rounded-full"
+                    data-lens={lensShown || undefined}
+                    style={{
+                        top: pad,
+                        bottom: pad,
+                        width: slot,
+                        transformOrigin: '0 50%',
+                        // 划动时跟着手指（--ph-lens 由上面的手势逐帧写，不过渡）；松手后从手指那儿弹回落定的那一格。
+                        transform: lensShown ? 'var(--ph-lens)' : glowTransform,
+                        transition: lensShown ? 'background-color 160ms ease, box-shadow 160ms ease' : `${phoneDockTransition('transform')}, background-color 220ms ease, box-shadow 220ms ease`,
+                        willChange: 'transform',
+                    }}
+                />
 
-            <div className="relative flex h-full w-full items-stretch overflow-hidden rounded-full">
-                {TABS.map(({ name, icon: Icon, label }) => {
-                    const isActive = name === active;
+                <div className="relative flex h-full w-full items-stretch overflow-hidden rounded-full">
+                    {TABS.map(({ name, icon: Icon, label }, index) => {
+                        const isActive = name === active;
+                        // 划动时亮的是手指底下那一格。
+                        const isLit = index === highlighted;
 
-                    return (
-                        <button
-                            key={name}
-                            type="button"
-                            aria-label={t(label)}
-                            aria-current={isActive ? 'page' : undefined}
-                            data-list-phone-tab={name}
-                            onClick={() => goPhoneTab(name, home)}
-                            className="ph-press relative flex min-w-0 flex-1 flex-col items-center justify-center rounded-full text-[10.5px]"
-                            style={{
-                                color: isActive ? 'var(--text-accent)' : undefined,
-                                transition: 'color 160ms ease',
-                            }}
-                        >
-                            <span
-                                className="relative block"
+                        return (
+                            <button
+                                key={name}
+                                type="button"
+                                aria-label={t(label)}
+                                aria-current={isActive ? 'page' : undefined}
+                                data-list-phone-tab={name}
+                                onClick={() => goPhoneTab(name, home)}
+                                className="ph-press relative flex min-w-0 flex-1 flex-col items-center justify-center rounded-full text-[10.5px]"
                                 style={{
-                                    opacity: isActive ? 1 : 0.62,
-                                    transform: `translate3d(0, ${collapsed ? 6 : 0}px, 0) scale(${isActive ? 1.05 : 1})`,
-                                    transition: 'transform 360ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms ease',
+                                    color: isLit ? 'var(--text-accent)' : undefined,
+                                    // 收起时挪到收起后那一格的正中；命中区域裁成那一格的宽度（不过渡，免得按钮互相盖住）。
+                                    translate: collapsed ? `${(index + 0.5) * (collapsedSlot - slot)}px 0` : '0 0',
+                                    clipPath: collapsed ? `inset(0px ${(slot - collapsedSlot) / 2}px)` : undefined,
+                                    transition: `color 160ms ease, ${phoneDockTransition('translate')}`,
                                 }}
                             >
-                                <Icon size={21} strokeWidth={isActive ? 2.3 : 1.9} />
-                            </span>
-                            <span
-                                className={`relative block max-w-full truncate leading-[14px] ${isActive ? 'font-semibold' : 'opacity-60'}`}
-                                style={{
-                                    opacity: collapsed ? 0 : isActive ? 1 : 0.62,
-                                    transform: `scale(${collapsed ? 0.85 : 1})`,
-                                    transition: 'opacity 220ms ease, transform 320ms cubic-bezier(0.32, 0.72, 0, 1)',
-                                }}
-                            >
-                                {t(label)}
-                            </span>
-                        </button>
-                    );
-                })}
-            </div>
-        </nav>,
+                                <span
+                                    className="relative block"
+                                    style={{
+                                        opacity: isLit ? 1 : 0.62,
+                                        transform: `translate3d(0, ${collapsed ? 6 : 0}px, 0) scale(${isLit ? (lensShown ? 1.12 : 1.05) : 1})`,
+                                        transition: `${phoneDockTransition('transform')}, opacity 220ms ease`,
+                                    }}
+                                >
+                                    <Icon size={21} strokeWidth={isLit ? 2.3 : 1.9} />
+                                </span>
+                                <span
+                                    className={`relative block max-w-full truncate leading-[14px] ${isLit ? 'font-semibold' : 'opacity-60'}`}
+                                    style={{
+                                        opacity: collapsed ? 0 : isLit ? 1 : 0.62,
+                                        transform: `scale(${collapsed ? 0.85 : 1})`,
+                                        transition: `opacity 220ms ease, ${phoneDockTransition('transform')}`,
+                                    }}
+                                >
+                                    {t(label)}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
+            </nav>
+        </>,
         host,
     );
 };

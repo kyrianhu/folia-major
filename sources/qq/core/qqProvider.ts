@@ -428,13 +428,20 @@ const getAudioSource = async (song: FoliumSourceSong, quality: FoliumSourceAudio
     // 第一个连不上的档（断网、没带拒绝码的 5xx）的错。
     let firstUnreachable: unknown;
 
-    for (const candidate of tiers) {
+    // 各档一起问（不是一档没给再问下一档）：一档要几步往返（取 vkey、探 CDN），会员音质没有的歌原来要挨个等完三档才轮到
+    // 能放的那一档。结果仍按档位从高到低看：高的那档有了就用它，不等低的；高的没给，低的多半已经答完了。
+    // 判断与原来逐档时一样（哪档拒绝、哪档连不上照旧），只是低档的请求提前发了出去。
+    const answers = tiers.map(candidate => new Promise<any>(resolve => resolve(requestQq<any>('music_play', {
+        songmid,
+        ...(mediaId ? { mediaId } : {}),
+        quality: candidate.apiQuality,
+    }))).then(response => ({ response }), (error: unknown) => ({ error })));
+
+    for (const [index, candidate] of tiers.entries()) {
         try {
-            const response = await requestQq<any>('music_play', {
-                songmid,
-                ...(mediaId ? { mediaId } : {}),
-                quality: candidate.apiQuality,
-            });
+            const answer = await answers[index];
+            if ('error' in answer) throw answer.error;
+            const { response } = answer;
             const playUrl = response?.data?.playUrl;
             const playUrlMap = playUrl && typeof playUrl === 'object' ? playUrl : {};
             // 只认这首自己的条目：后端 3.3.7 起一定给请求的 mid（拿不到时是空链接），别的条目是别首歌。

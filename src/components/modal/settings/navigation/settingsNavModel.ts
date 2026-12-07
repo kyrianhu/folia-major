@@ -1,4 +1,4 @@
-import { Boxes, Cable, Contrast, Database, Gauge, Keyboard, LayoutGrid, Link2, Monitor, MonitorPlay, PictureInPicture2, PlayCircle, SlidersHorizontal, Sparkles, Terminal, TextAlignStart, type LucideIcon } from 'lucide-react';
+import { Boxes, Cable, Contrast, Database, Gauge, House, Keyboard, LayoutGrid, Link2, Monitor, MonitorPlay, PictureInPicture2, PlayCircle, SlidersHorizontal, Sparkles, Terminal, TextAlignStart, type LucideIcon } from 'lucide-react';
 // src/components/modal/settings/navigation/settingsNavModel.ts
 // Single source of truth for the settings categories: their order in the side list, their grouping,
 // icons and names. A category is cut by what the listener is looking at or doing, so each page holds
@@ -7,6 +7,7 @@ import { Boxes, Cable, Contrast, Database, Gauge, Keyboard, LayoutGrid, Link2, M
 export type SettingsSectionId =
     | 'appearance'
     | 'player'
+    | 'phoneHome'
     | 'home'
     | 'graphics'
     | 'playback'
@@ -57,6 +58,7 @@ export const SETTINGS_NAV_GROUP_SPECS: GroupSpec[] = [
         sections: [
             { id: 'appearance', icon: Contrast, labelKey: 'options.settingsPageAppearance' },
             { id: 'player', icon: MonitorPlay, labelKey: 'options.settingsPagePlayer' },
+            { id: 'phoneHome', icon: House, labelKey: 'options.settingsPagePhoneHome' },
             { id: 'home', icon: LayoutGrid, labelKey: 'options.settingsPageHome' },
             { id: 'graphics', icon: Gauge, labelKey: 'options.settingsPageGraphics' },
         ],

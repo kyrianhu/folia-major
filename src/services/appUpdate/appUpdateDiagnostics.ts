@@ -24,7 +24,7 @@ export type AppUpdateDiagnostics = {
 };
 
 const state: AppUpdateDiagnostics = {
-    endpoint: 'https://api.github.com/repos/whycfawa/folia-android/releases/latest',
+    endpoint: 'https://api.github.com/repos/kyrianhu/folia-major/releases?per_page=20',
     configured: false,
     installer: 'unchecked',
     installed: null,

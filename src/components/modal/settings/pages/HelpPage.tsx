@@ -1,7 +1,6 @@
 import React from 'react';
-import { Check, ChevronRight, CircleHelp, ExternalLink, FileDown, FileText, Globe, Lightbulb, Loader2, Sparkles, Trash2, Users, type LucideIcon } from 'lucide-react';
+import { Check, ChevronRight, CircleHelp, ExternalLink, FileDown, FileText, Globe, Loader2, Sparkles, Trash2, Users, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { openPonderNavigation } from '../../../../services/ponder/pagePonderTarget';
 import { BUILD_KIND_TAGS, getBuildKind } from '../../../../utils/buildProvenance';
 import { IS_ANDROID_WEBVIEW, PRIMARY_MODIFIER_LABEL } from '../../../../utils/platform';
 import { QQ_COMMUNITY_GROUP_NUMBER } from '../../../shared/qqCommunity';
@@ -16,8 +15,7 @@ import { canDeleteExportedDiagnostics, deleteExportedDiagnostics, exportDiagnost
 import { copyText } from '../../../../utils/system/clipboard';
 
 // src/components/modal/settings/pages/HelpPage.tsx
-// The 帮助 page, reached from the foot of the side list: two entry cards (the release notes, the
-// Ponder tutorials), the keyboard shortcuts and the player's keys side by side, where to get help
+// The 帮助 page, reached from the foot of the side list: the release notes card, the keyboard shortcuts and the player's keys side by side, where to get help
 // (the help dialog, the QQ group), and the version with a found update and the
 // project link. A build that is not this repository's own says so under its version. It is not a settings category, so it
 // is not in pages/index.ts and the search does not list it; the settings window mounts it itself
@@ -155,13 +153,6 @@ const HelpPage: React.FC<HelpPageProps> = ({ onOpenReleaseNotes, onOpenAiHelp, o
                     title={t('help.releaseNotes')}
                     line={t('help.releaseNotesDescription')}
                     onClick={onOpenReleaseNotes}
-                />
-                <Tile
-                    testId="help-page-ponder"
-                    icon={Lightbulb}
-                    title={t('help.ponder')}
-                    line={t('help.ponderDescription')}
-                    onClick={openPonderNavigation}
                 />
             </div>
 

@@ -1,4 +1,5 @@
 import { readStoredString, setStoredString } from '../stores/storagePrimitives';
+import { OVO_SETTING_DEFAULTS } from './ovoSettingDefaults';
 
 // src/services/buildSettingDefaults.ts
 // 自己打包的人可以给设置换一套起点：构建变量 VITE_SETTING_DEFAULTS 是一段 JSON（存储键 → 字符串），这台机器上还没存过的键
@@ -27,7 +28,8 @@ export const seedBuildSettingDefaults = (raw: string | undefined, storage: Setti
     return written;
 };
 
-seedBuildSettingDefaults(
-    import.meta.env.VITE_SETTING_DEFAULTS as string | undefined,
-    { read: readStoredString, write: setStoredString },
-);
+const settingStorage: SettingStorage = { read: readStoredString, write: setStoredString };
+
+// 构建变量给的先写（自己打包的人说了算），再补上 Folia ovO 的设置起点（ovoSettingDefaults）里还没存过的键。
+seedBuildSettingDefaults(import.meta.env.VITE_SETTING_DEFAULTS as string | undefined, settingStorage);
+seedBuildSettingDefaults(JSON.stringify(OVO_SETTING_DEFAULTS), settingStorage);

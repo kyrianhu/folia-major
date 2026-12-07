@@ -560,6 +560,11 @@ html[data-list-phone][data-phone-view='home'] .lattice-back[data-wall-back='play
     display: none !important;
 }
 
+/* 折叠屏展开的内屏（data-phone-size=expanded）宽度过了 Tailwind 的 sm 断点：手机外壳的页面标题照样让开状态栏。 */
+html[data-phone-shell] .list-titlebar-gutter {
+    padding-top: calc(var(--folia-safe-top, 0px) + 10px);
+}
+
 @media (prefers-reduced-motion: reduce) {
     .ph-press,
     .ph-press:active {

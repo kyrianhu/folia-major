@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { animate, AnimatePresence, motion, type PanInfo } from 'framer-motion';
+import { AnimatePresence, motion, useTransform, type PanInfo } from 'framer-motion';
 import {
     ChevronDown, Disc3, Heart, ListMusic, ListOrdered, Loader2, Palette, Pause, Play,
     Repeat, Repeat1, Shuffle, SkipBack, SkipForward, SlidersHorizontal, Smartphone,
@@ -21,12 +21,13 @@ import PhoneLyrics from './PhoneLyrics';
 import PhonePlayerMoreSheet from './PhonePlayerMoreSheet';
 import {
     APPLE_PLAYER_SNAP_BACK_SPRING, APPLE_SHEET_SPRING, getPhoneDrawerDragRange,
-    PHONE_PLAYER_TRANSFORM_ORIGIN, phonePlayerProgress, setPhoneDrawerReleaseVelocity,
+    phonePlayerCardRect, phonePlayerProgress, setPhoneDrawerReleaseVelocity, springPhonePlayerProgress,
     triggerLightHaptic, usePhonePlayerCardMotion,
 } from './phonePlayerMotion';
 import PhoneQueue from './PhoneQueue';
 import PhoneScrubber from './PhoneScrubber';
 import { usePhonePlayerStore, usePhoneScreenShape, type PhonePlayerSheet } from './phonePlayerStore';
+import { canCollapsePhoneDock, PHONE_DOCK, usePhoneDockStore } from '../../stores/usePhoneDockStore';
 import './phonePlayer.css';
 
 // src/components/phone-player/PhoneNowPlaying.tsx
@@ -123,8 +124,21 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
         locked: boolean;
     } | null>(null);
     const snapBackAnimRef = useRef<{ stop: () => void } | null>(null);
+    // 下拉退出只在播放页展开着（或正被拖着）时可能发生；整窗口的非 passive touchmove 只在那时挂着，
+    // 收起中 / 收起后哪怕这一层还没卸载，也不会让别处的滚动都去等主线程。
+    const drawerPhase = usePhonePlayerStore(state => state.drawerPhase);
+    const pullEnabled = drawerPhase === 'opening' || drawerPhase === 'open' || drawerPhase === 'dragging';
     const lightHud = useMemo(() => isLightBackdrop(isDaylight, theme?.backgroundColor), [isDaylight, theme?.backgroundColor]);
-    const cardMotion = usePhonePlayerCardMotion(reduced);
+    const cardMotion = usePhonePlayerCardMotion(reduced, drawerPhase === 'open');
+    // 卡片上沿那一行迷你条（展开开头、收起末尾看得见）：跟着卡片的左上角走、宽度随卡片；
+    // 胶囊收成一行时它只有歌名与播放键，这一行照着画。
+    const miniCollapsed = usePhoneDockStore(state => state.collapsed) && canCollapsePhoneDock(window.innerWidth);
+    const ghostX = useTransform(phonePlayerProgress, p => phonePlayerCardRect(p).left);
+    const ghostY = useTransform(phonePlayerProgress, p => phonePlayerCardRect(p).top);
+    const ghostWidth = useTransform(phonePlayerProgress, p => {
+        const rect = phonePlayerCardRect(p);
+        return rect.right - rect.left;
+    });
 
     const isPlaying = playerState === PlayerState.PLAYING;
     const smallArt = coverUrl ? getSizedCoverUrl(coverUrl, 120) : null;
@@ -212,7 +226,7 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
     // 全屏从上往下跟手滑动退出播放页：使用原生 touch 事件（passive: false + preventDefault），
     // 防止 Android WebView 抢占手势触发 pointercancel；松手后把释放速度交给 App 的关闭弹簧无缝接力缩回底部胶囊。
     useEffect(() => {
-        if (reduced) return undefined;
+        if (reduced || !pullEnabled) return undefined;
         const PULL_IGNORE_SELECTOR = 'input, textarea, select, [role="slider"], [data-phone-scrubber], [data-phone-no-pull]';
         const TOP_OVERLAY_SELECTOR = '[data-folia-sheet="true"], [data-folia-command-overlay="true"], [data-folia-themed-overlay="true"], [data-folia-settings-subview-open="true"], [data-phone-player-sheet]';
 
@@ -287,8 +301,7 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
                 return;
             }
             snapBackAnimRef.current?.stop();
-            snapBackAnimRef.current = animate(phonePlayerProgress, 1, {
-                ...APPLE_PLAYER_SNAP_BACK_SPRING,
+            snapBackAnimRef.current = springPhonePlayerProgress(1, APPLE_PLAYER_SNAP_BACK_SPRING, {
                 velocity: progressVelocity,
                 onComplete: () => {
                     snapBackAnimRef.current = null;
@@ -374,7 +387,7 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
             window.removeEventListener('pointerup', onPointerUp, true);
             window.removeEventListener('pointercancel', onPointerCancel, true);
         };
-    }, [close, reduced]);
+    }, [close, pullEnabled, reduced]);
 
     // 返回键（Escape）：先关底抽屉；没有抽屉时放行给宿主收起播放页。
     useEffect(() => {
@@ -496,16 +509,47 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
             data-hud-tone={lightHud ? 'light' : 'dark'}
             className={`pp-root pointer-events-none fixed inset-0 z-[95] overflow-hidden ${lightHud ? 'is-light' : ''}`}
             style={{
-                y: cardMotion.y,
-                scale: cardMotion.scale,
-                opacity: cardMotion.hudOpacity,
-                borderRadius: cardMotion.borderRadius,
-                transformOrigin: PHONE_PLAYER_TRANSFORM_ORIGIN,
-                willChange: 'transform, opacity',
+                // 与视觉舞台同一个卡片形状（phonePlayerMotion）；保持恒定 GPU 合成层，不在开合落定瞬间切换 willChange 避免单帧闪烁。
+                clipPath: cardMotion.clipPath,
+                transform: 'translateZ(0)',
+                backfaceVisibility: 'hidden',
+                willChange: 'transform',
                 touchAction: 'none',
             }}
         >
-            <div className="relative h-full w-full">
+            {!landscape && !reduced && (
+                <motion.div
+                    aria-hidden
+                    className="pointer-events-none absolute left-0 top-0 flex items-center p-[5px]"
+                    style={{ x: ghostX, y: ghostY, width: ghostWidth, height: PHONE_DOCK.miniHeight, opacity: cardMotion.ghostOpacity }}
+                >
+                    <span className="grid aspect-square h-full shrink-0 place-items-center overflow-hidden rounded-full bg-black/15">
+                        {smallArt ? <img src={smallArt} alt="" draggable={false} decoding="async" className="h-full w-full object-cover" /> : <Disc3 size={18} className="opacity-40" />}
+                    </span>
+                    <span className="ml-2.5 min-w-0 flex-1">
+                        <span className="block truncate text-[14px] font-semibold leading-[18px]">{formatSongName(song)}</span>
+                        {!miniCollapsed && <span className="block truncate text-[12px] leading-4 opacity-55">{getSongArtistLabel(song)}</span>}
+                    </span>
+                    <span className="grid h-10 w-10 shrink-0 place-items-center">
+                        {isPlaying ? <Pause size={21} fill="currentColor" strokeWidth={0} /> : <Play size={21} fill="currentColor" strokeWidth={0} className="translate-x-px" />}
+                    </span>
+                    {!miniCollapsed && (
+                        <span className="grid h-10 w-10 shrink-0 place-items-center">
+                            <SkipForward size={20} fill="currentColor" strokeWidth={2} />
+                        </span>
+                    )}
+                </motion.div>
+            )}
+            <motion.div
+                className="relative h-full w-full"
+                style={{
+                    y: cardMotion.contentY,
+                    scale: cardMotion.contentScale,
+                    opacity: cardMotion.hudOpacity,
+                    transformOrigin: '50% 0%',
+                    willChange: 'transform, opacity',
+                }}
+            >
             <AnimatePresence initial={false}>
                 {chromeShown && (
                     <motion.div
@@ -562,9 +606,9 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
                             </>
                         ) : (
                             <>
-                                {/* 竖屏顶栏：返回 + 歌曲胶囊（点开调校）+ 喜欢 + 样式切换 */}
+                                {/* 竖屏顶栏：返回 + 歌曲胶囊（点开调校）+ 喜欢 + 样式切换。顶栏与底栏在大屏（折叠屏内屏）上限宽 600 居中。 */}
                                 <div
-                                    className="pointer-events-auto absolute inset-x-0 flex touch-none items-center gap-2 px-4 pb-4"
+                                    className="pointer-events-auto absolute inset-x-0 mx-auto flex max-w-[600px] touch-none items-center gap-2 px-4 pb-4"
                                     style={{ top: safe.top + 10 }}
                                     onPointerDown={touched}
                                 >
@@ -604,7 +648,7 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
 
                                 {/* 竖屏底栏：播控胶囊（在进度条上方） + 进度条 + 同行四颗纯图标（播放模式直切 / 歌词 / 队列 / 调校） */}
                                 <div
-                                    className="pointer-events-auto absolute inset-x-0 flex flex-col items-center gap-2.5 px-5"
+                                    className="pointer-events-auto absolute inset-x-0 mx-auto flex max-w-[600px] flex-col items-center gap-2.5 px-5"
                                     style={{ bottom: safe.bottom + 14 }}
                                     onPointerDown={touched}
                                 >
@@ -670,7 +714,7 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
                                 role="dialog"
                                 aria-label={sheetTitle}
                                 data-phone-player-sheet={sheet}
-                                className="pp-sheet relative z-[1] flex w-full flex-col overflow-hidden"
+                                className="pp-sheet relative z-[1] flex w-full max-w-[680px] flex-col overflow-hidden"
                                 style={{
                                     height: sheet === 'more' ? 'min(72dvh, 620px)' : `calc(100dvh - ${safe.top + 84}px)`,
                                     paddingBottom: safe.bottom,
@@ -726,7 +770,7 @@ const PhoneNowPlaying: React.FC<PhoneNowPlayingProps> = ({
                 </AnimatePresence>,
                 document.body,
             )}
-            </div>
+            </motion.div>
         </motion.div>
     );
 };

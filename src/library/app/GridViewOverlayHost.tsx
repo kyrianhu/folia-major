@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -51,7 +51,8 @@ import type { HomeSurfaceProps } from '../../components/app/home/homeSurfaceType
 import { useThemeSettingsStore } from '../../stores/useThemeSettingsStore';
 import { useAppViewStore } from '../../stores/useAppViewStore';
 import { useIsPhoneViewport } from '../../hooks/usePhoneViewport';
-import { usePhoneDockStore } from '../../stores/usePhoneDockStore';
+import { isPhoneStripPageShown, phoneTabIndex, phoneTabPageTranslate, phoneTabSlideTransition, usePhoneDockStore } from '../../stores/usePhoneDockStore';
+import { useReducedMotionFor } from '../../hooks/useReducedMotionFor';
 import { countRender } from '../../dev/renderCount';
 import { useLibraryBackdrop } from './useLibraryBackdrop';
 import { useLibrarySuiteStore } from '../core/suite/useLibrarySuiteStore';
@@ -236,8 +237,94 @@ const GridViewOverlayHost: React.FC<GridViewOverlayHostProps> = ({
     // 生效 suite 的 stage（B1；grid / TUI 没有，未知 id 回退 grid 也没有）。当前层由带 stage 的 suite 渲染时，
     // 画面归 stage：不垫背景板、不藏首页。当前层回退到 grid 时与没有 stage 一样。
     const stage = resolveLibraryStage(suiteId);
-    // 布拉维晶格的墙面 stage 在手机上只在「资料库」页签（或打开了集合层）时展示，绝不盖住主页与搜索。
-    const hidesSuiteStageOnPhone = isPhone && stage !== null && stage.suiteId !== 'list' && activePhoneTab !== 'library' && !selectedCollection;
+    // 手机上布拉维晶格的墙面 stage 属于「资料库」页签：它画在横带外面，所以照横带的位置跟着一起平移（换页签时整面墙随资料库那一页
+    // 滑进滑出，不是先在原地盖着、到了才一下子冒出来）。不在资料库时它不藏（visibility: hidden 会丢掉已经画好的磁贴，下次滑进来
+    // 那一路是空白、到了才一块块补上——一加 15 录屏里看得到），而是「停」在原位、压在当前那一页（主页 / 搜索是不透明的整页）
+    // 底下，磁贴一直画着；换页签要经过资料库时，先瞬间挪到横带上它该在的位置，再跟着横带一起滑。第一次去资料库时才建（或空闲时
+    // 先建），建好之后一直留着。集合层开着时墙面就是它的底，照常在原位显示。
+    const slidesSuiteStageOnPhone = isPhone && stage !== null && stage.suiteId !== 'list';
+    const stripIndex = usePhoneDockStore(state => state.stripIndex);
+    const stripPassing = usePhoneDockStore(state => state.stripPassing);
+    const reducedPageMotion = useReducedMotionFor('uiMicroMotion');
+    const libraryStripIndex = phoneTabIndex('library');
+    // 记录当前打开着的集合/文件夹归属哪个底栏页签：在资料库里打开文件夹后切去主页 / 搜索 / 设置，
+    // 集合层随资料库页签留在后台不退栈，切回资料库时原样回到该文件夹（列表 / 网格 / 布拉维晶格三套统一）。
+    const prevHasCollectionRef = useRef(Boolean(selectedCollection));
+    const [collectionOwnerTab, setLocalCollectionOwnerTab] = useState<'home' | 'search' | 'library'>(() => (
+        activePhoneTab === 'home' || activePhoneTab === 'search' ? activePhoneTab : 'library'
+    ));
+    if (isPhone && selectedCollection && !prevHasCollectionRef.current) {
+        const nextOwner = activePhoneTab === 'home' || activePhoneTab === 'search' ? activePhoneTab : 'library';
+        if (nextOwner !== collectionOwnerTab) setLocalCollectionOwnerTab(nextOwner);
+    }
+    prevHasCollectionRef.current = Boolean(selectedCollection);
+    useEffect(() => {
+        if (!isPhone) return;
+        usePhoneDockStore.getState().setCollectionOwnerTab(selectedCollection ? collectionOwnerTab : 'library');
+    }, [collectionOwnerTab, isPhone, selectedCollection]);
+    const collectionOwnerIndex = phoneTabIndex(collectionOwnerTab);
+    const collectionOnActiveTab = !isPhone || !selectedCollection || activePhoneTab === collectionOwnerTab;
+    const collectionShownOnStrip = !isPhone || isPhoneStripPageShown(collectionOwnerIndex, stripIndex, stripPassing);
+    const stageShownOnPhone = (Boolean(selectedCollection) && collectionOwnerTab !== 'library' && collectionShownOnStrip)
+        || isPhoneStripPageShown(libraryStripIndex, stripIndex, stripPassing);
+    const [phoneStageBuilt, setPhoneStageBuilt] = useState(() => stageShownOnPhone);
+    if (slidesSuiteStageOnPhone && stageShownOnPhone && !phoneStageBuilt) setPhoneStageBuilt(true);
+    const hidesSuiteStageOnPhone = slidesSuiteStageOnPhone && !phoneStageBuilt;
+    // 空闲时先把墙建好（藏着）：第一次滑向资料库时不用在动画里现建。
+    useEffect(() => {
+        if (!slidesSuiteStageOnPhone || phoneStageBuilt) return undefined;
+        let idleHandle = 0;
+        const timer = window.setTimeout(() => {
+            const build = () => setPhoneStageBuilt(true);
+            if (typeof window.requestIdleCallback === 'function') idleHandle = window.requestIdleCallback(build, { timeout: 3000 });
+            else build();
+        }, 2000);
+        return () => {
+            window.clearTimeout(timer);
+            if (idleHandle) window.cancelIdleCallback?.(idleHandle);
+        };
+    }, [phoneStageBuilt, slidesSuiteStageOnPhone]);
+    // 资料库里打开集合时墙面仍是资料库这一页的一部分，换页签时跟着横带整页滑出/滑回，保持当前文件夹状态不丢失；
+    // 从主页/搜索打开集合时墙面留在该页原地作底。
+    const collectionWasForeignRef = useRef(Boolean(selectedCollection) && collectionOwnerTab !== 'library');
+    const stageOnStrip = isPhoneStripPageShown(libraryStripIndex, stripIndex, stripPassing)
+        && (!selectedCollection || collectionOwnerTab === 'library');
+    const stageSlides = stageOnStrip && !collectionWasForeignRef.current;
+    useEffect(() => {
+        collectionWasForeignRef.current = Boolean(selectedCollection) && collectionOwnerTab !== 'library';
+    }, [collectionOwnerTab, selectedCollection]);
+    // 从「停着」回到横带上：这一次提交里先把墙瞬间放到横带上一刻它该在的位置（停着时它在原位），再交给过渡滑向目的地；
+    // 不然它会从原位出发（或者根本不动），和横带对不上。
+    const stripStageRef = useRef<HTMLDivElement>(null);
+    const stageWasOnStripRef = useRef(stageOnStrip);
+    const lastStripIndexRef = useRef(stripIndex);
+    useLayoutEffect(() => {
+        const wrapper = stripStageRef.current;
+        const fromIndex = lastStripIndexRef.current;
+        lastStripIndexRef.current = stripIndex;
+        const wasOnStrip = stageWasOnStripRef.current;
+        stageWasOnStripRef.current = stageOnStrip;
+        if (!wrapper || !stageSlides || wasOnStrip || reducedPageMotion) return;
+        const target = phoneTabPageTranslate(libraryStripIndex, stripIndex);
+        const transition = phoneTabSlideTransition(reducedPageMotion);
+        wrapper.style.transition = 'none';
+        wrapper.style.translate = phoneTabPageTranslate(libraryStripIndex, fromIndex);
+        void getComputedStyle(wrapper).translate;
+        wrapper.style.transition = transition;
+        wrapper.style.translate = target === 'none' ? '0px 0px' : target;
+    }, [libraryStripIndex, reducedPageMotion, stageOnStrip, stageSlides, stripIndex]);
+    // 手机上网格 / 布拉维晶格打开的集合层：登记「整个退掉」给底栏（换页签先退）和返回键（交给集合层自己）。
+    const phoneRegistersSuiteCollection = isPhone && suiteId !== 'list' && Boolean(selectedCollection);
+    const popSuiteCollectionRef = useRef<() => void>(() => {});
+    popSuiteCollectionRef.current = () => onPopCollectionTo(0);
+    useEffect(() => {
+        if (!phoneRegistersSuiteCollection) return undefined;
+        const pop = () => popSuiteCollectionRef.current();
+        usePhoneDockStore.getState().setSuiteCollectionPop(pop);
+        return () => {
+            if (usePhoneDockStore.getState().suiteCollectionPop === pop) usePhoneDockStore.getState().setSuiteCollectionPop(null);
+        };
+    }, [phoneRegistersSuiteCollection]);
     const layerPresentation = resolveLibraryLayerPresentation({
         hasOpenLayer: Boolean(selectedCollection),
         stageSuiteId: stage?.suiteId ?? null,
@@ -263,8 +350,8 @@ const GridViewOverlayHost: React.FC<GridViewOverlayHostProps> = ({
     // hidden once the page is gone: the wall fades in over the page, not over the home screen.
     // (A suite with a stage draws the wall's handoff itself, and is left as it is.)
     const isWallView = useAppViewStore(state => state.view === 'lattice');
-    const isSurfaceHidden = layerPresentation.hideHome || (isWallView && !stage);
-    const isSurfaceCovered = Boolean(selectedCollection) || (isWallView && !stage);
+    const isSurfaceHidden = (layerPresentation.hideHome && collectionOnActiveTab) || (isWallView && !stage);
+    const isSurfaceCovered = (Boolean(selectedCollection) && collectionOnActiveTab) || (isWallView && !stage);
     const [resolvedLocalCollectionCoverUrl, setResolvedLocalCollectionCoverUrl] = useState<string | undefined>(undefined);
     const [navidromePlaylistItems, setNavidromePlaylistItems] = useState<Array<{ id: string | number; name: string; description?: string; }>>([]);
     const [editingEntityId, setEditingEntityId] = useState<string | null>(null);
@@ -372,8 +459,14 @@ const GridViewOverlayHost: React.FC<GridViewOverlayHostProps> = ({
     ), [selectedCollection, surfaceProps]);
 
     const openGridView = useCallback((collection: GridViewCollectionDescriptor) => {
+        if (isPhone) {
+            const tab = usePhoneDockStore.getState().activeTab;
+            const owner: 'home' | 'search' | 'library' = tab === 'home' || tab === 'search' ? tab : 'library';
+            setLocalCollectionOwnerTab(owner);
+            usePhoneDockStore.getState().setCollectionOwnerTab(owner);
+        }
         onOpenCollection(collection);
-    }, [onOpenCollection]);
+    }, [isPhone, onOpenCollection]);
 
     // 压栈 / 返回之前先让负责集合层的 suite 安排转场（网格：级联入场计划、反向移形换影，原先写在这里的
     // 两段逻辑原样搬进了 suites/grid/transitions/gridHostTransitions）。
@@ -768,10 +861,41 @@ const GridViewOverlayHost: React.FC<GridViewOverlayHostProps> = ({
                     pointerEvents: isSurfaceCovered ? 'none' : 'auto',
                 }}
             >
-                {isSurfaceMounted && children(openGridView, isInteractive && !selectedCollection)}
+                {isSurfaceMounted && children(openGridView, isInteractive && (!selectedCollection || !collectionOnActiveTab))}
             </div>
             {/* 生效 suite 的常驻舞台：首页之上、背景板与集合层之下；始终占这个位置，打开 / 关闭集合不重挂。 */}
-            {!hidesSuiteStageOnPhone && (
+            {!hidesSuiteStageOnPhone && (slidesSuiteStageOnPhone ? (
+                <div
+                    ref={stripStageRef}
+                    className="absolute inset-0"
+                    data-phone-strip-stage={stageOnStrip ? 'strip' : selectedCollection ? 'collection' : 'parked'}
+                    style={{
+                        // 停着（不在资料库且未滑过资料库）：设 visibility: hidden 释放墙面合成层，避免干扰主页/播放页。
+                        // 刻意不挂 willChange: 'translate'（见 wall.css 说明）：祖先挂 will-change 会把 0.41× 缩放的
+                        // 墙面强制按 1× 栅格化，GPU 瓦片内存暴涨 6 倍，正是 Android WebView 切页卡顿与闪烁的元凶。
+                        zIndex: stageShownOnPhone ? 2 : 0,
+                        visibility: stageShownOnPhone ? 'visible' : 'hidden',
+                        translate: stageOnStrip ? phoneTabPageTranslate(libraryStripIndex, stripIndex) : 'none',
+                        transition: stageSlides ? phoneTabSlideTransition(reducedPageMotion) : 'none',
+                        contain: 'layout paint',
+                    }}
+                    inert={!stageShownOnPhone || undefined}
+                    aria-hidden={!stageShownOnPhone || undefined}
+                >
+                    <LibrarySuiteStageSlot
+                        stage={stage}
+                        isInteractive={isInteractive && (activePhoneTab === 'library' || (Boolean(selectedCollection) && collectionOnActiveTab))}
+                        reporting={stageShownOnPhone}
+                        theme={surfaceProps.theme}
+                        isDaylight={isDaylight}
+                        navigation={stageNavigation}
+                        onBackToPlayer={surfaceProps.onBackToPlayer}
+                        onTogglePlayback={surfaceProps.onTogglePlayback}
+                        onEnterPlaybackView={surfaceProps.onEnterPlaybackView}
+                        onOpenLattice={surfaceProps.onOpenLattice}
+                    />
+                </div>
+            ) : (
                 <LibrarySuiteStageSlot
                     stage={stage}
                     isInteractive={isInteractive}
@@ -783,7 +907,7 @@ const GridViewOverlayHost: React.FC<GridViewOverlayHostProps> = ({
                     onEnterPlaybackView={surfaceProps.onEnterPlaybackView}
                     onOpenLattice={surfaceProps.onOpenLattice}
                 />
-            )}
+            ))}
             {/* 手机上非列表界面（网格 / 布拉维晶格）仍保留底部四标签（主页 / 搜索 / 资料库 / 设置）。 */}
             {phoneDockStage && (
                 <LibrarySuiteStageSlot
@@ -798,6 +922,18 @@ const GridViewOverlayHost: React.FC<GridViewOverlayHostProps> = ({
                     onOpenLattice={surfaceProps.onOpenLattice}
                 />
             )}
+            <div
+                className={isPhone ? 'fixed inset-0 z-[50]' : 'contents'}
+                style={isPhone ? {
+                    translate: phoneTabPageTranslate(collectionOwnerIndex, stripIndex),
+                    transition: phoneTabSlideTransition(reducedPageMotion),
+                    visibility: (displaySelectedCollection || layerPresentation.showBackdrop) && collectionShownOnStrip ? 'visible' : 'hidden',
+                    // Bravais 集合层只推数据给底下的 BravaisStage，自身必须始终穿透点击，否则 z-[50] 罩住整面墙吞掉拖动与点歌。
+                    pointerEvents: transitionOwner.suiteId !== 'bravais' && (displaySelectedCollection || layerPresentation.showBackdrop) && collectionOnActiveTab ? 'auto' : 'none',
+                } : undefined}
+                inert={isPhone && (!displaySelectedCollection || !collectionOnActiveTab) ? true : undefined}
+                aria-hidden={isPhone && (!displaySelectedCollection || !collectionOnActiveTab) ? true : undefined}
+            >
             <AnimatePresence initial={false}>
                 {layerPresentation.showBackdrop && (
                     <motion.div
@@ -826,7 +962,7 @@ const GridViewOverlayHost: React.FC<GridViewOverlayHostProps> = ({
                                 playback={playbackPort}
                                 theme={surfaceProps.theme}
                                 isDaylight={isDaylight}
-                                isInteractive={isInteractive}
+                                isInteractive={isInteractive && collectionOnActiveTab}
                                 onEditEntity={setEditingEntityId}
                                 declaredActions={artistSurface.declaredActions}
                                 onBack={handleBackCollection}
@@ -847,7 +983,7 @@ const GridViewOverlayHost: React.FC<GridViewOverlayHostProps> = ({
                                 localSongs={surfaceProps.localSongs}
                                 theme={surfaceProps.theme}
                                 isDaylight={isDaylight}
-                                isInteractive={isInteractive}
+                                isInteractive={isInteractive && collectionOnActiveTab}
                                 onStatusMessage={surfaceProps.onStatusMessage}
                                 currentUserId={surfaceProps.user?.id}
                                 declaredActions={collectionSurface.declaredActions}
@@ -861,6 +997,7 @@ const GridViewOverlayHost: React.FC<GridViewOverlayHostProps> = ({
                     )
                 )}
             </AnimatePresence>
+            </div>
             {/* After the pages: a transition layer's layout effect measures the page that has just
                 mounted (the grid's cover lands on it in that commit), and a component later in the
                 tree has its layout effects run later. */}

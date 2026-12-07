@@ -54,6 +54,9 @@ export const BRAVAIS_NARROW_VIEWPORT_PX = 900;
 export const BRAVAIS_OVERSCAN = 420;
 /** 离已渲染范围的边缘还剩这么多（世界单位）时重新裁剪。 */
 export const BRAVAIS_CULL_EDGE_MARGIN = 160;
+/** 手机窄屏缩放小（~0.41×），收紧 overscan 把常驻磁贴数砍半，避免 Android WebView GPU 瓦片预算爆仓闪烁。 */
+export const BRAVAIS_PHONE_OVERSCAN = 180;
+export const BRAVAIS_PHONE_CULL_EDGE_MARGIN = 72;
 
 // 展开聚焦卡为 6×6 格（808 世界宽），手机端按视口宽自适应缩放并留 16px 边距，避免展开卡超出屏幕。
 const BRAVAIS_EXPANDED_SIZE = EXPANSION_SPAN.cols * (BRAVAIS_METRICS.cellSize + BRAVAIS_METRICS.gap) - BRAVAIS_METRICS.gap;

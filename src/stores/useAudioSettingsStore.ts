@@ -34,9 +34,6 @@ export const LEGACY_ENABLE_MEDIA_CACHE_KEY = 'enable_media_cache';
 
 export const MEDIA_CACHE_LIMIT_GB_KEY = 'folia_media_cache_limit_gb';
 
-/** Lab switch: start the restored last session playing instead of waiting for a press. */
-export const AUTO_PLAY_ON_LAUNCH_KEY = 'folia_auto_play_on_launch';
-
 export const ENABLE_TRANSCODE_FALLBACK_KEY = 'folia_enable_transcode_fallback';
 
 /** Whether finished plays of online NetEase tracks are reported to the signed-in account. */
@@ -236,8 +233,6 @@ export type AudioSettingsState = {
     /** Gigabytes of cached audio to keep before the oldest is dropped. Zero means no ceiling. */
     mediaCacheLimitGb: number;
     queueAddBehavior: QueueAddBehavior;
-    /** Whether entering the app starts the restored session by itself. Off unless asked for. */
-    autoPlayOnLaunch: boolean;
     /** Electron-only recovery for local and Navidrome formats Chromium cannot decode. */
     enableTranscodeFallback: boolean;
     /** Report finished plays of online NetEase tracks to the signed-in account. Off by default. */
@@ -274,7 +269,6 @@ export type AudioSettingsState = {
     handleToggleMediaCache: (enable: boolean) => void;
     handleSetMediaCacheLimitGb: (gigabytes: number) => void;
     handleSetQueueAddBehavior: (behavior: QueueAddBehavior) => void;
-    handleToggleAutoPlayOnLaunch: (enable: boolean) => void;
     handleToggleTranscodeFallback: (enable: boolean) => void;
     handleSetPlaybackReport: (providerId: string, enable: boolean) => void;
     handleTogglePlaybackFade: (enable: boolean) => void;
@@ -360,7 +354,6 @@ export const useAudioSettingsStore = create<AudioSettingsState>((set, get) => ({
     enableMediaCache: readStoredEnableMediaCache(),
     mediaCacheLimitGb: readStoredMediaCacheLimitGb(),
     queueAddBehavior: readStoredQueueAddBehavior(),
-    autoPlayOnLaunch: getStoredBoolean(AUTO_PLAY_ON_LAUNCH_KEY, false),
     enableTranscodeFallback: getStoredBoolean(
         ENABLE_TRANSCODE_FALLBACK_KEY,
         typeof window !== 'undefined' && Boolean(window.electron?.requestTranscodeFallback),
@@ -407,14 +400,6 @@ export const useAudioSettingsStore = create<AudioSettingsState>((set, get) => ({
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (behavior === 'next' ? 'queueInsertNext' : 'queueAppend')),
-        });
-    },
-    handleToggleAutoPlayOnLaunch: (enable) => {
-        setStoredBoolean(AUTO_PLAY_ON_LAUNCH_KEY, enable);
-        set({ autoPlayOnLaunch: enable });
-        setStatusMessage({
-            type: 'info',
-            text: i18n.t('notifications.' + (enable ? 'autoPlayOnLaunchOn' : 'autoPlayOnLaunchOff')),
         });
     },
     handleToggleTranscodeFallback: (enable) => {
@@ -565,7 +550,6 @@ export const selectAudioSettingsSnapshot = (state: AudioSettingsState) => ({
     enableMediaCache: state.enableMediaCache,
     mediaCacheLimitGb: state.mediaCacheLimitGb,
     queueAddBehavior: state.queueAddBehavior,
-    autoPlayOnLaunch: state.autoPlayOnLaunch,
     enableTranscodeFallback: state.enableTranscodeFallback,
     playbackReportEnabled: state.playbackReportEnabled,
     playbackFadeEnabled: state.playbackFadeEnabled,
@@ -581,7 +565,6 @@ export const selectAudioSettingsSnapshot = (state: AudioSettingsState) => ({
     handleToggleMediaCache: state.handleToggleMediaCache,
     handleSetMediaCacheLimitGb: state.handleSetMediaCacheLimitGb,
     handleSetQueueAddBehavior: state.handleSetQueueAddBehavior,
-    handleToggleAutoPlayOnLaunch: state.handleToggleAutoPlayOnLaunch,
     handleToggleTranscodeFallback: state.handleToggleTranscodeFallback,
     handleSetPlaybackReport: state.handleSetPlaybackReport,
     handleTogglePlaybackFade: state.handleTogglePlaybackFade,

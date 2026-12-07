@@ -27,7 +27,6 @@ import type { CommandPaletteSurface } from './surfaces/types';
 import type { CommandSyntaxSpec } from './syntax/types';
 import type { PlaybackEntryView } from '../../stores/usePlaybackEntryViewStore';
 import type { GpuPreference } from '../../stores/useDesktopSettingsStore';
-import type { PonderHintVisibility } from '../../types/ponder';
 import type { LibraryWallLook } from '../../utils/libraryWallLook';
 import type { LibraryWallSeamStyle } from '../../utils/libraryWallSeamStyle';
 import type { LibraryWallSeamDirection } from '../../utils/libraryWallSeamDirection';
@@ -317,10 +316,6 @@ export type CommandPaletteSettingsContext = {
     /** Which way the bravais info strip opens (useLibraryWallLookStore.seamDirection: auto / auto-reverse / vertical / horizontal); read live. */
     libraryWallSeamDirection: () => LibraryWallSeamDirection;
     setLibraryWallSeamDirection: (direction: LibraryWallSeamDirection) => void;
-    ponderHintVisibility: PonderHintVisibility;
-    setPonderHintVisibility: (visibility: PonderHintVisibility) => void;
-    /** 触屏上那颗思索按钮显不显示。它是触屏唯一的入口，所以关掉是一个明确的选择。 */
-    togglePonderTouchButton: () => void;
     toggleRememberHomeCardPosition: () => void;
     startPlayerBottomBarPositioning: () => void;
     canStartPlayerBottomBarPositioning: boolean;
@@ -350,7 +345,6 @@ export type CommandPaletteSettingsContext = {
     setLatticePosterTintColor: (color: string) => void;
     setLatticePosterTintIntensity: (intensity: number) => void;
     toggleAlwaysShowTrackSwitchButtons: () => void;
-    toggleAlwaysShowMainWindowTitlebar: () => void;
     togglePlayerHeaderBlur: () => void;
     toggleProgressBarChorusMarker: () => void;
     toggleTitlebarSide: () => void;
@@ -359,8 +353,6 @@ export type CommandPaletteSettingsContext = {
     toggleNativeMacTrafficLights: () => void;
     toggleAutoHideCursorWithPlayerChrome: () => void;
     toggleHideCursorWhenIdle: () => void;
-    /** Lab switch: whether the restored session starts playing by itself on launch. */
-    toggleAutoPlayOnLaunch: () => void;
     toggleTranscodeFallback: () => void;
     /** Whether pause and resume fade the sound out and in. */
     togglePlaybackFade: () => void;

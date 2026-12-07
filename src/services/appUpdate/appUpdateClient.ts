@@ -2,9 +2,12 @@ import { IS_ANDROID_WEBVIEW } from '../../utils/platform';
 
 // src/services/appUpdate/appUpdateClient.ts
 // GitHub Release 更新清单：公共镜像优先，GitHub 原地址兜底。
+// 读 ovO 自己的仓库（kyrianhu/folia-major）：那里在这个 Release 页上发安卓包，装了的人就能收到更新提示。
+// 同一个仓库以后也可能发 Mac / Windows 版，所以不读 releases/latest（最新的那条可能不是安卓），
+// 而是读最近几条，挑迭代号最大的那条安卓 Release（tag 形如 v0.8.2-android.541、带 .apk）。
 
-const REPOSITORY = 'whycfawa/folia-android';
-const GITHUB_API_URL = `https://api.github.com/repos/${REPOSITORY}/releases/latest`;
+const REPOSITORY = 'kyrianhu/folia-major';
+const GITHUB_API_URL = `https://api.github.com/repos/${REPOSITORY}/releases?per_page=20`;
 const GITHUB_PROXY_PREFIX = 'https://gh-proxy.org/';
 const RELEASE_TAG_PATTERN = /^v?(\d+\.\d+\.\d+)-android\.(\d+)$/;
 
@@ -66,6 +69,22 @@ export const normalizeGitHubRelease = (raw: unknown): AppUpdateInfo | null => {
         apkUrl: proxyUrl(directApkUrl),
         fallbackApkUrl: directApkUrl,
     };
+};
+
+/**
+ * 从 Release 列表（或单条 Release）里挑最新的安卓包：跳过草稿、预发布和不是安卓 tag 的，按迭代号取最大。
+ */
+export const pickLatestAndroidRelease = (raw: unknown): AppUpdateInfo | null => {
+    if (!Array.isArray(raw)) return normalizeGitHubRelease(raw);
+    let latest: AppUpdateInfo | null = null;
+    for (const item of raw) {
+        if (!item || typeof item !== 'object') continue;
+        const release = item as Record<string, unknown>;
+        if (release.draft === true || release.prerelease === true) continue;
+        const info = normalizeGitHubRelease(release);
+        if (info && (!latest || info.versionCode > latest.versionCode)) latest = info;
+    }
+    return latest;
 };
 
 const versionParts = (value: string): [number, number, number, number] | null => {
@@ -145,7 +164,7 @@ export const fetchAppUpdateInfo = async (
     for (const source of sources) {
         try {
             const body = await readText(source, options.signal);
-            const info = normalizeGitHubRelease(JSON.parse(body));
+            const info = pickLatestAndroidRelease(JSON.parse(body));
             if (info) return info;
             lastError = new Error(`Update metadata from ${new URL(source).host} has no Android APK release.`);
         } catch (error) {

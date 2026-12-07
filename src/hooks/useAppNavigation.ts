@@ -44,7 +44,6 @@ type LocalMusicNavigationState = {
 export type { NavigationHistoryState };
 
 const LAST_APP_VIEW_KEY = 'last_app_view';
-const OPEN_PLAYER_ON_LAUNCH_KEY = 'open_player_on_launch';
 
 const buildHistoryState = (
     view: ViewState,
@@ -96,43 +95,7 @@ const getSearchHistorySnapshot = (): NavigationHistoryState['search'] => {
         : null;
 };
 
-/**
- * Which view a launch lands on. "Open player on launch" means "open the playback surface", so it
- * follows the stored playback entry preference and reuses the capsule's Lattice rule: Lattice only
- * when it can actually show something (non-empty queue), otherwise the player.
- */
-export const resolveStartupView = ({
-    openPlayerOnLaunch,
-    playbackEntryView,
-    queueLength,
-}: {
-    openPlayerOnLaunch: boolean;
-    playbackEntryView: PlaybackEntryView;
-    queueLength: number;
-}): 'home' | 'player' | 'lattice' => {
-    if (!openPlayerOnLaunch) return 'home';
-    if (queueLength <= 0) return 'player';
-    return resolvePlayerCapsuleNavigationTarget('home', playbackEntryView) ?? 'player';
-};
-
-/** Whether a launch wanted Lattice but had to start on the player because the queue was not restored yet. */
-export const isStartupLatticeDeferred = ({
-    openPlayerOnLaunch,
-    playbackEntryView,
-}: {
-    openPlayerOnLaunch: boolean;
-    playbackEntryView: PlaybackEntryView;
-}): boolean => openPlayerOnLaunch && playbackEntryView === 'lattice';
-
-// The last session is restored asynchronously (IndexedDB), so the queue is still empty when the
-// startup view is chosen; a deferred Lattice launch waits at most this long for it.
-const STARTUP_LATTICE_RESTORE_WINDOW_MS = 10000;
-
-const getStartupView = (): ViewState => resolveStartupView({
-    openPlayerOnLaunch: localStorage.getItem(OPEN_PLAYER_ON_LAUNCH_KEY) === 'true',
-    playbackEntryView: usePlaybackEntryViewStore.getState().playbackEntryView,
-    queueLength: usePlaybackStore.getState().playQueue.length,
-});
+const getStartupView = (): ViewState => 'home';
 
 const LOCAL_MUSIC_LAST_ROW_KEY = 'folia_local_music_last_row';
 
@@ -265,48 +228,6 @@ export function useAppNavigation() {
         restoreHistoryState(initialState);
         resetLocalNavigationContext();
 
-        // A Lattice launch cannot be decided up front: the queue arrives after the session restore.
-        // Start on the player (as before) and swap to Lattice in place once the queue lands, but only
-        // if the listener has not moved on, so this never overrides a navigation they made.
-        let unsubscribeDeferredLattice: (() => void) | null = null;
-        let deferredLatticeTimer: ReturnType<typeof setTimeout> | null = null;
-        const cancelDeferredLattice = () => {
-            unsubscribeDeferredLattice?.();
-            unsubscribeDeferredLattice = null;
-            if (deferredLatticeTimer !== null) clearTimeout(deferredLatticeTimer);
-            deferredLatticeTimer = null;
-        };
-        const startupOptions = {
-            openPlayerOnLaunch: localStorage.getItem(OPEN_PLAYER_ON_LAUNCH_KEY) === 'true',
-            playbackEntryView: usePlaybackEntryViewStore.getState().playbackEntryView,
-        };
-        if (initialView === 'player' && isStartupLatticeDeferred(startupOptions)) {
-            const tryUpgrade = () => {
-                const playback = usePlaybackStore.getState();
-                const historyState = window.history.state as NavigationHistoryState | null;
-                const stillOnStartupEntry = useAppViewStore.getState().view === 'player'
-                    && historyState?.view === 'player'
-                    && getAppHistoryIndex(historyState) === 0;
-                if (!stillOnStartupEntry) {
-                    cancelDeferredLattice();
-                    return;
-                }
-                if (playback.playQueue.length === 0) return;
-                cancelDeferredLattice();
-                const target = resolveStartupView({
-                    ...startupOptions,
-                    queueLength: playback.playQueue.length,
-                });
-                if (target !== 'lattice') return;
-                const upgradedState = buildHistoryState('lattice');
-                window.history.replaceState(upgradedState, '', '#lattice');
-                historyJournal.record(upgradedState, 'replace');
-                restoreHistoryState(upgradedState);
-            };
-            unsubscribeDeferredLattice = usePlaybackStore.subscribe(tryUpgrade);
-            deferredLatticeTimer = setTimeout(cancelDeferredLattice, STARTUP_LATTICE_RESTORE_WINDOW_MS);
-        }
-
         const handlePopState = (event: PopStateEvent) => {
             finishCollectionTraversal();
             const state = event.state as NavigationHistoryState | null;
@@ -326,7 +247,6 @@ export function useAppNavigation() {
 
         window.addEventListener('popstate', handlePopState);
         return () => {
-            cancelDeferredLattice();
             finishCollectionTraversal();
             window.removeEventListener('popstate', handlePopState);
         };

@@ -16,7 +16,6 @@ import { gridViewCardsSurface } from '../surfaces/gridViewCardsSurface';
 import { reduceMotionSurface } from '../surfaces/reduceMotionSurface';
 import { librarySuitePickerSurface } from '../surfaces/librarySuitePickerSurface';
 import { libraryWallLookCommands } from './libraryWallLookCommands';
-import { openCurrentPagePonder } from '../../../services/ponder/pagePonderTarget';
 import { copyText } from '../../../utils/system/clipboard';
 
 // src/components/command-palette/commands/settingsCommands.ts
@@ -51,17 +50,6 @@ function gpuPreferenceCommand(preference: GpuPreference, title: string, descript
 
 export const settingsCommands: CommandPaletteCommand[] = [
     createSettingsCommand('settings-help', 'Open Help', 'Open help and shortcuts', ['help', '帮助'], 'help', null, { executeShortcut: 'h' }),
-    {
-        id: 'ponder-current-page',
-        group: 'settings',
-        title: 'Ponder this page',
-        description: 'Open the interactive guide for the current page',
-        keywords: ['ponder', 'guide', 'tutorial', '思索', '页面教程'],
-        execute: () => {
-            openCurrentPagePonder();
-            return true;
-        },
-    },
     sleepTimerCommand,
     nowPlayingCardPositionCommand,
     providerSetupCommand,
@@ -569,62 +557,6 @@ export const settingsCommands: CommandPaletteCommand[] = [
     createSettingsCommand('settings-mods', 'Mod settings', 'Open the mod system switch and the installed mods', ['mod manager', 'mod system', 'plugins', '模组设置', '模组系统', '插件'], 'options', 'mods', { platform: ['electron'] }),
     // The lab category is gone; its largest group, the player page switches, keeps the command.
     createSettingsAnchorCommand('settings-lab', 'Player page interface', 'Jump to the switches that hide or pin parts of the player page', ['player interface', 'hide player controls', 'lab', 'experimental', '播放页界面', '实验', '实验室'], 'labPlayerUi'),
-    createSettingsAnchorCommand(
-        'settings-ponder-hints',
-        'Ponder tutorial hints',
-        'Choose when the hold-G tutorial hint appears',
-        ['ponder', 'tutorial hint', '思索', '教程提示'],
-        'ponderHints',
-    ),
-    // 三档设置照 playback-entry-view-* 的先例：一值一条命令，isAvailable 把当前值那条藏掉。
-    // createToggleCommand 只能表达两态，套不上。
-    defineCommand({
-        id: 'ponder-hints-always',
-        group: 'settings',
-        title: 'Ponder hints: always show',
-        description: 'Show the hold-G hint on every teachable control',
-        keywords: ['ponder hints always', '思索提示 始终显示'],
-        isAvailable: context => (context ? context.settings.ponderHintVisibility !== 'always' : true),
-        execute: (_input, context) => {
-            if (context.settings.ponderHintVisibility === 'always') return false;
-            context.settings.setPonderHintVisibility('always');
-            return true;
-        },
-    }),
-    defineCommand({
-        id: 'ponder-hints-unseen',
-        group: 'settings',
-        title: 'Ponder hints: only where I have not looked',
-        description: 'Stop hinting a control once its tutorial has been watched',
-        keywords: ['ponder hints unseen', '思索提示 仅未看过'],
-        isAvailable: context => (context ? context.settings.ponderHintVisibility !== 'unseen' : true),
-        execute: (_input, context) => {
-            if (context.settings.ponderHintVisibility === 'unseen') return false;
-            context.settings.setPonderHintVisibility('unseen');
-            return true;
-        },
-    }),
-    createToggleCommand(
-        'ponder-touch-button-toggle',
-        'settings',
-        'Ponder button on touch',
-        'Show or hide the lightbulb in the top-right corner on touch devices',
-        ['ponder touch button', 'lightbulb', '触屏思索按钮', '灯泡按钮'],
-        context => context.settings.togglePonderTouchButton(),
-    ),
-    defineCommand({
-        id: 'ponder-hints-off',
-        group: 'settings',
-        title: 'Ponder hints: off',
-        description: 'Never show the hold-G hint',
-        keywords: ['ponder hints off', '思索提示 关闭'],
-        isAvailable: context => (context ? context.settings.ponderHintVisibility !== 'off' : true),
-        execute: (_input, context) => {
-            if (context.settings.ponderHintVisibility === 'off') return false;
-            context.settings.setPonderHintVisibility('off');
-            return true;
-        },
-    }),
     {
         id: 'settings-player-bottom-bar-position',
         group: 'settings',
@@ -812,7 +744,6 @@ export const settingsCommands: CommandPaletteCommand[] = [
     createToggleCommand('settings-toggle-reduce-lattice-motion', 'settings', 'Reduce queue collage motion', 'Turn the queue collage expansion, camera flight and entrance wave down to instant', ['reduce lattice motion', 'lattice animation', 'queue collage animation', 'collage motion', 'poster wall animation', '队列拼贴动画', '拼贴动效', '降低拼贴动态效果', '海报墙动画'], context => context.settings.toggleReduceLatticeMotion()),
     createToggleCommand('settings-toggle-follow-system-reduced-motion', 'settings', 'Follow system reduced motion', 'Toggle whether the system animation setting is allowed to reduce motion in the app', ['system animation setting', 'os reduced motion', 'system motion preference', '跟随系统动画设置', '跟随系统减少动画', '系统动效偏好'], context => context.settings.toggleFollowSystemReducedMotion()),
     createToggleCommand('settings-toggle-track-switch-buttons', 'settings', 'Always show track switch arrows', 'Toggle whether the progress bar track switch arrows stay visible beside the title', ['track switch buttons', 'previous next arrows', 'progress bar arrows', 'song switch buttons', '切歌箭头', '切换箭头', '始终显示切歌按钮', '进度条切歌按钮', '上一首下一首按钮', 'jinduting qiege', 'sysqgan'], context => context.settings.toggleAlwaysShowTrackSwitchButtons()),
-    createToggleCommand('settings-toggle-main-window-titlebar', 'settings', 'Always show window control buttons', 'Toggle whether the main window control buttons stay visible', ['always show window controls', 'window control buttons', 'always show titlebar', 'main window titlebar', 'titlebar', '标题栏', '控制按钮', '始终显示标题栏', '始终显示控制按钮', '主窗口标题栏', 'kongzhi annniu', 'bt', 'zckbt'], context => context.settings.toggleAlwaysShowMainWindowTitlebar()),
     createToggleCommand('settings-toggle-progress-chorus-marker', 'settings', 'Chorus marker on progress bar', 'Toggle the small tick on the progress bar where the chorus starts, shown when the lyric source marks the chorus', ['chorus marker', 'progress bar chorus', 'chorus start', 'highlight marker', 'seek bar tick', '副歌标记', '进度条副歌', '副歌起点', '高潮标记', '进度条标记'], context => context.settings.toggleProgressBarChorusMarker()),
     createToggleCommand('settings-toggle-player-header-blur', 'settings', 'Blurred player header', 'Toggle a frosted bar behind the window titlebar on the player page so its buttons stay readable', ['player header blur', 'titlebar blur', 'frosted titlebar', 'header background', 'window controls visibility', '播放页顶栏模糊背景', '顶栏模糊', '标题栏模糊', '标题栏背景', '磨砂标题栏'], context => context.settings.togglePlayerHeaderBlur(), { platform: ['electron'] }),
     createToggleCommand('settings-toggle-titlebar-side', 'settings', 'Switch window controls side', 'Move window controls between left and right', ['window buttons placement', 'titlebar side', '窗口按钮位置', '左右切换'], context => context.settings.toggleTitlebarSide(), { platform: ['electron'] }),
@@ -821,7 +752,6 @@ export const settingsCommands: CommandPaletteCommand[] = [
     createToggleCommand('settings-toggle-native-mac-fullscreen-button', 'settings', 'Native macOS fullscreen button', 'Toggle whether the macOS window control enters native fullscreen instead of maximizing', ['mac window control', 'native fullscreen', 'maximize button', 'macOS 全屏', '原生全屏', '窗口按钮'], context => context.settings.toggleNativeMacFullscreenButton(), { platform: ['mac'] }),
     createToggleCommand('settings-toggle-cursor-auto-hide', 'settings', 'Hide cursor with player controls', 'Toggle whether the mouse pointer disappears together with the auto-hidden player controls', ['cursor', 'mouse pointer', 'hide cursor', 'hide mouse', 'pointer', '鼠标', '鼠标指针', '隐藏鼠标', '隐藏指针', '指针自动隐藏'], context => context.settings.toggleAutoHideCursorWithPlayerChrome()),
     createToggleCommand('settings-toggle-cursor-idle-hide', 'settings', 'Hide cursor when idle', 'Toggle hiding the mouse pointer after a pause while the player controls stay visible', ['idle cursor', 'auto hide cursor', 'hide mouse pointer', 'cursor idle', '鼠标空闲隐藏', '空闲隐藏鼠标', '单独隐藏鼠标', '自动隐藏鼠标'], context => context.settings.toggleHideCursorWhenIdle()),
-    createToggleCommand('settings-toggle-auto-play-on-launch', 'settings', 'Auto-play on launch', 'Toggle whether opening the app resumes the last session by itself', ['autoplay', 'auto play', 'resume on open', 'play on startup', '自动播放', '启动自动播放', '进入应用自动播放', '续播'], context => context.settings.toggleAutoPlayOnLaunch()),
     createToggleCommand('settings-toggle-transcode-fallback', 'settings', 'Transcode unsupported audio', 'Toggle Electron recovery for local and Navidrome audio Chromium cannot decode', ['ffmpeg', 'unsupported audio', 'decode fallback', '无法解码', '转码恢复'], context => context.settings.toggleTranscodeFallback(), { platform: ['electron'] }),
     createToggleCommand('settings-toggle-playback-fade', 'settings', 'Fade on pause and resume', 'Toggle the short fade when pausing and resuming playback', ['fade', 'fade in', 'fade out', 'pause fade', 'smooth pause', 'crossfade pause', '淡入淡出', '暂停淡出', '播放淡入', '渐入渐出'], context => context.settings.togglePlaybackFade()),
     createToggleCommand('settings-toggle-auto-skip-unplayable', 'settings', 'Skip unplayable songs', 'Toggle counting down to a skip when a song is restricted or fails for an unknown reason', ['auto skip', 'skip unavailable', 'skip restricted songs', 'cannot play', 'unplayable', 'vip only', '自动跳过', '跳过无法播放', '无法播放', '跳过会员歌曲', '跳过灰色歌曲', '播放失败跳过'], context => context.settings.toggleAutoSkipUnplayable()),

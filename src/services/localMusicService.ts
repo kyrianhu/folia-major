@@ -36,6 +36,7 @@ import { getLocalLyricFilePriority, isSameLocalLyricFormatOrder, normalizeLocalL
 import { readLyricFile } from '../utils/lyrics/lyricFileDecoding';
 import { isLocalFolderIgnored, normalizeLocalFolderPath, runLocalFolderMutation, setLocalFolderIgnored } from './localLibraryFolderIgnore';
 import {
+    ANDROID_IMPORTED_FOLDER_NAME,
     copyAndroidLocalAudio,
     deleteAndroidImportedAudio,
     isAndroidNativeRuntime,
@@ -1280,7 +1281,13 @@ export async function importFolder(expectedRootName?: string): Promise<LocalSong
      * 选中的音频由原生复制进私有目录，再通过回环地址播放。
      */
     if (isAndroidNativeRuntime()) {
-        return await pickAndroidLocalMusic();
+        // 安卓也报进度：导入按钮上显示「扫描进度 N%」（复制一半、读标签一半）。
+        return await pickAndroidLocalMusic(progress => notifyLocalMusicScanProgress({
+            active: progress.active,
+            folderName: ANDROID_IMPORTED_FOLDER_NAME,
+            totalSongs: progress.total,
+            completedSongs: progress.completed,
+        }));
     }
 
     // Request access in the user gesture before waiting for other library writes.

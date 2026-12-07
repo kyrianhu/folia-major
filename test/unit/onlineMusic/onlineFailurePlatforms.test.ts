@@ -257,13 +257,14 @@ describe('QQ Music', () => {
         expect(await audio(song)).toMatchObject({ id: 'unreachable', httpStatus: 503, errorCode: 'network' });
     });
 
-    it('unreachable: a song\'s address or a playlist\'s tracks not answered within the limit; no lower level is asked after it', async () => {
+    it('unreachable: a song\'s address or a playlist\'s tracks not answered within the limit; nothing more is asked after it', async () => {
         vi.useFakeTimers();
         desktop(3300);
         const asked = silent();
         vi.stubGlobal('fetch', asked);
         expect((await unanswered(() => audio(song), asked, QQ_ONLINE_REQUEST_LIMIT_MS)).id).toBe('unreachable');
-        expect(asked).toHaveBeenCalledOnce();
+        // QQ asks its levels at once ('high': 320 and 128); after the time limit nothing else is asked (no preview).
+        expect(asked).toHaveBeenCalledTimes(2);
         expect((await unanswered(() => tracks(collectionOf('qq', 'playlist', '7039468011')), asked, QQ_ONLINE_REQUEST_LIMIT_MS)).id).toBe('unreachable');
     });
 

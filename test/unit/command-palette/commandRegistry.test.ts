@@ -127,9 +127,6 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             toggleLibraryWallBackdropBlur: vi.fn(),
             libraryWallSeamDirection: () => 'auto' as const,
             setLibraryWallSeamDirection: vi.fn(),
-            ponderHintVisibility: 'always' as const,
-            setPonderHintVisibility: vi.fn(),
-            togglePonderTouchButton: vi.fn(),
             startPlayerBottomBarPositioning: vi.fn(),
             canStartPlayerBottomBarPositioning: true,
             toggleAlwaysShowPlayerBackButton: vi.fn(),
@@ -152,13 +149,11 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             setLatticePosterTintColor: vi.fn(),
             setLatticePosterTintIntensity: vi.fn(),
             toggleAlwaysShowTrackSwitchButtons: vi.fn(),
-            toggleAutoPlayOnLaunch: vi.fn(),
             toggleTranscodeFallback: vi.fn(),
             togglePlaybackFade: vi.fn(),
             toggleAutoSkipUnplayable: vi.fn(),
             togglePlayElsewhere: vi.fn(),
             toggleShuffleRoundNoRepeat: vi.fn(),
-            toggleAlwaysShowMainWindowTitlebar: vi.fn(),
             togglePlayerHeaderBlur: vi.fn(),
             toggleProgressBarChorusMarker: vi.fn(),
             toggleTitlebarSide: vi.fn(),
@@ -586,11 +581,6 @@ describe('command palette registry', () => {
         expect(playerBackButtonMatch.command.id).toBe('settings-toggle-player-back-button');
         playerBackButtonMatch.command.execute(playerBackButtonMatch.input, context);
         expect(context.settings.toggleAlwaysShowPlayerBackButton).toHaveBeenCalled();
-
-        const [mainWindowTitlebarMatch] = getCommandPaletteMatches('始终显示标题栏');
-        expect(mainWindowTitlebarMatch.command.id).toBe('settings-toggle-main-window-titlebar');
-        mainWindowTitlebarMatch.command.execute(mainWindowTitlebarMatch.input, context);
-        expect(context.settings.toggleAlwaysShowMainWindowTitlebar).toHaveBeenCalled();
 
         const [matchSubtitleCycle] = getCommandPaletteMatches('字幕翻译');
         expect(matchSubtitleCycle.command.id).toBe('settings-cycle-subtitle-content-mode');

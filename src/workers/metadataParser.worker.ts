@@ -3,6 +3,7 @@ import { repairFlacMetadata } from '../utils/flacMetadataRepair';
 import { hasLatin1FallbackTags, repairLatin1DecodedText } from '../utils/legacyTagTextRepair';
 import { formatLrcTimestamp } from '../utils/lyrics/lrcTimestamp';
 import { withMetadataParserTypeHint } from '../utils/metadataParserTypeHint';
+import { createHttpRangeFile } from '../utils/httpRangeFile';
 
 interface ParsedLyricLine {
     text?: string;
@@ -253,6 +254,22 @@ async function extractEmbeddedMetadata(file: File, includeCover = false): Promis
     };
 }
 
+/**
+ * 安卓导入：歌在本机音频服务上，按字节区间只取解析要的那几段（utils/httpRangeFile）。
+ * 区间读取出了任何问题（服务不认 Range、文件被换掉）就退回整首下载再解析，结果与以前一样。
+ */
+async function extractEmbeddedMetadataFromUrl(url: string, fileName: string, size: number, mimeType: string): Promise<EmbeddedMetadataResult> {
+    if (size > 0) {
+        try {
+            return await extractEmbeddedMetadata(createHttpRangeFile(url, size, mimeType, fileName) as unknown as File, false);
+        } catch (error) {
+            console.warn('[MetadataWorker] range parse failed, reading the whole file', fileName, error);
+        }
+    }
+    const blob = await (await fetch(url, { credentials: 'omit' })).blob();
+    return extractEmbeddedMetadata(new File([blob], fileName, { type: mimeType }), false);
+}
+
 self.onmessage = async (e: MessageEvent) => {
     const { type, file, cover, includeCover, requestId } = e.data as {
         type: string;
@@ -261,6 +278,17 @@ self.onmessage = async (e: MessageEvent) => {
         includeCover?: boolean;
         requestId: string;
     };
+
+    if (type === 'parse-metadata-url') {
+        const { url, fileName, size, mimeType } = e.data as { url: string; fileName: string; size: number; mimeType: string };
+        try {
+            const data = await extractEmbeddedMetadataFromUrl(url, fileName, Number(size) || 0, mimeType || 'audio/*');
+            self.postMessage({ type: 'result', data, requestId });
+        } catch (err) {
+            self.postMessage({ type: 'error', message: String(err), requestId });
+        }
+        return;
+    }
 
     if (type !== 'parse-metadata' && type !== 'hash-cover') {
         self.postMessage({ type: 'error', message: 'Unknown message type', requestId });

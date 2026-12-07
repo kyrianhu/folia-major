@@ -4,12 +4,20 @@ import type { WallSlot } from '../../../components/wall/wallSlots';
 import { BRAVAIS_BLOCK_SHAPE, collectShapeSlots } from './bravaisWallShape';
 import { FLIP_MAX_TILES } from '../../../components/wall/flipPlan';
 import { useDevicePixelRatio, useMediaQuery } from '../../../hooks/useMediaQuery';
+import { useIsPhoneViewport } from '../../../hooks/usePhoneViewport';
 import { LIBRARY_WALL_PORTRAIT_QUERY, resolveLibraryWallSeamHorizontal } from '../../../utils/libraryWallSeamDirection';
 import { useReducedMotionFor } from '../../../hooks/useReducedMotionFor';
 import { useLatticeSettingsStore } from '../../../stores/useLatticeSettingsStore';
 import { useLibraryWallLookStore } from '../../../stores/useLibraryWallLookStore';
 import type { LibrarySuiteStageProps } from '../../core/suite/suite.contract';
-import { BRAVAIS_METRICS, BRAVAIS_OVERSCAN, BRAVAIS_SEAM_ACRYLIC_BLUR } from './bravaisConstants';
+import {
+    BRAVAIS_CULL_EDGE_MARGIN,
+    BRAVAIS_METRICS,
+    BRAVAIS_OVERSCAN,
+    BRAVAIS_PHONE_CULL_EDGE_MARGIN,
+    BRAVAIS_PHONE_OVERSCAN,
+    BRAVAIS_SEAM_ACRYLIC_BLUR,
+} from './bravaisConstants';
 import { WALL_REFLOW_CONTROLS_REVEAL } from '../../../components/wall/wallReflowMotion';
 import { resolveSlotItem, type BravaisDisplay } from './bravaisDisplay';
 import type { BravaisLayer } from './bravaisLayer';
@@ -138,11 +146,15 @@ const BravaisStage: React.FC<LibrarySuiteStageProps> = ({
     const hintRef = useRef<HTMLDivElement>(null);
     const frameRefs = useMemo(() => ({ left: leftRef, right: rightRef, seam: seamRef, seamTrack: seamTrackRef, seamContent: seamContentRef, tab: tabRef, hint: hintRef }), []);
     const { stateRef: frameRef, renderFrame } = useBravaisFrame(frameRefs);
-    const { wallLook, seamLook } = useBravaisWallLook(reportPlayerOcclusion, reportPlayerBackdrop);
+    const isPhone = useIsPhoneViewport();
+    const overscan = isPhone ? BRAVAIS_PHONE_OVERSCAN : BRAVAIS_OVERSCAN;
+    const cullEdgeMargin = isPhone ? BRAVAIS_PHONE_CULL_EDGE_MARGIN : BRAVAIS_CULL_EDGE_MARGIN;
+    const { wallLook, seamLook } = useBravaisWallLook(reportPlayerOcclusion, reportPlayerBackdrop, isPhone);
     const view = useBravaisViewport(rootRef);
     const reducedMotion = useReducedMotionFor('lattice');
     // B11：换层的翻牌 / 波次按「降低动态效果」降级成淡入淡出（lattice 或 collectionMorph，见 bravaisMotion）。
-    const reducedTransitions = useBravaisReducedTransitions();
+    // 手机端同样用纯合成层淡入淡出代替 25+ 张并发 3D rotateY 翻牌，避免 Android WebView 3D 合成层抖动闪烁。
+    const reducedTransitions = useBravaisReducedTransitions() || isPhone;
     const devicePixelRatio = useDevicePixelRatio();
     const performanceMode = useLatticeSettingsStore(state => state.latticePerformanceMode);
     const vignette = useLatticeSettingsStore(state => state.latticeVignette);
@@ -152,9 +164,9 @@ const BravaisStage: React.FC<LibrarySuiteStageProps> = ({
     const tintColor = useLatticeSettingsStore(state => state.latticePosterTintColor);
     const tintIntensity = useLatticeSettingsStore(state => state.latticePosterTintIntensity);
     const badgeCurrentOnly = useLatticeSettingsStore(state => state.latticeBadgeCurrentOnly);
-    const stackEdges = useLibraryWallLookStore(state => state.collectionStackEdges);
+    const stackEdges = useLibraryWallLookStore(state => state.collectionStackEdges) && !isPhone;
     const seamDirection = useLibraryWallLookStore(state => state.seamDirection);
-    const collectionTilt = useLibraryWallLookStore(state => state.collectionTilt);
+    const collectionTilt = useLibraryWallLookStore(state => state.collectionTilt) && !isPhone;
     const portrait = useMediaQuery(LIBRARY_WALL_PORTRAIT_QUERY);
     const seamHorizontal = resolveLibraryWallSeamHorizontal(seamDirection, portrait);
     // 换层编排里按层算开口时读最新的（不进回调的依赖）。
@@ -241,7 +253,11 @@ const BravaisStage: React.FC<LibrarySuiteStageProps> = ({
         });
     }, [seamInputFor]);
 
-    const camera = useBravaisCamera({ frameRef, renderFrame, fieldRef, reducedMotion });
+    const camera = useBravaisCamera({ frameRef, renderFrame, fieldRef, reducedMotion, overscan, cullEdgeMargin, isPhone });
+    // 手机切去主页 / 搜索 / 设置时立刻停掉惯性滑行，避免后台继续写 DOM 抢占帧预算。
+    useEffect(() => {
+        if (isPhone && !isInteractive) camera.stopCamera();
+    }, [camera.stopCamera, isInteractive, isPhone]);
     // 墙此刻的显示（useBravaisDisplay 提交时就写进它）：形状从它读，换形状的同一次提交里各处就按新形状找 slot。
     const displayBridgeRef = useRef<BravaisDisplay | null>(null);
     const getShape = useCallback(() => displayBridgeRef.current?.shape ?? BRAVAIS_BLOCK_SHAPE, []);
@@ -335,8 +351,8 @@ const BravaisStage: React.FC<LibrarySuiteStageProps> = ({
     refreshFiniteRangeRef.current = refreshFiniteRange;
     const shape = display?.shape ?? BRAVAIS_BLOCK_SHAPE;
     const slots = useMemo<readonly WallSlot[]>(() => (
-        camera.bounds ? collectShapeSlots(shape, expandBounds(camera.bounds, BRAVAIS_OVERSCAN), FLIP_MAX_TILES) : []
-    ), [camera.bounds, shape]);
+        camera.bounds ? collectShapeSlots(shape, expandBounds(camera.bounds, overscan), FLIP_MAX_TILES) : []
+    ), [camera.bounds, overscan, shape]);
     slotsRef.current = slots;
     // B11 transitions.beforePush：宿主压栈之前，没经过墙上磁贴的打开用键盘焦点所在的 slot 当起点磁贴。
     const getFocusedSlotKey = useCallback(() => focus.focusedRef.current, [focus.focusedRef]);
@@ -560,8 +576,9 @@ const BravaisStage: React.FC<LibrarySuiteStageProps> = ({
     const rootClassName = [
         'lattice-root',
         'bravais-root',
+        isPhone ? 'is-phone' : '',
         isDaylight ? 'is-daylight' : '',
-        performanceMode ? 'is-performance' : '',
+        performanceMode || isPhone ? 'is-performance' : '',
         vignette ? 'has-vignette' : '',
         lightsOn ? '' : 'is-lights-out',
         tintEnabled ? 'has-poster-tint' : '',
@@ -641,11 +658,16 @@ const BravaisStage: React.FC<LibrarySuiteStageProps> = ({
                     expandedSlotKey={focus.expandedSlotKey}
                     focusedSlotKey={focus.focusedSlotKey}
                     linkedKey={panelFor !== null && panelFor === display?.layer.key ? linkedKey : null}
-                    /* 性能优先：封面按世界尺寸（而不是设备像素）取档，高 DPR 屏上不再去拉大一档的图。 */
-                    pixelScale={performanceMode
-                        ? Math.min((view?.scale ?? 1) * devicePixelRatio, 1)
-                        : (view?.scale ?? 1) * devicePixelRatio}
+                    /* 性能优先 / 手机端：封面按世界尺寸封顶取档，避免高 DPR 屏拉大图耗尽 GPU 纹理内存。 */
+                    pixelScale={isPhone
+                        ? Math.min((view?.scale ?? 1) * Math.min(devicePixelRatio, 2), 0.85)
+                        : performanceMode
+                            ? Math.min((view?.scale ?? 1) * devicePixelRatio, 1)
+                            : (view?.scale ?? 1) * devicePixelRatio}
                     reducedMotion={reducedTransitions}
+                    isPhone={isPhone}
+                    showLightsOut={!performanceMode && !isPhone && !lightsOn}
+                    showTint={!performanceMode && !isPhone && tintEnabled}
                     didDragRef={camera.pointer.didDragRef}
                     handlers={interactions.handlers}
                     leftRef={leftRef}

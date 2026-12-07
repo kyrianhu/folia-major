@@ -33,7 +33,6 @@ import { useTypographySettingsStore } from '../../../stores/useTypographySetting
 import { useVisualizerSettingsStore } from '../../../stores/useVisualizerSettingsStore';
 import { useSettingsModalStore } from '../../../stores/useSettingsModalStore';
 import { selectDisplayPlayerState, usePlaybackStore } from '../../../stores/usePlaybackStore';
-import { usePonderStore } from '../../../stores/usePonderStore';
 import { Toggle, type PictureState } from '../../modal/settings/kit';
 import SceneRow from '../../scenes/settings/SceneRow';
 
@@ -132,10 +131,6 @@ const AppearanceSection: React.FC<AppearanceSectionProps> = ({
         setOpenPicker(next);
         if (next === 'style' || next === 'background') {
             setPictureTheme(held => panelPictureTheme(held, pageTheme, { playing: isPlaying, pickerOpens: true }));
-        }
-        if (next !== null) {
-            // The rows' Ponder hint, if it is showing, would lie over the picker (lyricStyle.target.ts keeps it away while one is open).
-            usePonderStore.getState().setHoveredTargetId(null);
         }
     };
     const previewClock = usePreviewClock({ mode: visualizerMode, paused: !picturesOpen });

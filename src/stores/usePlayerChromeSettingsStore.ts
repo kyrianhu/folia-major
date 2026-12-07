@@ -142,7 +142,6 @@ export type PlayerChromeSettingsState = {
     hidePlayerRightPanelButton: boolean;
     alwaysShowPlayerBackButton: boolean;
     alwaysShowTrackSwitchButtons: boolean;
-    alwaysShowMainWindowTitlebar: boolean;
     /** A frosted bar behind the window titlebar on the player page, so its buttons read over any picture. */
     playerHeaderBlur: boolean;
     titlebarSide: 'left' | 'right';
@@ -171,7 +170,6 @@ export type PlayerChromeSettingsState = {
     handleToggleHidePlayerRightPanelButton: (enable: boolean) => void;
     handleToggleAlwaysShowPlayerBackButton: (enable: boolean) => void;
     handleToggleAlwaysShowTrackSwitchButtons: (enable: boolean) => void;
-    handleToggleAlwaysShowMainWindowTitlebar: (enable: boolean) => void;
     handleTogglePlayerHeaderBlur: (enable: boolean) => void;
     handleToggleHideFullscreenButton: (enable: boolean) => void;
     handleToggleNativeMacFullscreenButton: (enable: boolean) => void;
@@ -195,7 +193,6 @@ export const usePlayerChromeSettingsStore = create<PlayerChromeSettingsState>((s
     hidePlayerRightPanelButton: getStoredBoolean('hide_player_right_panel_button', false),
     alwaysShowPlayerBackButton: getStoredBoolean('always_show_player_back_button', false),
     alwaysShowTrackSwitchButtons: getStoredBoolean('always_show_track_switch_buttons', false),
-    alwaysShowMainWindowTitlebar: getStoredBoolean('always_show_main_window_titlebar', false),
     playerHeaderBlur: getStoredBoolean('player_header_blur', false),
     titlebarSide: readTitlebarSide(),
     handleSetTitlebarSide: (side) => {
@@ -330,14 +327,6 @@ export const usePlayerChromeSettingsStore = create<PlayerChromeSettingsState>((s
             text: i18n.t('notifications.' + (enable ? 'trackSwitchButtonsAlwaysShown' : 'trackSwitchButtonsAutoHidden')),
         });
     },
-    handleToggleAlwaysShowMainWindowTitlebar: (enable) => {
-        setStoredBoolean('always_show_main_window_titlebar', enable);
-        set({ alwaysShowMainWindowTitlebar: enable });
-        setStatusMessage({
-            type: 'info',
-            text: i18n.t('notifications.' + (enable ? 'mainWindowTitlebarAlwaysShown' : 'mainWindowTitlebarAutoHidden')),
-        });
-    },
     handleTogglePlayerHeaderBlur: (enable) => {
         setStoredBoolean('player_header_blur', enable);
         set({ playerHeaderBlur: enable });
@@ -415,7 +404,6 @@ export const selectPlayerChromeSettingsSnapshot = (state: PlayerChromeSettingsSt
     hidePlayerRightPanelButton: state.hidePlayerRightPanelButton,
     alwaysShowPlayerBackButton: state.alwaysShowPlayerBackButton,
     alwaysShowTrackSwitchButtons: state.alwaysShowTrackSwitchButtons,
-    alwaysShowMainWindowTitlebar: state.alwaysShowMainWindowTitlebar,
     playerHeaderBlur: state.playerHeaderBlur,
     titlebarSide: state.titlebarSide,
     handleSetTitlebarSide: state.handleSetTitlebarSide,
@@ -439,7 +427,6 @@ export const selectPlayerChromeSettingsSnapshot = (state: PlayerChromeSettingsSt
     handleToggleHidePlayerRightPanelButton: state.handleToggleHidePlayerRightPanelButton,
     handleToggleAlwaysShowPlayerBackButton: state.handleToggleAlwaysShowPlayerBackButton,
     handleToggleAlwaysShowTrackSwitchButtons: state.handleToggleAlwaysShowTrackSwitchButtons,
-    handleToggleAlwaysShowMainWindowTitlebar: state.handleToggleAlwaysShowMainWindowTitlebar,
     handleTogglePlayerHeaderBlur: state.handleTogglePlayerHeaderBlur,
     handleToggleHideFullscreenButton: state.handleToggleHideFullscreenButton,
     handleToggleNativeMacFullscreenButton: state.handleToggleNativeMacFullscreenButton,
