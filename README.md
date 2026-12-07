@@ -176,7 +176,7 @@ Linux 包、Wayland / Hyprland 遥控窗和桌面端细节见 [技术与开发�
 | 方式 | 说明 |
 | --- | --- |
 | **PWA（推荐）** | 部署 Web 版本或自托管版本后，在 Chrome for Android / iOS Safari 中将网页添加到主屏幕，即可作为 PWA 应用使用。 |
-| **社区移植版（Android）** | [furry-maimai-fork/folia-lite](https://github.com/furry-maimai-fork/folia-lite) · [whycfawa/folia-android](https://github.com/whycfawa/folia-android) |
+| **社区移植版（Android）** | [furry-maimai-fork/folia-lite](https://github.com/furry-maimai-fork/folia-lite) · [whycfawa/folia-android](https://github.com/whycfawa/folia-android) · [kyrianhu/folia-major（Folia ovO）](https://github.com/kyrianhu/folia-major/tree/ovo-android) |
 | **自行打包（Android）** | 有一定技术基础的用户可以用 Capacitor 将 Web 版本打包为可安装的 APK，参考示范仓库 [chthollyphile/folia-sonnet](https://github.com/chthollyphile/folia-sonnet)。 |
 
 > [!NOTE]
