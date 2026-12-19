@@ -3,11 +3,10 @@ import { getNavidromeConfig, navidromeApi } from '../services/navidromeService';
 import type { HomeOnlineViewTab, HomeViewTab, LocalSong, SongResult, UnifiedSong } from '../types';
 import type { OmniCollection, OmniSearchKind, OnlineProviderId } from '../types/onlineMusic';
 import {
-    applyLocalLibraryEntityDisplay,
-    buildUnifiedLocalSong,
+    LIST_ROW_COVER_SIZE,
+    buildLocalPlaybackSong,
     type LocalLibraryDisplayCatalog,
 } from '../services/playbackAdapters';
-import { getPreferredLocalSongCoverUrl } from '../services/localCoverAssetUrl';
 import { omni } from '../services/onlineMusic/omni';
 import type { SubsonicAlbum, SubsonicPlaylist } from '../types/navidrome';
 import type {
@@ -197,15 +196,12 @@ export const resolveCommandPaletteSearchSource = (
     return searchSourceTab;
 };
 
+// A result row shows the cover the player shows (its own, the online one where it uses that, or the one its album lends
+// it, #1507), at the list rows' size.
 const mapLocalSongToUnifiedSong = (
     song: LocalSong,
     catalog?: LocalLibraryDisplayCatalog,
-): UnifiedSong => applyLocalLibraryEntityDisplay(buildUnifiedLocalSong({
-        localSong: song,
-        matchedSong: null,
-        coverUrl: getPreferredLocalSongCoverUrl(song),
-        preferOnlineMetadata: false,
-    }), catalog);
+): UnifiedSong => buildLocalPlaybackSong(song, catalog, undefined, LIST_ROW_COVER_SIZE);
 
 // 本地曲库一次全筛完（总数就有了），但和在线一样一页一页交出去：只给这一页做展示映射，翻页从 offset 接着切。
 const searchLocalSongs = (
