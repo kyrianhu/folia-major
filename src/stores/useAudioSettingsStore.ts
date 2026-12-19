@@ -89,6 +89,12 @@ export const PLAY_ELSEWHERE_KEY = 'folia_play_elsewhere';
 export const SHUFFLE_ROUND_NO_REPEAT_KEY = 'folia_shuffle_round_no_repeat';
 
 /**
+ * 集合里开着筛选时点一首歌：开着只把筛出的歌放进队列；关着（默认）放整个集合的可播放曲目，从点的这首开始。
+ * 筛选只是临时缩小显示，「播放全部 / 随机 / 入队」这类批量操作照旧只作用于筛出的歌，不看这个开关。
+ */
+export const TRACK_CLICK_FILTERED_QUEUE_KEY = 'folia_track_click_filtered_queue';
+
+/**
  * Folium 1.7: the equalizer curve a mod put in place over the listener's own sound (utils/audioEqualizerModCurve.ts),
  * removed when the listener's own sound plays again. audio_equalizer_settings never holds it.
  */
@@ -257,6 +263,8 @@ export type AudioSettingsState = {
     selfAudioTap: boolean;
     /** Shuffle in rounds: songs heard this round go after the rest; a finished round reshuffles under list loop. Off by default. */
     shuffleRoundNoRepeat: boolean;
+    /** With a collection filtered, clicking a song queues only the filtered songs instead of the whole collection. Off by default. */
+    trackClickPlaysFilteredOnly: boolean;
     audioOutputDeviceId: string;
     /** The listener's own sound, always: a mod's curve is never written into it. */
     audioEqualizerSettings: AudioEqualizerSettings;
@@ -285,6 +293,7 @@ export type AudioSettingsState = {
     handleTogglePlayElsewhere: (enable: boolean) => void;
     handleToggleSelfAudioTap: (enable: boolean) => void;
     handleToggleShuffleRoundNoRepeat: (enable: boolean) => void;
+    handleToggleTrackClickPlaysFilteredOnly: (enable: boolean) => void;
     handleSetAudioOutputDeviceId: (deviceId: string) => void;
     /*
      * The equalizer actions below return whether anything changed: the listener's settings they leave
@@ -378,6 +387,7 @@ export const useAudioSettingsStore = create<AudioSettingsState>((set, get) => ({
     playElsewhere: getStoredBoolean(PLAY_ELSEWHERE_KEY, false),
     selfAudioTap: getStoredBoolean(SELF_AUDIO_TAP_KEY, false),
     shuffleRoundNoRepeat: getStoredBoolean(SHUFFLE_ROUND_NO_REPEAT_KEY, false),
+    trackClickPlaysFilteredOnly: getStoredBoolean(TRACK_CLICK_FILTERED_QUEUE_KEY, false),
     audioOutputDeviceId: readStoredAudioOutputDeviceId(),
     audioEqualizerSettings: initialAudioEqualizerSettings,
     audioEqualizerModCurve: readStoredAudioEqualizerModCurve(initialAudioEqualizerSettings),
@@ -451,6 +461,10 @@ export const useAudioSettingsStore = create<AudioSettingsState>((set, get) => ({
     handleToggleShuffleRoundNoRepeat: (enable) => {
         setStoredBoolean(SHUFFLE_ROUND_NO_REPEAT_KEY, enable);
         set({ shuffleRoundNoRepeat: enable });
+    },
+    handleToggleTrackClickPlaysFilteredOnly: (enable) => {
+        setStoredBoolean(TRACK_CLICK_FILTERED_QUEUE_KEY, enable);
+        set({ trackClickPlaysFilteredOnly: enable });
     },
     handleSetAudioOutputDeviceId: (deviceId) => {
         set({ audioOutputDeviceId: deviceId });

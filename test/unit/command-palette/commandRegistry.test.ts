@@ -165,6 +165,7 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             togglePlayElsewhere: vi.fn(),
             toggleSelfAudioTap: vi.fn(),
             toggleShuffleRoundNoRepeat: vi.fn(),
+            toggleTrackClickFilteredQueue: vi.fn(),
             toggleAlwaysShowMainWindowTitlebar: vi.fn(),
             togglePlayerHeaderBlur: vi.fn(),
             toggleProgressBarChorusMarker: vi.fn(),
