@@ -749,7 +749,9 @@ export default {
     "hidePlaylist": "Ẩn danh sách phát {{name}}",
     "restoreHiddenPlaylists": "Hiện danh sách phát đã ẩn ({{count}})",
     "unhidePlaylist": "Bỏ ẩn {{name}}",
-    "concealHiddenPlaylists": "Cất các mục đã ẩn"
+    "concealHiddenPlaylists": "Cất các mục đã ẩn",
+    "mineOnlyPlaylists": "Chưa có bài hát yêu thích, nhưng playlist của bạn có bài hát",
+    "mineIncludePlaylists": "Gồm cả playlist của tôi"
   },
   "libraryTui": {
     "back": "Quay lại",
@@ -5194,10 +5196,10 @@ export default {
       }
     },
     "v0_8_4": {
-      "intro": "Chào mừng bạn đến với 0.8.4, Fresco Update SP1. Bản này sửa lỗi ứng dụng tự thoát khoảng mười giây sau khi mở trên một số mạng (khi không kết nối được GitHub và việc kiểm tra cập nhật chuyển sang các máy chủ gương). Nếu bạn bỏ qua 0.8.3, đây là nội dung của bản cập nhật lớn: NetEase giờ do một mod nguồn cộng đồng cung cấp, và lời bài hát vẫn lấy được ẩn danh từ những nền tảng bạn chưa cài; thư viện nội bộ theo thẻ trong tệp và chỉ bổ sung phần còn thiếu từ mạng; có kiểu lời bài hát mới là Tune; và dải thông tin trang chủ Bravais mở thành hai cột khi cửa sổ đủ rộng.",
+      "intro": "Chào mừng bạn đến với 0.8.4, Fresco Update SP1. Bản này sửa lỗi ứng dụng tự thoát khoảng mười giây sau khi mở trên một số mạng (khi không kết nối được GitHub và việc kiểm tra cập nhật chuyển sang các máy chủ gương). Nếu bạn bỏ qua 0.8.3, đây là nội dung của bản cập nhật lớn: kho mod cài được mod nguồn cộng đồng (NetEase vẫn tích hợp sẵn trong bản này), và lời bài hát vẫn lấy được ẩn danh từ những nền tảng bạn chưa cài; thư viện nội bộ theo thẻ trong tệp và chỉ bổ sung phần còn thiếu từ mạng; có kiểu lời bài hát mới là Tune; và dải thông tin trang chủ Bravais mở thành hai cột khi cửa sổ đủ rộng.",
       "communitySources": {
-        "title": "NetEase thành mod cộng đồng",
-        "description": "NetEase không còn tích hợp sẵn: giờ do một mod nguồn cộng đồng cung cấp, cài bằng một lần bấm trong kho mod, và kho mod giờ cũng cài và cập nhật được mod nguồn phát hành trên GitHub. Bản cài mới bật sẵn mod cộng đồng. Nguồn Qishui tích hợp đã bị gỡ; người dùng cũ có thể giữ bản lưu trữ có chữ ký chính thức."
+        "title": "Mod nguồn cộng đồng",
+        "description": "Kho mod giờ cài và cập nhật được mod nguồn phát hành trên GitHub, và bản cài mới bật sẵn mod cộng đồng. Ứng dụng chính thức chuyển NetEase thành mod cộng đồng; bản này vẫn tích hợp sẵn, đăng nhập giữ nguyên. Nguồn Qishui tích hợp đã bị gỡ."
       },
       "lyricFallback": {
         "title": "Dự phòng lời bài hát ẩn danh",

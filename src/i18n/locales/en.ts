@@ -749,7 +749,9 @@ export default {
     "hidePlaylist": "Hide playlist {{name}}",
     "restoreHiddenPlaylists": "Show hidden playlists ({{count}})",
     "unhidePlaylist": "Unhide {{name}}",
-    "concealHiddenPlaylists": "Put hidden ones away"
+    "concealHiddenPlaylists": "Put hidden ones away",
+    "mineOnlyPlaylists": "No liked songs yet, but your own playlists have some",
+    "mineIncludePlaylists": "Include my playlists"
   },
   "libraryTui": {
     "back": "Back",
@@ -5194,10 +5196,10 @@ export default {
       }
     },
     "v0_8_4": {
-      "intro": "Welcome to 0.8.4, Fresco Update SP1. It fixes the app closing about ten seconds after start on some networks (when GitHub could not be reached and the update check asked the mirrors). If you skipped 0.8.3, here is what the major update brought: NetEase now comes from a community source mod, and lyrics can still be fetched anonymously from platforms you have not installed; the local library trusts your file tags and only fills gaps online; there is a new lyric style, Tune; and the Bravais home info strip opens into two columns on wide windows.",
+      "intro": "Welcome to 0.8.4, Fresco Update SP1. It fixes the app closing about ten seconds after start on some networks (when GitHub could not be reached and the update check asked the mirrors). If you skipped 0.8.3, here is what the major update brought: the mod market installs community source mods (NetEase stays built in here), and lyrics can still be fetched anonymously from platforms you have not installed; the local library trusts your file tags and only fills gaps online; there is a new lyric style, Tune; and the Bravais home info strip opens into two columns on wide windows.",
       "communitySources": {
-        "title": "NetEase is a community mod",
-        "description": "NetEase is no longer built in: it comes from a community source mod you can install in one click from the mod market, which can now also install and update source mods released on GitHub. Fresh installs have community mods turned on. The built-in Qishui source is gone; existing users can keep the officially signed archived version."
+        "title": "Community source mods",
+        "description": "The mod market can now install and update source mods released on GitHub, and fresh installs have community mods turned on. The official app moved NetEase to a community mod; this build keeps it built in, with your sign-in as it was. The built-in Qishui source is gone."
       },
       "lyricFallback": {
         "title": "Anonymous lyrics fallback",

@@ -11,7 +11,7 @@ type ListTrackTableProps = {
     label: string;
     rowProps: ListTrackRowProps;
     listRef: React.Ref<ListImperativeAPI | null>;
-    emptyText: string;
+    emptyText: React.ReactNode;
 };
 
 const ListTrackTable: React.FC<ListTrackTableProps> = ({ label, rowProps, listRef, emptyText }) => {
@@ -39,7 +39,7 @@ const ListTrackTable: React.FC<ListTrackTableProps> = ({ label, rowProps, listRe
             </div>
             <div ref={regionRef} role="listbox" aria-label={label} className="relative min-h-0 flex-1">
                 {rowCount === 0 ? (
-                    <p className="px-6 py-10 text-[13px] opacity-55" data-list-empty>{emptyText}</p>
+                    <div className="px-6 py-10 text-[13px] text-[color:color-mix(in_srgb,var(--text-primary)_55%,transparent)]" data-list-empty>{emptyText}</div>
                 ) : (
                     <List
                         listRef={listRef}

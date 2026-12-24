@@ -15,6 +15,7 @@ import { LIST_TITLEBAR_GUTTER, ListButton } from '../ListPageHeader';
 import { LIST_CONTENT_STYLE } from '../listLayout';
 import { useListShellStore } from '../listShellStore';
 import ListLikedShelf from '../mine/ListLikedShelf';
+import NoSongsNote from '../mine/NoSongsNote';
 import { useLikedShelf, useMineEntries, useMineProgress } from '../mine/useMineData';
 import { localDayKey, pickBySeed } from './dailyPick';
 import { MixCard, PlayingBars, Section, ShelfRow, SongTile, usePlayingState } from './ForYouParts';
@@ -154,7 +155,11 @@ const ListForYou: React.FC<LibraryHomeSurfaceProps> = ({ account, playback, isIn
                                                 <MixCard key={mix.id} mix={mix} onOpen={() => setOpenMix(mix.id)} onPlay={() => playback.playAll(mix.songs)} />
                                             ))}
                                         </ShelfRow>
-                                    ) : <p className="px-5 text-[13px] opacity-55">{t(isReading ? 'playlist.loading' : 'libraryList.mineNoSongs')}</p>}
+                                    ) : (
+                                        <div className="px-5 text-[13px] text-[color:color-mix(in_srgb,var(--text-primary)_55%,transparent)]">
+                                            {isReading ? t('playlist.loading') : <NoSongsNote />}
+                                        </div>
+                                    )}
                                 </Section>
                                 {recent.length > 0 && (
                                     <Section name="recently-played" title={t('libraryList.recentlyPlayed')}>

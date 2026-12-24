@@ -749,7 +749,9 @@ export default {
     "hidePlaylist": "Sembunyikan playlist {{name}}",
     "restoreHiddenPlaylists": "Tampilkan playlist tersembunyi ({{count}})",
     "unhidePlaylist": "Tampilkan lagi {{name}}",
-    "concealHiddenPlaylists": "Sembunyikan lagi"
+    "concealHiddenPlaylists": "Sembunyikan lagi",
+    "mineOnlyPlaylists": "Belum ada lagu yang disukai, tetapi playlist Anda berisi lagu",
+    "mineIncludePlaylists": "Sertakan playlist saya"
   },
   "libraryTui": {
     "back": "Kembali",
@@ -5194,10 +5196,10 @@ export default {
       }
     },
     "v0_8_4": {
-      "intro": "Selamat datang di 0.8.4, Fresco Update SP1. Versi ini memperbaiki aplikasi yang tertutup sekitar sepuluh detik setelah dibuka di beberapa jaringan (saat GitHub tidak bisa dijangkau dan pemeriksaan pembaruan beralih ke mirror). Jika Anda melewatkan 0.8.3, inilah isi pembaruan besarnya: NetEase kini disediakan oleh mod sumber komunitas, dan lirik tetap bisa diambil secara anonim dari platform yang belum dipasang; pustaka lokal mengikuti tag file dan hanya melengkapi yang kosong secara online; ada gaya lirik baru, Tune; dan strip info beranda Bravais terbuka menjadi dua kolom di jendela lebar.",
+      "intro": "Selamat datang di 0.8.4, Fresco Update SP1. Versi ini memperbaiki aplikasi yang tertutup sekitar sepuluh detik setelah dibuka di beberapa jaringan (saat GitHub tidak bisa dijangkau dan pemeriksaan pembaruan beralih ke mirror). Jika Anda melewatkan 0.8.3, inilah isi pembaruan besarnya: pasar mod bisa memasang mod sumber komunitas (NetEase tetap bawaan di versi ini), dan lirik tetap bisa diambil secara anonim dari platform yang belum dipasang; pustaka lokal mengikuti tag file dan hanya melengkapi yang kosong secara online; ada gaya lirik baru, Tune; dan strip info beranda Bravais terbuka menjadi dua kolom di jendela lebar.",
       "communitySources": {
-        "title": "NetEase kini mod komunitas",
-        "description": "NetEase tidak lagi bawaan: kini disediakan oleh mod sumber komunitas yang bisa dipasang sekali klik dari pasar mod, yang kini juga bisa memasang dan memperbarui mod sumber yang dirilis di GitHub. Instalasi baru menyalakan mod komunitas. Sumber Qishui bawaan dihapus; pengguna lama bisa menyimpan versi arsip yang ditandatangani resmi."
+        "title": "Mod sumber komunitas",
+        "description": "Pasar mod kini bisa memasang dan memperbarui mod sumber yang dirilis di GitHub, dan instalasi baru menyalakan mod komunitas. Aplikasi resmi memindahkan NetEase ke mod komunitas; versi ini tetap menyertakannya, dan login Anda tetap berlaku. Sumber Qishui bawaan dihapus."
       },
       "lyricFallback": {
         "title": "Cadangan lirik anonim",

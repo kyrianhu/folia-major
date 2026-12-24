@@ -749,7 +749,9 @@ export default {
     "hidePlaylist": "隐藏歌单 {{name}}",
     "restoreHiddenPlaylists": "显示已隐藏歌单（{{count}}）",
     "unhidePlaylist": "不再隐藏 {{name}}",
-    "concealHiddenPlaylists": "收起已隐藏的"
+    "concealHiddenPlaylists": "收起已隐藏的",
+    "mineOnlyPlaylists": "还没有喜欢的歌，不过你的自建歌单里有",
+    "mineIncludePlaylists": "把自建歌单也收进来"
   },
   "libraryTui": {
     "back": "返回",
@@ -5194,10 +5196,10 @@ export default {
       }
     },
     "v0_8_4": {
-      "intro": "欢迎来到 0.8.4「Fresco Update SP1」：修复了一些网络环境下启动十秒左右就闪退的问题（连不上 GitHub、更新检查改问镜像时触发）。还没看过 0.8.3 的话，下面是这次重大更新的内容：网易云改由社区音源模组提供，没装的平台也能匿名取到歌词；本地曲库以文件标签为准、在线只补缺；新增歌词样式「调谐」；Bravais 首页信息条在宽窗口里变成两栏。",
+      "intro": "欢迎来到 0.8.4「Fresco Update SP1」：修复了一些网络环境下启动十秒左右就闪退的问题（连不上 GitHub、更新检查改问镜像时触发）。还没看过 0.8.3 的话，下面是这次重大更新的内容：模组市场能装社区音源（网易云在这个版本里仍然内置），没装的平台也能匿名取到歌词；本地曲库以文件标签为准、在线只补缺；新增歌词样式「调谐」；Bravais 首页信息条在宽窗口里变成两栏。",
       "communitySources": {
-        "title": "网易云成了社区模组",
-        "description": "网易云不再内置，改由社区音源模组提供，在模组市场一键安装，市场还能直接安装和更新 GitHub 上发布的音源模组。全新安装默认打开社区模组。内置的汽水音源已移除，老用户可以保留官方签名的存档版。"
+        "title": "社区音源模组",
+        "description": "模组市场能直接安装和更新 GitHub 上发布的音源模组，全新安装默认打开社区模组。官方版的网易云改成了社区模组，这个版本仍然内置，登录照旧。内置的汽水音源已移除。"
       },
       "lyricFallback": {
         "title": "匿名歌词保底",

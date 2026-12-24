@@ -18,8 +18,9 @@ import { useListFocus } from '../useListFocus';
 import { useListKeyboard } from '../useListKeyboard';
 import ListLikedShelf from './ListLikedShelf';
 import ListVersionMarks from './ListVersionMarks';
+import NoSongsNote from './NoSongsNote';
 import UnifiedOptionsDialog from './UnifiedOptionsDialog';
-import { useLikedShelf, useMineEntries, useMineProgress, useSignedInKey, type MineEntry } from './useMineData';
+import { useLikedShelf, useMineEntries, useMineProgress, type MineEntry } from './useMineData';
 
 // src/library/suites/list/mine/ListMine.tsx
 // 「我的音乐」：上面是「我的喜欢」（按平台切换的封面横排），下面是把各平台、本地、音乐服务器的歌合成一张的总表。
@@ -41,7 +42,6 @@ const ListMine: React.FC<LibraryHomeSurfaceProps> = ({ account, playback, isInte
     const [optionsOpen, setOptionsOpen] = useState(false);
     const isActive = isInteractive && !optionsOpen;
 
-    const signedIn = useSignedInKey();
     const { naming, matching, isReading, failed, partial } = useMineProgress();
     const entries = useMineEntries();
     const { query, setQuery } = useLibrarySessionQuery(SESSION_KEY);
@@ -138,7 +138,7 @@ const ListMine: React.FC<LibraryHomeSurfaceProps> = ({ account, playback, isInte
         ? t('home.gridSearchNoResults')
         : isReading ? t('playlist.loading')
             : failed.length > 0 ? t('libraryList.mineFailed', { names: failed.join('、') })
-                : t(signedIn ? 'libraryList.mineNoSongs' : 'libraryList.mineEmpty');
+                : <NoSongsNote />;
     const canPlay = songs.length > 0;
 
     return (
