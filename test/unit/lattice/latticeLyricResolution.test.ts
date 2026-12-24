@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { latticeLyricResolution } from '../../../src/components/app/lattice/lyrics/createLatticeLyricRuntime';
+import { createLatticeBuildBudget, LATTICE_BUILD_MS_PER_FRAME, latticeLyricResolution } from '../../../src/components/app/lattice/lyrics/createLatticeLyricRuntime';
 
 describe('latticeLyricResolution', () => {
     it('renders 1x displays at 1 and dense displays at 2', () => {
@@ -16,5 +16,20 @@ describe('latticeLyricResolution', () => {
         expect(latticeLyricResolution(0)).toBe(1);
         expect(latticeLyricResolution(Number.NaN)).toBe(1);
         expect(latticeLyricResolution(-2)).toBe(1);
+    });
+});
+
+describe('createLatticeBuildBudget', () => {
+    it('always allows the first build and then goes by the time spent', () => {
+        let now = 100;
+        const mayBuild = createLatticeBuildBudget(() => now);
+        expect(mayBuild()).toBe(true);
+        expect(mayBuild()).toBe(true);
+        now += LATTICE_BUILD_MS_PER_FRAME;
+        expect(mayBuild()).toBe(false);
+
+        const slowFrame = createLatticeBuildBudget(() => (now += 50));
+        expect(slowFrame()).toBe(true);
+        expect(slowFrame()).toBe(false);
     });
 });

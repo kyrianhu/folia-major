@@ -50,10 +50,12 @@ export function createLatticeLineView(pixi: Pixi, raster: LatticeRaster, parent:
         });
         return { ...image, sprite, glow, sweep, piece, color, base };
     };
+    /** 摆好这一行的每一片；返回看得见的片是不是都建好了。 */
     const update = (time: number, status: MonetVisibleLineEntry['status'], baseAlpha: number, viewportHeight: number,
-        top: number, scale: number, quiet: boolean) => {
+        top: number, scale: number, quiet: boolean, mayBuild: () => boolean = () => true): boolean => {
         const maxText = status === 'active' ? Infinity : type.lineHeight * 2;
         let glowing = false;
+        let complete = true;
         for (let i = 0; i < layout.pieces.length; i++) {
             const piece = layout.pieces[i];
             const y = piece.translation && status !== 'active' ? Math.min(layout.textHeight, maxText) + type.fontPx * 0.3 + piece.row * type.translationLineHeight : piece.y;
@@ -61,7 +63,13 @@ export function createLatticeLineView(pixi: Pixi, raster: LatticeRaster, parent:
                 && (top + y * scale < viewportHeight + type.lineHeight * 2);
             const old = pieces.get(i);
             if (!visible) { if (old) { destroyPiece(old); pieces.delete(i); } continue; }
-            const view = old ?? createPiece(piece); pieces.set(i, view);
+            let view = old;
+            if (!view) {
+                // 这一帧的时间用完了：剩下的片下一帧再建（createLatticeBuildBudget）。
+                if (!mayBuild()) { complete = false; continue; }
+                view = createPiece(piece);
+                pieces.set(i, view);
+            }
             view.sprite.y = y - view.pad; view.glow.forEach(sprite => { sprite.y = view.sprite.y; });
             const token = piece.token, start = token.startTime ?? Infinity, end = token.endTime ?? Infinity;
             const passed = token.timed && (status === 'passed' || (status === 'active' && time > end));
@@ -94,6 +102,7 @@ export function createLatticeLineView(pixi: Pixi, raster: LatticeRaster, parent:
             }
         }
         near.renderable = far.renderable = glowing;
+        return complete;
     };
     return { container, blur, layout, entry, update,
         // quad.destroy(true) 连顶点 / 索引缓冲一起删；不传 true 时 Geometry 不动缓冲，要等 Pixi 的 GC 空闲 60 秒才删。

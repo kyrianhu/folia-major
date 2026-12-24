@@ -17,6 +17,7 @@ import { useBlendedColors } from '../useBlendedColors';
 import { beatImpact, downbeatImpact } from '../../../../stores/motionSignals';
 import { getBeatEffectStrength, isBeatFxReady } from '../../../../services/beatFx/beatFxLive';
 import { BEAT_EFFECT_IDS } from '../../../../services/beatFx/beatEffects';
+import { getActiveTransitionCue } from '../../../../services/automix/transitionCue';
 
 // src/components/visualizer/backgrounds/latent/LatentBackground.tsx
 // Layers two cover-colored Paper shaders and drives their uniforms without React frame updates.
@@ -82,6 +83,13 @@ export const resolveLatentBeatSpeedTarget = (
 ) => clampAudioAmount(broadbandEnergy * 0.42 + onsetPulse * 0.85);
 /** The beat FX onset: the larger of the two envelopes the beat clock writes, each 0..2 once scaled. */
 export const resolveLatentBeatFxPulse = (beat: number, downbeat: number) => Math.max(beat, downbeat);
+/** 两首歌混着放的时候，分析到的是两边叠在一起的拍点，脉动会忽快忽慢：混完之前保持进来时的速度。 */
+export const holdLatentBeatSpeedDuringTransition = (
+    transitionAudible: boolean,
+    currentSpeed: number,
+    nextSpeed: number,
+) => (transitionAudible ? currentSpeed : nextSpeed);
+
 export const resolveLatentAudioSpeedTarget = (
     broadbandEnergy: number,
     onsetPulse: number,
@@ -149,6 +157,8 @@ const LatentBackground: React.FC<LatentBackgroundProps> = ({
     // How far the loop below has eased between paused (0) and playing (1). Outside the loop's effect,
     // so a re-run of it (a setting changed mid-ease) goes on from there.
     const playingRef = useRef(paused ? 0 : 1);
+    /** 帧循环暂停后会自己停下，恢复播放时用它再开。 */
+    const loopKickRef = useRef<(() => void) | null>(null);
     const [coverColors, setCoverColors] = useState<string[]>([]);
     const tuning = tuningOverride ?? DEFAULT_LATENT_BACKGROUND_TUNING;
     const showDithering = tuning.displayMode !== 'mesh';
@@ -285,7 +295,7 @@ const LatentBackground: React.FC<LatentBackgroundProps> = ({
             // 智能动感模式 on is asking for the beat response.
             // Only while 潮汐脉动 plays (retired 2026-10-17: the original pulse even under a mode whose
             // own effect has the beats in).
-            const beatSpeedTarget = !isPaused && isBeatFxReady() && getBeatEffectStrength(BEAT_EFFECT_IDS.latentPulse) > 0
+            const computedBeatSpeedTarget = !isPaused && isBeatFxReady() && getBeatEffectStrength(BEAT_EFFECT_IDS.latentPulse) > 0
                 ? resolveLatentBeatSpeedTarget(
                     targetBeatEnergy,
                     resolveLatentBeatFxPulse(beatImpact.get(), downbeatImpact.get()),
@@ -295,6 +305,11 @@ const LatentBackground: React.FC<LatentBackgroundProps> = ({
                     latentOnsetPulse,
                     tuning.enhancedBeatResponse,
                 );
+            const beatSpeedTarget = holdLatentBeatSpeedDuringTransition(
+                getActiveTransitionCue() !== null,
+                smoothedBeatSpeed,
+                computedBeatSpeedTarget,
+            );
             smoothedBeatSpeed = easeTowards(
                 smoothedBeatSpeed,
                 beatSpeedTarget,
@@ -330,11 +345,30 @@ const LatentBackground: React.FC<LatentBackgroundProps> = ({
                 writeLayerStyle(meshLayerRef.current, 'filter', `saturate(${1.04 + smoothedMid * 0.34}) brightness(${0.94 + smoothedPower * 0.16})`);
                 writeLayerStyle(meshLayerRef.current, 'transform', `scale(${1.025 + smoothedPower * 0.018})`);
             }
+            // 暂停并且都缓到头了：这个循环没有要改的了，停下，恢复播放时由 loopKickRef 再开。
+            const settled = pausedRef.current && playingRef.current < 0.01
+                && smoothedPower < 0.001 && smoothedBass < 0.001 && smoothedMid < 0.001 && smoothedBeatSpeed < 0.001;
+            if (settled) {
+                cancelAnimationFrame(animationFrame);
+                animationFrame = 0;
+            }
         };
 
+        loopKickRef.current = () => {
+            if (animationFrame) return;
+            lastFrameAt = null;
+            animationFrame = requestAnimationFrame(updateAudioResponse);
+        };
         animationFrame = requestAnimationFrame(updateAudioResponse);
-        return () => cancelAnimationFrame(animationFrame);
+        return () => {
+            loopKickRef.current = null;
+            cancelAnimationFrame(animationFrame);
+        };
     }, [audioBands, audioPower, showMesh, staticMode, tuning]);
+
+    useEffect(() => {
+        if (!paused) loopKickRef.current?.();
+    }, [paused]);
 
     // The shaders' `speed` prop is only where they start, and 0 where static: the frame loop sets the
     // speed from there and eases a pause in. A prop that followed `paused` would set it at once.

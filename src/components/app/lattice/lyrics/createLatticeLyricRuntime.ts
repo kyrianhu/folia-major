@@ -30,6 +30,21 @@ let initialization: Promise<unknown> = Promise.resolve();
 export const latticeLyricResolution = (devicePixelRatio: number) =>
     Math.min(2, Math.max(1, Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? Math.ceil(devicePixelRatio) : 1));
 
+/**
+ * 一帧里最多花这么久（ms）建新的行，再花这么久建新的片。量字排版、画 canvas、传纹理都是同步的，刚打开卡片或换到一行长歌词时
+ * 几十个片一起进来，一帧做完就是一次明显的卡顿。按时间分，快的机器一帧就建完，慢的摊到后面几帧（这时行还在淡入，看不出先后）。
+ */
+export const LATTICE_BUILD_MS_PER_FRAME = 4;
+
+/** 这一帧还能不能再建一个：第一个总是可以（保证往前走），之后看时间。 */
+export const createLatticeBuildBudget = (now: () => number = () => performance.now()) => {
+    let deadline: number | null = null;
+    return (): boolean => {
+        if (deadline === null) { deadline = now() + LATTICE_BUILD_MS_PER_FRAME; return true; }
+        return now() < deadline;
+    };
+};
+
 // Passing boolean `true` makes Pixi release module-global pools shared with the Player renderer.
 const destroyApplication = (app: import('pixi.js').Application) => {
     app.destroy({ removeView: true }, { children: true });
@@ -72,28 +87,39 @@ function attachRuntime(pixi: typeof import('pixi.js'), app: import('pixi.js').Ap
     host.appendChild(app.canvas); app.canvas.setAttribute('aria-hidden', 'true');
     let timeline = createLatticeTimeline(input.lines), lastTime = input.currentTime.get();
     let lastEntries: MonetVisibleLineEntry[] | null = null;
+    /** 这几行里还有没建出来的（buildMissingLines 一帧没建完）：下一帧接着建。 */
+    let linesPending = false;
     const tracks = new Map<string, Track>();
-    const clear = () => { tracks.forEach(track => track.view.destroy()); tracks.clear(); lastEntries = null; };
-    const refreshEntries = (entries: MonetVisibleLineEntry[]) => {
+    const clear = () => { tracks.forEach(track => track.view.destroy()); tracks.clear(); lastEntries = null; linesPending = false; };
+    /** 换了一组行：不在里面的开始淡出，留下的换到新位置。新来的行由 buildMissingLines 建。 */
+    const showEntries = (entries: MonetVisibleLineEntry[]) => {
         for (const track of tracks.values()) {
             track.leaving = true; track.fromAlpha = track.alpha; track.fromBlur = track.blur; track.elapsed = 0;
         }
         for (const entry of entries) {
-            let track = tracks.get(entry.key);
-            if (!track) {
-                // Lattice draws the translation row inside its own lyric scene, not the shared bottom subtitle, so it
-                // cannot stack two rows yet: the 'both' option falls back to translation only (phase 2 will add a track).
-                const layout = layoutLatticeLine(entry.line, typography, Math.max(1, width - typography.padding * 2), raster.measure,
-                    resolveSingleTrackSubtitleMode(input.subtitleContentMode ?? 'translation') === 'romanization');
-                const view = createLatticeLineView(pixi, raster, stage, entry, layout, typography, input, resolution);
-                track = { view, y: height * 0.46 + (entry.offset >= 0 ? 34 : -34), vy: 0, scale: 0.7, vs: 0,
-                    alpha: 0, blur: 5, fromAlpha: 0, fromBlur: 5, elapsed: 0, status: entry.status, offset: entry.offset, leaving: false };
-                tracks.set(entry.key, track);
-            }
-            track.status = entry.status; track.offset = entry.offset; track.leaving = false;
+            const track = tracks.get(entry.key);
+            if (track) { track.status = entry.status; track.offset = entry.offset; track.leaving = false; }
         }
+    };
+    const buildLine = (entry: MonetVisibleLineEntry) => {
+        // Lattice draws the translation row inside its own lyric scene, not the shared bottom subtitle, so it
+        // cannot stack two rows yet: the 'both' option falls back to translation only (phase 2 will add a track).
+        const layout = layoutLatticeLine(entry.line, typography, Math.max(1, width - typography.padding * 2), raster.measure,
+            resolveSingleTrackSubtitleMode(input.subtitleContentMode ?? 'translation') === 'romanization');
+        const view = createLatticeLineView(pixi, raster, stage, entry, layout, typography, input, resolution);
+        tracks.set(entry.key, { view, y: height * 0.46 + (entry.offset >= 0 ? 34 : -34), vy: 0, scale: 0.7, vs: 0,
+            alpha: 0, blur: 5, fromAlpha: 0, fromBlur: 5, elapsed: 0, status: entry.status, offset: entry.offset, leaving: false });
+    };
+    /** 建还没有的行，正在唱的那行先建。返回是否还有没建完的。 */
+    const buildMissingLines = (entries: MonetVisibleLineEntry[]): boolean => {
+        const mayBuild = createLatticeBuildBudget();
+        const missing = entries.filter(entry => !tracks.has(entry.key))
+            .sort((a, b) => Math.abs(a.offset) - Math.abs(b.offset));
+        let built = 0;
+        while (built < missing.length && mayBuild()) buildLine(missing[built++]);
         // Rapid seeks must not accumulate fading copies of every visited line.
         for (const [key, track] of tracks) if (track.leaving && tracks.size > 5) { track.view.destroy(); tracks.delete(key); }
+        return built < missing.length;
     };
     const draw = (delta: number) => {
         try {
@@ -102,7 +128,10 @@ function attachRuntime(pixi: typeof import('pixi.js'), app: import('pixi.js').Ap
             if (time < lastTime || Math.abs(time - lastTime) > 0.75) clear();
             lastTime = time;
             const entries = timeline(time);
-            if (entries !== lastEntries) { refreshEntries(entries); lastEntries = entries; }
+            if (entries !== lastEntries) { lastEntries = entries; showEntries(entries); linesPending = true; }
+            if (linesPending) linesPending = buildMissingLines(entries);
+            const mayBuildPiece = createLatticeBuildBudget();
+            let piecesPending = false;
             const anchor = entries.find(e => e.offset === 0);
             const anchorTrack = anchor ? tracks.get(anchor.key) : undefined;
             const room = Math.max(typography.lineHeight, height - typography.padding * 2);
@@ -137,10 +166,11 @@ function attachRuntime(pixi: typeof import('pixi.js'), app: import('pixi.js').Ap
                 track.view.container.zIndex = track.status === 'active' ? 4 : track.status === 'waiting' ? 2 : 1;
                 track.view.blur.strength = quiet ? 0 : track.blur;
                 track.view.blur.enabled = !quiet && track.blur > 0.05;
-                track.view.update(time, track.status, tone.baseAlpha, height, track.y, track.scale, quiet);
+                const complete = track.view.update(time, track.status, tone.baseAlpha, height, track.y, track.scale, quiet, mayBuildPiece);
+                if (!complete) piecesPending = true;
             }
             app.render();
-            return moving;
+            return moving || linesPending || piecesPending;
         } catch (error) { reportError(error); return false; }
     };
     const loop = createLatticeLyricFrameLoop(draw);
