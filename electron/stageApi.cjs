@@ -2420,8 +2420,14 @@ function createStageApi({
     connectionFile.remove();
   };
 
+  // For a page that asked how the stage stands before its server was up.
+  const broadcastStageStatus = () => {
+    if (isStageEnabled()) broadcastStageEvent('stage-session-updated');
+  };
+
   return {
     dispose,
+    broadcastStageStatus,
     buildStageStatus,
     clearStageState,
     clearStageStateData,

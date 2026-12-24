@@ -6339,6 +6339,30 @@ async function setMainWindowTransparentModeFromRemote(enabled) {
   return setMainWindowTransparentMode(enabled, handoff);
 }
 
+// The servers other programs on this machine talk to: the stage API, the OBS browser source and the lyric API. Each
+// reads files and binds a port, which used to stand in front of the first frame; they start once the window is up.
+// One that cannot start costs its own feature, never the others or the window. The page may have asked how they
+// stand before they stood, so it is told once they do.
+async function startLocalServers() {
+  try {
+    await stageApi.startStageServerIfNeeded();
+    stageApi.broadcastStageStatus();
+  } catch (error) {
+    console.error('[Stage] Failed to start stage server during app startup', error);
+  }
+  try {
+    await startObsBrowserSourceServerIfNeeded();
+    broadcastObsBrowserSourceStatus();
+  } catch (error) {
+    console.error('[OBS] Failed to start browser source server during app startup', error);
+  }
+  try {
+    await lyricApi.start();
+  } catch (error) {
+    console.error('[Lyric] Failed to start the lyric API during app startup', error);
+  }
+}
+
 app.whenReady().then(async () => {
   applyTileMemoryBudget(app, screen);
   const startupResult = await mainProcessStartupPromise;
@@ -6387,13 +6411,11 @@ app.whenReady().then(async () => {
   setupVideoExportDisplayMediaHandler();
   setupCorsBypassHandlers();
   localCoverAssetStore.registerProtocolHandler(protocol, electronNet);
-  // Transcode fallback is an optional degradation path; a failure preparing it must never keep
-  // the rest of this handler, createWindow() included, from running.
-  try {
-    await transcodeService.initialize();
-  } catch (error) {
+  // Transcode fallback is an optional degradation path: preparing it sweeps its cache directory, so it runs beside
+  // the window instead of in front of it, and a failure only costs the fallback.
+  void Promise.resolve().then(() => transcodeService.initialize()).catch((error) => {
     console.warn('[TranscodeFallback] Initialization failed; playback fallback is unavailable', error);
-  }
+  });
 
   session.defaultSession.on('file-system-access-restricted', (event, details, callback) => {
     if (details.isDirectory) {
@@ -6418,17 +6440,6 @@ app.whenReady().then(async () => {
   });
 
   setupAutoUpdater();
-  try {
-    await stageApi.startStageServerIfNeeded();
-  } catch (error) {
-    console.error('[Stage] Failed to start stage server during app startup', error);
-  }
-  try {
-    await startObsBrowserSourceServerIfNeeded();
-  } catch (error) {
-    console.error('[OBS] Failed to start browser source server during app startup', error);
-  }
-  await lyricApi.start();
   ensureTray();
   // macOS wallpaper: create the controller once userData is available and recover a Dock left
   // auto-hidden by a crashed wallpaper session. Recovery is enqueued FIRST on the Dock op queue
@@ -6486,6 +6497,7 @@ app.whenReady().then(async () => {
   }
   createWindow();
   focusMainWindow();
+  void startLocalServers();
   if (process.env.FOLIA_PENDING_DESKTOP_LYRIC === '1') {
     delete process.env.FOLIA_PENDING_DESKTOP_LYRIC;
     if (!isWallpaperModeEnabled()) {
