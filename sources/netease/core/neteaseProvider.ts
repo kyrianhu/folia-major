@@ -128,15 +128,20 @@ const normalizeStringList = (value: unknown): string[] => (
 // 网易云 `/user/playlist` 给「我喜欢的音乐」的标记：`specialType: 5`（普通歌单是 0）。
 const NETEASE_LIKED_PLAYLIST_SPECIAL_TYPE = 5;
 
-/**
- * `/user/playlist` 的条目是不是这个账号自己的「我喜欢的音乐」：`specialType: 5` 且创建者就是这个账号。
- * 收藏的别人的「喜欢的音乐」也是 5，标成 isLiked 会让「从歌单移除」变成取消自己账号的喜欢，所以必须比对创建者。
- */
-const isOwnNeteaseLikedPlaylist = (value: unknown, userId: string): boolean => {
-    const raw = value as NeteaseAnswer | null | undefined;
-    if (Number(raw?.specialType) !== NETEASE_LIKED_PLAYLIST_SPECIAL_TYPE) return false;
+/** `/user/playlist` 的条目是不是这个账号自己建的（这个接口把收藏别人的也列在一起）。 */
+const isOwnNeteasePlaylist = (raw: NeteaseAnswer | null | undefined, userId: string): boolean => {
     const creatorId = raw?.creator?.userId ?? raw?.userId;
     return creatorId !== undefined && creatorId !== null && String(creatorId) === userId;
+};
+
+/**
+ * 只有用户歌单列表知道「这是谁的歌单」：自己建的标 isOwned，其中 `specialType: 5` 的是「我喜欢的音乐」，标 isLiked。
+ * 收藏的别人的「喜欢的音乐」也是 5，标成 isLiked 会让「从歌单移除」变成取消自己账号的喜欢，所以必须比对创建者。
+ */
+const markOwnNeteasePlaylist = (raw: NeteaseAnswer, userId: string): NeteaseAnswer => {
+    if (!isOwnNeteasePlaylist(raw, userId)) return raw;
+    const isLiked = Number(raw?.specialType) === NETEASE_LIKED_PLAYLIST_SPECIAL_TYPE;
+    return { ...raw, isOwned: true, ...(isLiked ? { isLiked: true } : {}) };
 };
 
 export const normalizeNeteaseCollection = (value: unknown, type = 'playlist'): FoliumSourceCollection => {
@@ -179,6 +184,7 @@ export const normalizeNeteaseCollection = (value: unknown, type = 'playlist'): F
         ...(Number.isFinite(playCount) && playCount >= 0 ? { playCount } : {}),
         ...(Number.isFinite(updatedAt) && updatedAt > 0 ? { updatedAt } : {}),
         ...(Number.isFinite(tracksUpdatedAt) && tracksUpdatedAt > 0 ? { tracksUpdatedAt } : {}),
+        ...(raw?.isOwned === true ? { isOwned: true } : {}),
         ...(raw?.specialType === 'liked' || raw?.isLiked === true ? { isLiked: true } : {}),
     };
 };
@@ -722,9 +728,9 @@ export const createNeteaseSource = (): FoliumSourceDef => {
             'library@1': {
                 async getUserPlaylists(userId, limit, offset) {
                     const response = await neteaseApi.getUserPlaylists(toNeteaseId(userId), limit, offset);
-                    // 只有用户歌单列表知道「这是谁的歌单」，「我喜欢的音乐」在这里标 isLiked；归一化结果带着它进缓存，回灌时照样保留。
+                    // 自建和「我喜欢的音乐」在这里标；归一化结果带着标记进缓存，回灌时照样保留。
                     const items = collectionsIn(Array.isArray(response.playlist)
-                        ? response.playlist.map((item: NeteaseAnswer) => (isOwnNeteaseLikedPlaylist(item, userId) ? { ...item, isLiked: true } : item))
+                        ? response.playlist.map((item: NeteaseAnswer) => markOwnNeteasePlaylist(item, userId))
                         : []);
                     return pageOf(items, offset, items.length === limit);
                 },

@@ -648,6 +648,8 @@ describe('neteaseProvider user playlists', () => {
 
         expect(neteaseApi.getUserPlaylists).toHaveBeenCalledWith(7, 30, 0);
         expect(page.items.map(item => [item.id, item.isLiked])).toEqual([['11', true], ['12', undefined], ['13', undefined]]);
+        // 自己建的才标 isOwned：「我的音乐」收自建歌单靠它。
+        expect(page.items.map(item => [item.id, item.isOwned])).toEqual([['11', true], ['12', true], ['13', undefined]]);
         // 存下的账号原样读回（音源模组没有 normalizeCollection：存的就是宿主的集合，isLiked 在上面）。
     });
 });

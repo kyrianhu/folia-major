@@ -27,6 +27,9 @@ import { useListenHome } from './useListenHome';
 // 侧栏的「主页」：我的喜欢（每天换一批）、为你推荐的几份歌单、最近播放、听歌总结、常听歌手、常听的歌。
 // 推荐由 useListenHome 从本机的收听记录算；还没听过几首时先放「随便听听」和最近添加，再写一句会越听越准。
 
+/** 一份推荐至少这么多首才放出来：刚用时只有一两首，几份看上去都一样。 */
+const MIN_MIX_SONGS = 3;
+
 /** 主页里能打开的几份推荐歌单，按显示的先后。 */
 const listedMixes = (home: ListenHome<SongResult>): ListenMix<SongResult>[] => [
     home.daily,
@@ -35,7 +38,7 @@ const listedMixes = (home: ListenHome<SongResult>): ListenMix<SongResult>[] => [
     home.rediscover,
     home.recentlyAdded,
     home.daily ? home.shuffle : null,
-].filter((mix): mix is ListenMix<SongResult> => Boolean(mix && mix.songs.length > 0));
+].filter((mix): mix is ListenMix<SongResult> => Boolean(mix && mix.songs.length >= MIN_MIX_SONGS));
 
 /** 今天是哪天；过了零点，窗口再回到前面时换。 */
 const useDayKey = (): string => {
@@ -142,8 +145,8 @@ const ListForYou: React.FC<LibraryHomeSurfaceProps> = ({ account, playback, isIn
                             <p className="flex items-center justify-center gap-2 px-6 py-16 text-[13px] opacity-55"><Loader2 size={15} className="animate-spin" aria-hidden />{t('playlist.loading')}</p>
                         ) : (
                             <>
-                                <Section name="for-you" title={t('libraryList.forYou')} hint={home.hasHistory ? t('libraryList.forYouHint') : undefined}>
-                                    {!home.hasHistory && (
+                                <Section name="for-you" title={t('libraryList.forYou')} hint={home.hasHistory && mixes.length > 0 ? t('libraryList.forYouHint') : undefined}>
+                                    {!(home.hasHistory && mixes.length > 0) && (
                                         <p className="mx-5 mb-3 flex items-center gap-3 rounded-2xl bg-[color-mix(in_srgb,var(--text-primary)_6%,transparent)] px-4 py-3 text-[13px]">
                                             <Sparkles size={17} className="shrink-0" style={{ color: 'var(--text-accent)' }} aria-hidden />
                                             <span className="opacity-75">{t('libraryList.forYouColdStart')}</span>
@@ -189,7 +192,7 @@ const ListForYou: React.FC<LibraryHomeSurfaceProps> = ({ account, playback, isIn
                                     <Section name="top-artists" title={t('libraryList.topArtists')} hint={t('libraryList.last30Days')}>
                                         <ShelfRow label={t('libraryList.topArtists')} gap={18}>
                                             {home.topArtists.map(artist => {
-                                                const mix = home.artistMixes.find(candidate => candidate.artist === artist.name);
+                                                const mix = mixes.find(candidate => candidate.kind === 'artist' && candidate.artist === artist.name);
                                                 return (
                                                     <div key={artist.name} role="listitem" className="shrink-0">
                                                         <button
