@@ -21,14 +21,18 @@ import { useAudioSettingsStore } from '../../stores/useAudioSettingsStore';
 // This file knows no platform: what to ask is Omni's `externalPlayback` capability, and the
 // player's own answers come back as `ProviderExternalPlaybackStatus`.
 
-/** How often the player is asked for its state while a track is loaded. */
+/** How often the player is asked for its state while a track is actively playing or starting. */
 const STATUS_INTERVAL_MS = 500;
+/** Slower poll interval while explicitly paused so idle native bridge + hidden WebView wakeups drop by 5x. */
+const STATUS_PAUSED_INTERVAL_MS = 2500;
 /** After a failed answer, a slower retry keeps a signed-out player from being asked twice a second. */
 const STATUS_RETRY_INTERVAL_MS = 2000;
 /** How far a position answer may be extrapolated, as `hifiClock` does. */
 const MAX_SAMPLE_AGE_SEC = 1;
 /** A player that stopped this close to the length has finished the track. */
-const END_TOLERANCE_SEC = 0.75;
+const END_TOLERANCE_SEC = 2;
+/** A stall reported/detected within this window of the track's end is completion, never a reason to rewind and replay. */
+const STALL_END_TOLERANCE_SEC = 6.5;
 /**
  * Under the player's own single repeat, a playing answer this close to the start after one this
  * close to the end is the track going round again (answers are half a second apart; Soloist's own
@@ -48,11 +52,26 @@ const MOVED_ON_END_SLACK_SEC = 15;
  * rebuild): it follows the player again.
  */
 const HANDOVER_RECLAIM_MS = 10_000;
+/** Apple WebView can report playing while a DRM media element sits in waiting/readyState=2. */
+const STALL_RECOVER_AFTER_MS = 8_000;
+const MAX_STALL_RECOVERIES = 2;
+/**
+ * Where a restart lands: a little before where the stream stuck, so it asks for a fresh segment
+ * instead of the one that never arrived. The second try goes further back.
+ */
+const STALL_RESTART_BACK_SEC = [3, 20];
 
 export type ExternalPlaybackEvent =
     | { type: 'status' }
     | { type: 'ended' }
     | { type: 'failure'; error: unknown }
+    /** The stream stuck in the player: `paused` is false while a restart is under way, true once it is left stopped. */
+    | { type: 'stalled'; paused: boolean; positionSec: number }
+    /**
+     * The player itself refused this song (Apple: content restricted). Nothing here can fix it: said
+     * once the song is on screen, with the song left paused, so the caller can look for it elsewhere or say why.
+     */
+    | { type: 'unplayable'; reason: 'content-restricted' | 'no-audio' }
     | { type: 'foreign-track' };
 
 type ExternalSession = {
@@ -85,6 +104,20 @@ type ExternalSession = {
     positionRevision: number;
     seekPending: boolean;
     seeking: boolean;
+    /** When the player first said "playing" without its position moving, else null. */
+    stalledSinceMs: number | null;
+    /** How many times this session has tried to push a stuck stream along. */
+    stallRecoveries: number;
+    /** The stream is known to be stuck, not merely still: read from the position or from the provider. */
+    stalled: boolean;
+    /** The restarts did not help: left stopped where it stuck until the listener starts it again. */
+    stallPaused: boolean;
+    /** When the last restart was sent, so the provider's own stall reading cannot fire twice for it. */
+    stallActedAtMs: number;
+    /** The listener asked for a pause: a still position is that pause, never a stuck stream. */
+    pauseRequested: boolean;
+    /** The player said this song cannot be played at all; the refusal is said once. */
+    unplayableReason: 'content-restricted' | 'no-audio' | null;
 };
 
 export const externalMediaShim = new MediaShim('external:');
@@ -216,6 +249,10 @@ const markPlaying = (positionSec: number, preserveClock = false) => {
     if (!session) return;
     session.playing = true;
     session.ended = false;
+    // The listener (or the player) started it: whatever was stuck is being played again.
+    session.stalled = false;
+    session.stalledSinceMs = null;
+    session.pauseRequested = false;
     if (!preserveClock) syncClock(positionSec, false, performance.now(), true);
     externalMediaShim.markPlaying();
     if (usePlaybackStore.getState().playerState !== PlayerState.PLAYING) setPlayerState(PlayerState.PLAYING);
@@ -297,8 +334,73 @@ function syncExternalRepeatOne(): void {
     });
 }
 
-const markEnded = (positionSec: number) => {
+/**
+ * Apple WebView can get stuck in a DRM waiting state while still reporting isPlaying=true. Do not let
+ * that state fall through to the normal ended/next-track path: start the same song again from just
+ * before where it stuck, twice at most, then leave it stopped there and say so — never skip it as if
+ * the song had ended.
+ */
+const recoverStalledExternalPlayback = (current: ExternalSession, positionSec: number, atMs: number): void => {
+    // Near the end of a track, a motionless clock means the audio stream finished before catalog
+    // durationInMillis elapsed — advance to the next song instead of rewinding and replaying.
+    if (!current.live && current.durationSec !== null && current.durationSec > STALL_END_TOLERANCE_SEC
+        && positionSec >= current.durationSec - STALL_END_TOLERANCE_SEC) {
+        current.stalled = false;
+        current.stalledSinceMs = null;
+        markEnded(current.durationSec, 'the player stopped advancing at the end of the song');
+        return;
+    }
+    current.stallActedAtMs = atMs;
+    if (current.stallRecoveries >= MAX_STALL_RECOVERIES) {
+        // The player is stuck in the same place again: stopped there, said plainly, rather than left
+        // showing a playing track that does not advance, or skipped as if the song had ended.
+        current.stallPaused = true;
+        current.playing = false;
+        current.starting = false;
+        current.seekPending = false;
+        markPaused(positionSec);
+        console.warn('[ExternalPlayback] the player is stuck in the same place; left stopped there', {
+            songKey: current.songKey,
+            positionSec,
+            recoveries: current.stallRecoveries,
+        });
+        emit({ type: 'stalled', paused: true, positionSec });
+        return;
+    }
+    const backSec = STALL_RESTART_BACK_SEC[current.stallRecoveries] ?? STALL_RESTART_BACK_SEC[STALL_RESTART_BACK_SEC.length - 1];
+    const fromSec = Math.max(0, positionSec - backSec);
+    const revision = ++current.positionRevision;
+    current.stallRecoveries += 1;
+    // Waits for the answer after the restart to say whether it helped: a restart already acted on
+    // must not be acted on again by the answers of the stream it replaced.
+    current.stalled = false;
+    current.stalledSinceMs = null;
+    current.seekPending = true;
+    current.sampledPosition = fromSec;
+    console.warn('[ExternalPlayback] the player is stuck; the song starts again from just before it', {
+        songKey: current.songKey,
+        positionSec,
+        fromSec,
+        recovery: current.stallRecoveries,
+    });
+    emit({ type: 'stalled', paused: false, positionSec: fromSec });
+    void omni.playSongExternally(current.song, fromSec).then(() => {
+        if (session !== current || current.positionRevision !== revision) return;
+        current.seekPending = false;
+        current.starting = false;
+        emit({ type: 'status' });
+    }, (error: unknown) => {
+        if (session !== current || current.positionRevision !== revision) return;
+        current.seekPending = false;
+        current.playing = false;
+        console.warn('[ExternalPlayback] the stuck player could not be started again', error);
+        emit({ type: 'failure', error });
+    });
+};
+
+const markEnded = (positionSec: number, reason: string) => {
     if (!session || session.ended) return;
+    console.info('[ExternalPlayback] the song ended', { reason, positionSec, durationSec: session.durationSec });
     if (loopsCurrentTrack()) {
         replayEndedTrack(session);
         return;
@@ -312,15 +414,59 @@ const markEnded = (positionSec: number) => {
     emit({ type: 'status' });
 };
 
+/**
+ * The provider's own player said this song cannot be played at all (Apple answers
+ * `CONTENT_RESTRICTED` for a few tracks in some storefronts): the account, the DRM and the wiring
+ * are fine, the song itself is refused. Restarting it only asks for the same refusal, so the refusal
+ * is said once and the song is left paused where it is; the caller tells the listener why and moves
+ * the queue on.
+ */
+const refuseUnplayableSong = (current: ExternalSession, reason: 'content-restricted' | 'no-audio'): void => {
+    if (current.unplayableReason) return;
+    current.unplayableReason = reason;
+    current.stalled = false;
+    current.stalledSinceMs = null;
+    current.starting = false;
+    current.playing = false;
+    console.warn('[ExternalPlayback] the player refuses this song', { songKey: current.songKey, reason });
+    markPaused(current.clock.read());
+    // The player may refuse a start before the song is on screen: said when it is (announceExternalPlayback),
+    // as until then the queue and the store still name the song before it.
+    if (current.announced) emit({ type: 'unplayable', reason });
+};
+
 const applyStatus = (status: ProviderExternalPlaybackStatus, sampledAtMs: number) => {
     if (!session || session.handedOver) return;
     const current = session;
+    // 播放器自己说这首放不了（Apple 的 CONTENT_RESTRICTED）：不是卡住，也不是它换到了别的歌，
+    // 重开多少次都不会出声。说一次、把它停下，别让「没声音」被当成还在起播一直等。
+    if (status.unplayable) {
+        refuseUnplayableSong(current, status.unplayable);
+        return;
+    }
     const positionSec = status.positionMs / 1000;
     const previousSample = current.sampledPosition;
     // A late completion belonging to the previous song cannot fill or finish the new session.
     if (!current.announced && !status.mediaId) return;
     if (status.mediaId && !omni.isExternalPlaybackStatusForSong(current.song, status)) {
         if (!current.announced) return;
+        // The player went on to another song with this one unheard to its end (a stream it could not
+        // play). That is not the end of this song: start it again here rather than let the next song
+        // sound as if the queue had simply moved on.
+        if (status.movedOn === true) {
+            const heardPos = Math.max(previousSample ?? 0, current.clock.read());
+            if (!loopsCurrentTrack() && current.durationSec !== null && current.durationSec > 10
+                && heardPos >= current.durationSec - STALL_END_TOLERANCE_SEC) {
+                markEnded(current.durationSec, 'the player moved on near the end of the track');
+                return;
+            }
+            // Never the listener's doing, so never a pause and never the end: left stopped, or asked
+            // again once the restart it already got has had a stall's worth of time to take.
+            if (current.stallPaused) return;
+            if (sampledAtMs - current.stallActedAtMs < STALL_RECOVER_AFTER_MS) return;
+            recoverStalledExternalPlayback(current, previousSample ?? current.clock.read(), sampledAtMs);
+            return;
+        }
         // The player is on a track this app did not ask for (someone used its own window). Stop it
         // rather than let a song Folia knows nothing about keep sounding under Folia's controls.
         if (!current.foreign) {
@@ -333,7 +479,7 @@ const applyStatus = (status: ProviderExternalPlaybackStatus, sampledAtMs: number
             if ((current.playing || current.starting) && durationNow !== null
                 && reachedSec >= durationNow - Math.min(MOVED_ON_END_SLACK_SEC, durationNow / 2)) {
                 console.info('[ExternalPlayback] the player went on to a track of its own at the end: the track ended', { songKey: current.songKey, reachedSec, durationSec: durationNow });
-                markEnded(durationNow);
+                markEnded(durationNow, 'the player went on to a track of its own at the end');
                 return;
             }
             console.warn('[ExternalPlayback] the player has another track; it is paused', { reachedSec, durationSec: durationNow });
@@ -371,6 +517,48 @@ const applyStatus = (status: ProviderExternalPlaybackStatus, sampledAtMs: number
     }
     // An accepted start that is still buffering is loading, not a pause of the listener's.
     current.starting = status.starting === true && !status.isPlaying;
+    // A stream stuck in the player: MusicKit keeps saying it plays while the element under it sits in
+    // waiting and its position stops moving (Apple's Android WebView has done this mid-song). A
+    // position that does not move is not listening time, is not the end of the track, and is not a
+    // pause of the listener's: it is pushed along from where it stopped, and said so when that fails.
+    const positionMoved = previousSample !== null && positionSec > previousSample + 0.05;
+    if (current.pauseRequested) {
+        // The listener paused: a still position is that pause.
+        current.stalled = false;
+        current.stalledSinceMs = null;
+    } else if (status.isPlaying && !status.seeking && !current.starting && !current.live) {
+        // A live broadcast has no position to move: its stillness says nothing.
+        if (positionMoved) {
+            current.stalled = false;
+            current.stalledSinceMs = null;
+            current.stallPaused = false;
+        } else {
+            current.stalledSinceMs ??= sampledAtMs;
+            if (sampledAtMs - current.stalledSinceMs >= STALL_RECOVER_AFTER_MS) current.stalled = true;
+        }
+    }
+    // The provider's own reading of the same stall (it watches the element's clock) counts at once,
+    // but not for the stream a restart just replaced.
+    if (status.stalled === true && !current.starting
+        && sampledAtMs - current.stallActedAtMs >= STALL_RECOVER_AFTER_MS) current.stalled = true;
+    const nearEndStall = current.durationSec !== null && current.durationSec > 10
+        && Math.max(positionSec, previousSample ?? 0, current.clock.read()) >= current.durationSec - STALL_END_TOLERANCE_SEC;
+    if (current.stalled && !current.live && status.ended !== true) {
+        if ((atEnd || nearEndStall) && !loopsCurrentTrack()) {
+            markEnded(current.durationSec ?? positionSec, 'the stream stopped moving near the end of the track');
+            return;
+        }
+        if (!current.stallPaused) {
+            recoverStalledExternalPlayback(current, status.mediaId ? positionSec : previousSample ?? current.clock.read(), sampledAtMs);
+            return;
+        }
+        // Left stopped where it stuck: said so, and not alternated with the player's optimistic
+        // "playing" until the listener starts it again.
+        const stoppedAtSec = previousSample ?? positionSec;
+        if (current.playing) markPaused(stoppedAtSec);
+        else syncClock(stoppedAtSec, true, sampledAtMs, true);
+        return;
+    }
     if (current.starting) {
         current.playing = false;
         syncClock(current.clock.read(), true, sampledAtMs, true);
@@ -409,8 +597,8 @@ const applyStatus = (status: ProviderExternalPlaybackStatus, sampledAtMs: number
         if ((status.seeking === true) !== current.seeking) externalMediaShim.markSeeked();
     }
     current.seeking = status.seeking === true;
-    if (status.ended || (current.playing && !status.isPlaying && atEnd)) {
-        markEnded(durationSec ?? positionSec);
+    if (status.ended || (current.playing && !status.isPlaying && !current.pauseRequested && atEnd)) {
+        markEnded(durationSec ?? positionSec, status.ended ? 'the player said the song ended' : 'the position reached the end');
         return;
     }
     if (status.isPlaying) {
@@ -435,6 +623,10 @@ const applyStatus = (status: ProviderExternalPlaybackStatus, sampledAtMs: number
             syncClock(positionSec, false, sampledAtMs, true);
             emit({ type: 'status' });
         }
+        // 临近曲末（最后 25 秒）强制放行预备队列：即便刚拖动或恢复播放，也在曲终前提前把下一首灌进外部播放器队列。
+        if (!current.live && !loopsCurrentTrack() && durationSec !== null && durationSec > 15 && positionSec >= durationSec - 25) {
+            current.prefetchReady = true;
+        }
         // Only a player-confirmed start/resume may release deferred preparation.
         refreshPreparedQueue();
         return;
@@ -458,9 +650,15 @@ async function poll(): Promise<void> {
         failureNoted = false;
         // A repeat write that failed (or was skipped while handed over) is sent again.
         if (appliedRepeatOne === null) syncExternalRepeatOne();
+        if (!current.playing && !current.starting && !current.seekPending && current.pauseRequested) {
+            delay = STATUS_PAUSED_INTERVAL_MS;
+        }
     } catch (error) {
         // Handed over meanwhile: a failed answer says nothing this window acts on either.
         if (session !== current || current.handedOver || !isExternalRoute() || current.positionRevision !== positionRevision) return;
+        // 这首歌放不出来已经说过了（平台的播放器拒绝）：之后每次问不出结果都只是那件事的回声，
+        // 不能换一个说法再报一次 —— 那会把用户正在读的那句提示顶掉。
+        if (current.unplayableReason) return;
         delay = STATUS_RETRY_INTERVAL_MS;
         if (!failureNoted) {
             failureNoted = true;
@@ -549,6 +747,9 @@ export async function beginExternalPlayback(song: SongResult, startSec = 0): Pro
     session = {
         song, songKey, attempt, clock, durationSec,
         announced: false, playing: false, starting: false, sampledPosition: Math.max(0, startSec), prefetchReady: false, live: false, ended: false, foreign: false, handedOver: false, surfaceResumes: false, preparedQueueKey: '', positionRevision: 0, seekPending: false, seeking: false,
+        stalled: false, stallPaused: false, stallActedAtMs: Number.NEGATIVE_INFINITY, pauseRequested: false,
+        stalledSinceMs: null, stallRecoveries: 0,
+        unplayableReason: null,
     };
     failureNoted = false;
     externalMediaShim.beginTrack(songKey);
@@ -626,6 +827,9 @@ export async function adoptExternalPlayback(song: SongResult): Promise<boolean> 
     session = {
         song, songKey, attempt, clock, durationSec,
         announced: false, playing: false, starting: false, sampledPosition: null, prefetchReady: false, live: false, ended: false, foreign: false, handedOver: false, surfaceResumes: false, preparedQueueKey: '', positionRevision: 0, seekPending: false, seeking: false,
+        stalled: false, stallPaused: false, stallActedAtMs: Number.NEGATIVE_INFINITY, pauseRequested: false,
+        stalledSinceMs: null, stallRecoveries: 0,
+        unplayableReason: null,
     };
     failureNoted = false;
     externalMediaShim.beginTrack(songKey);
@@ -827,10 +1031,16 @@ export function announceExternalPlayback(): void {
     if (displayedDuration !== null && usePlaybackStore.getState().duration !== displayedDuration) {
         setDuration(displayedDuration);
     }
+    if (current.unplayableReason) {
+        // Refused while it was still starting: now that the song is on screen, the refusal is about this one.
+        markPaused(current.clock.read());
+        emit({ type: 'unplayable', reason: current.unplayableReason });
+        return;
+    }
     if (current.ended) {
         // A completed sample before announcement still has to notify the queue exactly once.
         current.ended = false;
-        markEnded(current.clock.read());
+        markEnded(current.clock.read(), 'the player said the song ended before it was shown');
         return;
     }
     // Only an answer from the player itself says it is playing. Without one the transport stays in
@@ -879,6 +1089,10 @@ export function yieldExternalPlayback(reason: string): void {
 export const pauseExternalPlayback = (): boolean => {
     const current = session;
     if (!current) return false;
+    // Said here, not read off the player: from here on, a position that does not move is the pause.
+    current.pauseRequested = true;
+    current.stalled = false;
+    current.stalledSinceMs = null;
     // Paused by the listener while handed over: a window that was not replaced does not start it again.
     current.surfaceResumes = false;
     markPaused(current.clock.read());
@@ -893,8 +1107,20 @@ export const pauseExternalPlayback = (): boolean => {
 export const resumeExternalPlayback = (): boolean => {
     const current = session;
     if (!current) return false;
+    // A stream that was left stopped because restarts did not help is started again from where it
+    // stopped, with the attempts it was given: `mk.play()` alone would leave it stuck.
+    const restartFromSec = current.stallPaused ? Math.max(0, current.clock.read()) : null;
+    if (restartFromSec !== null) {
+        current.stallPaused = false;
+        current.stallRecoveries = 0;
+        current.stallActedAtMs = Number.NEGATIVE_INFINITY;
+    }
     markPlaying(current.clock.read());
-    void omni.resumeExternalPlayback(current.song).catch(error => {
+    if (!pollRunning && !current.handedOver && isExternalRoute()) schedulePoll(STATUS_INTERVAL_MS);
+    const write = restartFromSec === null
+        ? omni.resumeExternalPlayback(current.song)
+        : omni.playSongExternally(current.song, restartFromSec);
+    void write.catch(error => {
         console.warn('[ExternalPlayback] resume failed', error);
         markPaused(current.clock.read());
         emit({ type: 'failure', error });

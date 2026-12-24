@@ -33,7 +33,21 @@ const isEndedState = (state: number | null): boolean => state === 5 || state ===
 // this instead of ended (#1142, macOS WKWebView): read as the end only when the song was last heard
 // this close to its end.
 const STOPPED_STATE = 4;
-const STOPPED_AT_END_SLACK_MS = 3000;
+const STOPPED_AT_END_SLACK_MS = 6000;
+// MusicKit keeps saying it plays while the element under it sits in waiting and its clock stops (Apple's
+// Android WebView has, mid-song on DRM). An answer that does not move is a stalled stream, not listening
+// time: read as listening it pushes a later answer to the end of the song, and the track is skipped with
+// nothing said about why.
+const STALL_MOVE_SLACK_MS = 50;
+const STALL_AFTER_MS = 6000;
+// Near the very end of a song (catalog duration often overshoots actual audio frames by 1-6s on HLS/AAC),
+// stopping movement is natural completion rather than a mid-track DRM stall that should rewind and replay.
+const NEAR_END_STALL_AFTER_MS = 2000;
+const NEAR_END_STALL_SLACK_MS = 6500;
+// The player moved on to the prepared successor: that is this song's end only if it was heard up to its
+// end. A song it could not play is left behind exactly the same way (2026-11-20: a song that stalls at
+// 148 s, MusicKit goes on to the next one), and taken for an end it is skipped with nothing said.
+const HANDOFF_END_SLACK_MS = 8000;
 // Chromium's intensive throttling lets a hidden page's chained timers run once a minute.
 const HEARD_GAP_LIMIT_MS = 90_000;
 // MusicKit's PlayerRepeatMode.one: going round passes through a stopped answer with no item, which
@@ -69,6 +83,7 @@ function externalStatus(value: unknown): FoliumSourceExternalStatus {
     const status = value as {
         itemId?: unknown; catalogId?: unknown; isPlaying?: unknown;
         positionMs?: unknown; durationMs?: unknown; state?: unknown; live?: unknown; starting?: unknown;
+        unplayable?: unknown;
     } | null;
     const mediaId = typeof status?.catalogId === 'string' && status.catalogId
         ? status.catalogId
@@ -88,6 +103,8 @@ function externalStatus(value: unknown): FoliumSourceExternalStatus {
         throw appleMusicError('invalid-response', 'Apple Music playback status is invalid');
     }
     const state = typeof status.state === 'number' && Number.isInteger(status.state) ? status.state : null;
+    // The page says the player refuses this song (Apple's CONTENT_RESTRICTED): only that word is taken.
+    const unplayable = status.unplayable === 'content-restricted' ? status.unplayable : null;
     return {
         // Empty means the player has nothing loaded (before the queue starts, or between tracks):
         // a state to wait through, not a malformed answer.
@@ -99,6 +116,7 @@ function externalStatus(value: unknown): FoliumSourceExternalStatus {
         ...(status.live === true ? { live: true } : {}),
         ...(state === 6 ? { seeking: true } : {}),
         ...(status.starting === true ? { starting: true } : {}),
+        ...(unplayable ? { unplayable } : {}),
     };
 }
 
@@ -116,9 +134,11 @@ export function createAppleMusicSource(env: AppleMusicSourceEnv): FoliumSourceDe
     // Only a change is logged: the player is asked twice a second while a track is loaded.
     let lastHadTrack: boolean | null = null;
     // MusicKit clears nowPlayingItem at completion. Retain only this attempt's observed identity.
-    let playback: { catalogId: string; hasPlayed: boolean; durationMs: number; positionMs: number; heardAtMs: number; heardPlaying: boolean; nextIds: string[]; nativeNextId: string; queueRevision: number } | null = null;
+    let playback: { catalogId: string; hasPlayed: boolean; durationMs: number; positionMs: number; heardAtMs: number; heardPlaying: boolean; nextIds: string[]; nativeNextId: string; queueRevision: number; stalledSinceMs: number; stalled: boolean } | null = null;
     // Attempts whose stopped-at-end reading has been logged: the player is asked again until Folia moves on.
     const stoppedEndLogged = new WeakSet();
+    // Attempts whose "left the song before its end" reading has been logged (once per song, not per answer).
+    const movedOnLogged = new WeakSet();
 
     // Window actions take turns so an older cancellation cannot hide a newer login.
     function scheduleWindowAction(action: () => Promise<void>): Promise<void> {
@@ -252,7 +272,7 @@ export function createAppleMusicSource(env: AppleMusicSourceEnv): FoliumSourceDe
                     const adoptCurrent = handoffId === catalogId && seconds === 0;
                     handoffId = null;
                     const requestKey = `play_${playNonce}_${++playSequence}`;
-                    const attempt = { catalogId, hasPlayed: false, durationMs: 0, positionMs: 0, heardAtMs: 0, heardPlaying: false, nextIds: [] as string[], nativeNextId: '', queueRevision: 0 };
+                    const attempt = { catalogId, hasPlayed: false, durationMs: 0, positionMs: 0, heardAtMs: 0, heardPlaying: false, nextIds: [] as string[], nativeNextId: '', queueRevision: 0, stalledSinceMs: 0, stalled: false };
                     playback = attempt;
                     let result;
                     try {
@@ -276,7 +296,7 @@ export function createAppleMusicSource(env: AppleMusicSourceEnv): FoliumSourceDe
                         return;
                     }
                     liveStationId = null;
-                    playback = { catalogId: appleMusicPlaybackSongId(song), hasPlayed: true, durationMs: 0, positionMs: 0, heardAtMs: 0, heardPlaying: false, nextIds: [], nativeNextId: '', queueRevision: 0 };
+                    playback = { catalogId: appleMusicPlaybackSongId(song), hasPlayed: true, durationMs: 0, positionMs: 0, heardAtMs: 0, heardPlaying: false, nextIds: [], nativeNextId: '', queueRevision: 0, stalledSinceMs: 0, stalled: false };
                 },
                 async pause() {
                     await requestAppleMusic('pause');
@@ -308,24 +328,107 @@ export function createAppleMusicSource(env: AppleMusicSourceEnv): FoliumSourceDe
                     const data = await requestAppleMusic<unknown>('playbackStatus');
                     const answeredAtMs = Date.now();
                     let status = externalStatus(data);
+                    /** This answer reads the same song, still playing, at the same place: a stalled stream. */
+                    let stalledAnswer = false;
+                    /** The player went on to the next song with this one unheard to its end. */
+                    let movedOn = false;
                     if (attempt && playback === attempt && attempt.catalogId === (appleMusicLiveStationId(song) || appleMusicPlaybackSongId(song))) {
-                        if (status.mediaId === attempt.catalogId) {
+                        const rawStatus = data as { repeatMode?: unknown; itemId?: unknown; catalogId?: unknown } | null;
+                        const rawRepeatMode = rawStatus?.repeatMode;
+                        const isRepeatingOne = rawRepeatMode === REPEAT_ONE_MODE;
+                        // Library tracks (`i.xxx`) can expose BOTH `itemId` (`i.xxx`) and `catalogId` (numeric) on
+                        // MusicKit's `nowPlayingItem`. Match against either ID so library tracks never look foreign.
+                        const rawCatalogId = typeof rawStatus?.catalogId === 'string' ? rawStatus.catalogId : '';
+                        const rawItemId = typeof rawStatus?.itemId === 'string' ? rawStatus.itemId : '';
+                        const matchesTrackId = (id: string | undefined): boolean => Boolean(id) && (id === status.mediaId || id === rawCatalogId || id === rawItemId);
+                        if (matchesTrackId(attempt.catalogId)) {
+                            if (status.mediaId !== attempt.catalogId) {
+                                status = { ...status, mediaId: attempt.catalogId };
+                            }
                             attempt.hasPlayed ||= status.isPlaying;
                             if (status.durationMs > 0) attempt.durationMs = status.durationMs;
-                            // At its end MusicKit seeks back to 0 just before it clears the item: a stopped
-                            // answer at 0 right after the song was heard at its end keeps where it was heard.
-                            const wentBackAtEnd = !status.isPlaying && status.positionMs === 0 && attempt.heardPlaying
-                                && attempt.durationMs > 0 && attempt.positionMs >= attempt.durationMs - STOPPED_AT_END_SLACK_MS;
-                            if (!wentBackAtEnd) {
-                                attempt.positionMs = status.positionMs;
-                                attempt.heardAtMs = answeredAtMs;
-                                attempt.heardPlaying = status.isPlaying && status.seeking !== true;
+                            // At its end MusicKit often rewinds positionMs to 0 and stops BEFORE clearing nowPlayingItem,
+                            // or transitions to state=4 (stopped) while keeping itemId. Read both as natural completion
+                            // (unless single-track repeat is active) instead of leaving the player paused at 0:00.
+                            const gapMs = attempt.heardPlaying && attempt.heardAtMs > 0 ? answeredAtMs - attempt.heardAtMs : 0;
+                            const estimatedPositionMs = attempt.heardPlaying && gapMs > 0 && gapMs <= HEARD_GAP_LIMIT_MS
+                                ? (attempt.durationMs > 0 ? Math.min(attempt.durationMs, attempt.positionMs + gapMs) : attempt.positionMs + gapMs)
+                                : attempt.positionMs;
+                            const nearEndBefore = attempt.durationMs > 0
+                                && estimatedPositionMs >= attempt.durationMs - STOPPED_AT_END_SLACK_MS;
+                            const wentBackAtEnd = !status.isPlaying && status.positionMs <= 1000 && attempt.heardPlaying
+                                && nearEndBefore;
+                            const stoppedWhileHoldingItem = !status.isPlaying && attempt.hasPlayed
+                                && stoppedAtEnd(data, { durationMs: attempt.durationMs, positionMs: Math.max(status.positionMs, estimatedPositionMs) });
+                            if (!isRepeatingOne && (wentBackAtEnd || stoppedWhileHoldingItem)) {
+                                attempt.heardPlaying = false;
+                                attempt.stalled = false;
+                                attempt.stalledSinceMs = 0;
+                                status = {
+                                    mediaId: attempt.catalogId,
+                                    isPlaying: false,
+                                    ended: true,
+                                    durationMs: attempt.durationMs,
+                                    positionMs: attempt.durationMs || estimatedPositionMs,
+                                };
+                            } else if (!wentBackAtEnd) {
+                                // A position that does not move while MusicKit says it plays is a stuck stream —
+                                // except when already within NEAR_END_STALL_SLACK_MS of catalog duration, where HLS
+                                // audio has finished playing and must advance instead of rewinding and replaying.
+                                const moved = status.positionMs > attempt.positionMs + STALL_MOVE_SLACK_MS;
+                                const nearTrackEnd = attempt.hasPlayed
+                                    && attempt.durationMs > 0
+                                    && Math.max(status.positionMs, attempt.positionMs) >= attempt.durationMs - NEAR_END_STALL_SLACK_MS;
+                                if (moved || !status.isPlaying || status.seeking === true) {
+                                    attempt.stalled = false;
+                                    attempt.stalledSinceMs = 0;
+                                } else if (attempt.stalledSinceMs === 0) {
+                                    attempt.stalledSinceMs = answeredAtMs;
+                                } else if (!isRepeatingOne && nearTrackEnd && answeredAtMs - attempt.stalledSinceMs >= NEAR_END_STALL_AFTER_MS) {
+                                    attempt.heardPlaying = false;
+                                    attempt.stalled = false;
+                                    attempt.stalledSinceMs = 0;
+                                    status = {
+                                        mediaId: attempt.catalogId,
+                                        isPlaying: false,
+                                        ended: true,
+                                        durationMs: attempt.durationMs,
+                                        positionMs: attempt.durationMs || status.positionMs,
+                                    };
+                                } else if (answeredAtMs - attempt.stalledSinceMs >= STALL_AFTER_MS) {
+                                    attempt.stalled = true;
+                                }
+                                if (!status.ended) {
+                                    attempt.positionMs = status.positionMs;
+                                    attempt.heardAtMs = answeredAtMs;
+                                    attempt.heardPlaying = status.isPlaying && status.seeking !== true && !attempt.stalled;
+                                    stalledAnswer = attempt.stalled;
+                                }
                             }
-                        } else if (status.mediaId && attempt.hasPlayed && (status.mediaId === attempt.nextIds[0] || status.mediaId === attempt.nativeNextId)) {
-                            handoffId = status.mediaId;
-                            // MusicKit already started the approved next song. Let Folia adopt it without resetting its queue.
-                            status = { mediaId: attempt.catalogId, isPlaying: false, ended: true,
-                                durationMs: attempt.durationMs, positionMs: attempt.durationMs || attempt.positionMs };
+                        } else if (status.mediaId && attempt.hasPlayed && (matchesTrackId(attempt.nextIds[0]) || matchesTrackId(attempt.nativeNextId))) {
+                            // Account for poll throttling (screen off / background) before deciding whether the old song
+                            // finished naturally, matching the empty-item branch below.
+                            if (attempt.heardPlaying && attempt.heardAtMs > 0) {
+                                const gapMs = answeredAtMs - attempt.heardAtMs;
+                                const reachedMs = attempt.positionMs + (gapMs > 0 && gapMs <= HEARD_GAP_LIMIT_MS ? gapMs : 0);
+                                attempt.positionMs = attempt.durationMs > 0 ? Math.min(attempt.durationMs, reachedMs) : reachedMs;
+                            }
+                            const heardToEnd = attempt.durationMs > 0
+                                ? attempt.positionMs >= attempt.durationMs - HANDOFF_END_SLACK_MS
+                                : true;
+                            if (heardToEnd) {
+                                handoffId = matchesTrackId(attempt.nextIds[0]) ? attempt.nextIds[0] : attempt.nativeNextId;
+                                // MusicKit already started the approved next song. Let Folia adopt it without resetting its queue.
+                                status = { mediaId: attempt.catalogId, isPlaying: false, ended: true,
+                                    durationMs: attempt.durationMs, positionMs: attempt.durationMs || attempt.positionMs };
+                            } else {
+                                if (!movedOnLogged.has(attempt)) {
+                                    movedOnLogged.add(attempt);
+                                    console.info('[AppleMusic] the player left the song before it was heard to its end',
+                                        { positionMs: attempt.positionMs, durationMs: attempt.durationMs });
+                                }
+                                movedOn = true;
+                            }
                         } else if (status.mediaId) {
                             // The user selected a different song in the web window: its end is not ours.
                             attempt.hasPlayed = false;
@@ -366,7 +469,15 @@ export function createAppleMusicSource(env: AppleMusicSourceEnv): FoliumSourceDe
                             queueKeys: (data as { queueKeys?: unknown } | null)?.queueKeys ?? null,
                         });
                     }
-                    return status;
+                    // The player refuses the song: handed on as it is, any other reading only echoes that.
+                    if (status.unplayable) return status;
+                    return stalledAnswer || movedOn
+                        ? {
+                            ...status,
+                            ...(stalledAnswer ? { stalled: true } : {}),
+                            ...(movedOn ? { movedOn: true } : {}),
+                        }
+                        : status;
                 },
                 // The companion reports the catalog id it was given (an upload: its library id), so a library song matches too.
                 isStatusForSong(song: FoliumSourceSong, status: FoliumSourceExternalStatus) {

@@ -141,6 +141,16 @@ describe('crossSource · the fallback table (pure, spec §3.1)', () => {
     });
 });
 
+// This build keeps the NetEase source mod built in; these cases are about a platform with none. Registering an
+// entry over the mod's and taking it back out leaves the platform with neither provider nor lyric source.
+const withoutNeteaseSource = () => {
+    unregisterOnlineMusicProvider('netease');
+    registerLyricSource({ id: 'netease', labelKey: 'netease', platform: true })();
+    declareSource('netease', { checksAvailability: false })();
+    // Nor does this window remember what it declared.
+    localStorage.removeItem('folia.sources.matchOnly');
+};
+
 const OPEN: LyricSourceFallbackPolicy = { availability: () => 'on', reach: (_id, access) => access };
 
 const fallbackEntry = (id: string): LyricSourceEntry => ({
@@ -159,6 +169,7 @@ describe('crossSource · the fallback table, live', () => {
     let removedQq: OnlineMusicProvider | null = null;
 
     beforeEach(() => {
+        withoutNeteaseSource();
         vi.spyOn(console, 'info').mockImplementation(() => {});
         // What the fallback's feature installs once the first-run question is answered and its switch is on.
         undo.push(setLyricSourceFallbackPolicy(OPEN));

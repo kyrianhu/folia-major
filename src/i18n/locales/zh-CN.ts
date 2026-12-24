@@ -1077,6 +1077,8 @@ export default {
     "disconnected": "连接失败",
     "randomVisualizerModePerSongOn": "已开启每首歌随机歌词动画",
     "randomVisualizerModePerSongOff": "已关闭每首歌随机歌词动画",
+    "externalPlaybackStalled": "播放器卡住了，已停在原处。可再点播放重试",
+    "externalPlaybackStalledRetrying": "播放器卡住了，正在重试…"
   },
   "commandPalette": {
     "placeholder": "输入命令或搜索内容...",
@@ -2494,7 +2496,9 @@ export default {
     "noteMaybeRegion": "可能受地区限制",
     "skipCountdown": "{{seconds}} 秒后跳到下一首",
     "signIn": "登录",
-    "openSetup": "播放设置"
+    "openSetup": "播放设置",
+    "contentRestricted": "{{provider}}内容受限",
+    "noteContentRestricted": "这首歌被版权方限制，只能换一首或换个平台播放"
   },
   "home": {
     "foliaEmpty": "还没有歌单。新建一张，或者在任何来源的歌上用「加入歌单」。",

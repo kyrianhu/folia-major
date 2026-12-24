@@ -47,6 +47,8 @@ const CASES: Record<OnlineFailureCaseId, { stops: boolean; retry: boolean; unpla
     // 只有平台的记录说它下架了才是这一种（getAvailability），或者 provider 自己点名。
     'taken-down': { stops: false, retry: false },
     'no-audio': { stops: false, retry: false },
+    // 平台自己的播放器点名这一首「内容受限」（Apple 的 CONTENT_RESTRICTED）：这一首放不了，下一首不一定。
+    'content-restricted': { stops: false, retry: false },
     'audio-unplayable': { stops: false, retry: false },
     'not-public': { stops: false, retry: false },
     refused: { stops: false, retry: true },
@@ -65,7 +67,8 @@ export const stopsPlayback = (shown: OnlineFailure, autoSkipUnplayable = false):
 
 /** 换一个平台的同一首就可能放得出来的那几种：毛病在这首歌上，不在网络、登录和服务上。 */
 export const mayPlayElsewhere = (shown: OnlineFailure): boolean => (
-    Boolean(CASES[shown.case].unplayable) || shown.case === 'taken-down' || shown.case === 'no-audio' || shown.case === 'audio-unplayable'
+    Boolean(CASES[shown.case].unplayable) || shown.case === 'taken-down' || shown.case === 'no-audio'
+        || shown.case === 'content-restricted' || shown.case === 'audio-unplayable'
 );
 export const offersRetry = (shown: OnlineFailure): boolean => CASES[shown.case].retry;
 

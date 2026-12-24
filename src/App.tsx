@@ -205,7 +205,7 @@ import { PlayerBottomBarLayoutContext } from './components/floating-player/Playe
 import { useFoliumHostBridge } from './mods/runtime/hostBridge';
 import { useFoliumHostActions } from './mods/runtime/hostActions';
 import { useFoliumAnimationIntensity } from './mods/runtime/visualizer/hostAnimationIntensity';
-import { refreshPrefetchAfterQueueEdit } from './services/prefetchService';
+import { refreshPrefetchAfterQueueEdit, warmNextTrackAudioBuffer } from './services/prefetchService';
 import { FoliumStageLayerSlot } from './mods/folium/registries/stageLayers';
 import { runsOnWindows } from './utils/platform';
 
@@ -214,6 +214,8 @@ const DEV_DEBUG_SHORTCUT_LABEL = 'Alt+Shift+D';
 const ONLINE_AUDIO_URL_TTL_MS = 1200 * 1000;
 const ONLINE_AUDIO_URL_REFRESH_BUFFER_MS = 60 * 1000;
 const LOCAL_TAIL_DECODE_ERROR_TOLERANCE_SEC = 3;
+/** From this many seconds before a song ends, the head of the next one is fetched. */
+const NEXT_TRACK_WARM_UP_SEC = 20;
 
 export default function App() {
     countRender('App');
@@ -1386,7 +1388,7 @@ export default function App() {
         startExternalSong: () => startExternalSong(playSong),
     });
     useHifiPlaybackBridge({ handleNextTrack, playSong, shouldAutoPlayRef: shouldAutoPlay, isLyricsLoading, effectiveLoopMode, isFmMode });
-    useExternalPlaybackBridge({ handleNextTrack });
+    useExternalPlaybackBridge({ handleNextTrack, skipAfterPlaybackFailure });
     useNavidromeScrobbleReporter({
         audioRef,
         currentSong,
@@ -2578,6 +2580,11 @@ export default function App() {
                 // the length of the fade and could arm a blend the listener just stopped.
                 if (playbackFade.isFadingOut()) return;
                 if (!audioElement.ended) setPlayerState(PlayerState.PLAYING);
+                // The last stretch of a song: the head of the next one is fetched now, so a plain cut has it at hand.
+                if (currentSong && !audioElement.loop && audioElement.duration > NEXT_TRACK_WARM_UP_SEC
+                    && audioElement.duration - audioElement.currentTime <= NEXT_TRACK_WARM_UP_SEC) {
+                    warmNextTrackAudioBuffer(currentSong, playQueue, effectiveLoopMode, isFmMode, audioQuality);
+                }
                 automix.checkTransitionPoint(audioElement.currentTime);
             }}
             onSeeked={(e) => {

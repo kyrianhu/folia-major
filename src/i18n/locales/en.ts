@@ -1077,6 +1077,8 @@ export default {
     "disconnected": "Disconnected",
     "randomVisualizerModePerSongOn": "Random lyric animation for every song enabled",
     "randomVisualizerModePerSongOff": "Random lyric animation for every song disabled",
+    "externalPlaybackStalled": "The player stalled and playback is stopped there. Press play to try again.",
+    "externalPlaybackStalledRetrying": "The player stalled; trying again…"
   },
   "commandPalette": {
     "placeholder": "Type a command or search...",
@@ -2494,7 +2496,9 @@ export default {
     "noteMaybeRegion": "May be restricted in your region",
     "skipCountdown": "Skipping to the next song in {{seconds}}s",
     "signIn": "Sign in",
-    "openSetup": "Playback setup"
+    "openSetup": "Playback setup",
+    "contentRestricted": "{{provider}} content restricted",
+    "noteContentRestricted": "The rights holder restricts this song here; try another song or another platform"
   },
   "home": {
     "foliaEmpty": "No playlists yet. Create one, or add songs from any source with “Add to playlist”.",

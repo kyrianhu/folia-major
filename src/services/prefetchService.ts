@@ -768,9 +768,72 @@ export const cleanupPrefetchCache = (currentQueue: SongResult[]): void => {
 export const clearPrefetchRuntime = (): void => {
     currentPrefetchAbortController?.abort();
     currentPrefetchAbortController = null;
+    clearNextTrackAudioPreload();
     prefetchCache.clear();
     analysisScopeSongs = [];
     clearLyricPrematches();
+};
+
+// 曲末前把下一首的音频流先开起来（连接、重定向和开头一段），普通的顺序切歌就不用等；只预读，不出声，清空时放掉。
+let preloadAudioElement: HTMLAudioElement | null = null;
+let preloadedAudioSongKey = '';
+
+export const clearNextTrackAudioPreload = (): void => {
+    preloadedAudioSongKey = '';
+    if (preloadAudioElement) {
+        try {
+            preloadAudioElement.removeAttribute('src');
+            preloadAudioElement.load();
+        } catch {
+            // The element is being let go of either way.
+        }
+    }
+};
+
+export const warmNextTrackAudioBuffer = (
+    currentSong: SongResult | null,
+    queue: SongResult[],
+    loopMode: 'off' | 'all' | 'one',
+    isFmMode: boolean,
+    audioQuality: AudioQualityPreference,
+): void => {
+    if (typeof document === 'undefined' || !currentSong || queue.length <= 1 || loopMode === 'one') return;
+    const nextSong = nextTransitionSong(queue, currentSong, loopMode, isFmMode);
+    if (!nextSong || !soundsInHost(nextSong)) return;
+    const nextKey = getPrefetchSongKey(nextSong);
+    if (preloadedAudioSongKey === nextKey) return;
+    preloadedAudioSongKey = nextKey;
+
+    const cached = getPrefetchedData(nextSong, audioQuality);
+    const applyUrl = (url: string | null) => {
+        if (!url || url === 'CACHED_IN_DB' || preloadedAudioSongKey !== nextKey) return;
+        if (!preloadAudioElement) {
+            preloadAudioElement = document.createElement('audio');
+            preloadAudioElement.preload = 'auto';
+            preloadAudioElement.muted = true;
+            preloadAudioElement.crossOrigin = 'anonymous';
+        }
+        if (preloadAudioElement.src !== url) {
+            preloadAudioElement.src = url;
+            preloadAudioElement.load();
+        }
+    };
+
+    if (cached?.audioUrl) {
+        applyUrl(cached.audioUrl);
+        return;
+    }
+    const navUrl = libraryAudioUrl(nextSong);
+    if (navUrl) {
+        applyUrl(navUrl);
+        return;
+    }
+    // 预取还没拿到地址：现在补取一次。
+    const controller = new AbortController();
+    void prefetchSong(nextSong, audioQuality, controller.signal).then(() => {
+        const resolved = getPrefetchedData(nextSong, audioQuality);
+        if (resolved?.audioUrl) applyUrl(resolved.audioUrl);
+    }).catch(() => undefined);
 };
 
 /**

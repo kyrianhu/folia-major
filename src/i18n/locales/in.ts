@@ -1076,7 +1076,9 @@ export default {
     "connecting": "Menghubungkan",
     "disconnected": "Terputus",
     "randomVisualizerModePerSongOn": "Animasi lirik acak untuk setiap lagu diaktifkan",
-    "randomVisualizerModePerSongOff": "Animasi lirik acak untuk setiap lagu dinonaktifkan"
+    "randomVisualizerModePerSongOff": "Animasi lirik acak untuk setiap lagu dinonaktifkan",
+    "externalPlaybackStalled": "Pemutar macet dan pemutaran berhenti di situ. Tekan putar untuk mencoba lagi.",
+    "externalPlaybackStalledRetrying": "Pemutar macet; mencoba lagi…"
   },
   "commandPalette": {
     "placeholder": "Ketik perintah atau cari...",
@@ -2494,7 +2496,9 @@ export default {
     "noteMaybeRegion": "Mungkin dibatasi di wilayah Anda",
     "skipCountdown": "Lanjut ke lagu berikutnya dalam {{seconds}} detik",
     "signIn": "Masuk",
-    "openSetup": "Pengaturan pemutaran"
+    "openSetup": "Pengaturan pemutaran",
+    "contentRestricted": "Konten {{provider}} dibatasi",
+    "noteContentRestricted": "Lagu ini dibatasi pemegang hak di sini; coba lagu lain atau platform lain"
   },
   "home": {
     "foliaEmpty": "Belum ada playlist. Buat satu, atau tambahkan lagu dari sumber mana pun lewat “Tambahkan ke playlist”.",

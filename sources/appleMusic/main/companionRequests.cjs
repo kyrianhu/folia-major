@@ -96,6 +96,7 @@ function validateRequest(message) {
 
 // This function runs inside the Apple page; return only fields required by the provider.
 async function readFromPage(request, controlQueue, updateFavorite, addPlaylistTracks, readPersonalStation, alignStorefront) {
+    const REFUSED_PLAY_REASONS = ['CONTENT_RESTRICTED', 'CONTENT_UNAVAILABLE'];
     try {
         const mk = window.MusicKit?.getInstance();
         const modern = mk?.api?.v3;
@@ -169,7 +170,18 @@ async function readFromPage(request, controlQueue, updateFavorite, addPlaylistTr
             // the listener a failure, both wrong for a player that recovers on its own.
             const holding = start?.failed === true && start.recoverable === true
                 && Date.now() - (start.failedAt || 0) < 3000;
-            if (window.__foliaStart?.failed && !holding) {
+            // MusicKit refuses a few songs in a few storefronts outright (CONTENT_RESTRICTED, mk-007): the song is at
+            // fault, not the account or the DRM, and every restart gets the same answer. Only for a song that never
+            // sounded (a failure after sound is an interruption), and only while the refusal is fresh.
+            const refusal = (() => {
+                if (!start || start.cancelled || Number(mk.currentPlaybackTime) > 0.5) return '';
+                const seen = window.__foliaPlayerError;
+                const fresh = seen && Date.now() - Number(seen.at || 0) <= 60000;
+                const reason = fresh ? String(seen.code || '') : String(start.errorCode || '');
+                if (REFUSED_PLAY_REASONS.includes(reason) || (fresh && seen.mkCode === 'mk-007')) return 'content-restricted';
+                return '';
+            })();
+            if (window.__foliaStart?.failed && !holding && !refusal) {
                 return { ok: false, error: 'playback-failed', playbackStage: 'play',
                     ...(window.__foliaStart.errorCode ? { playerError: window.__foliaStart.errorCode } : {}) };
             }
@@ -191,6 +203,7 @@ async function readFromPage(request, controlQueue, updateFavorite, addPlaylistTr
                 catalogId: liveStation || (typeof params.catalogId === 'string' ? params.catalogId : ''),
                 isPlaying: mk.isPlaying === true,
                 ...((window.__foliaStart?.pending && !window.__foliaStart.cancelled) || holding ? { starting: true } : {}),
+                ...(refusal ? { unplayable: refusal } : {}),
                 // MusicKit's own state tells "stopped" and "ended" apart from a pause.
                 state: Number.isInteger(state) ? state : null,
                 repeatMode: Number.isInteger(mk.repeatMode) ? mk.repeatMode : null,
@@ -272,10 +285,12 @@ async function readFromPage(request, controlQueue, updateFavorite, addPlaylistTr
                     window.__foliaErrorHook = mk;
                     const events = window.MusicKit?.Events || {};
                     mk.addEventListener(events.mediaPlaybackError || 'mediaPlaybackError', event => {
-                        const raw = [event?.errorCode, event?.error?.errorCode, event?.name, event?.error?.name]
-                            .find(value => typeof value === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(value));
-                        const code = raw || 'unknown';
-                        window.__foliaPlayerError = { code, at: Date.now() };
+                        const said = [event?.errorCode, event?.error?.errorCode, event?.name, event?.error?.name]
+                            .filter(value => typeof value === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(value));
+                        const code = said[0] || 'unknown';
+                        // MusicKit's own refusal code (mk-007), kept apart: it may be all that says "restricted".
+                        const mkCode = (said.find(value => /^mk-\d{1,4}$/i.test(value)) || '').toLowerCase();
+                        window.__foliaPlayerError = { code, mkCode, at: Date.now() };
                         const current = window.__foliaStart;
                         // A rejected play() may have failed the start already; the code still says why.
                         if (current && !current.cancelled && !current.played) {

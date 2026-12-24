@@ -635,8 +635,9 @@ describe('ids the host has already', () => {
         expect(getLyricSource('amll')).toMatchObject({ id: 'amll', platform: false });
     });
     it('a source declaring crossSource on a platform id the host has a fallback of registers its own entry; the fallback is back once it goes', () => {
+        // A platform with no source mod built in: NetEase, QQ and KuGou all have one in this build.
         const removeFallback = registerLyricSourceFallback(
-            { id: 'netease', labelKey: 'lyricProvider.netease', platform: true, metadataMatch: true, localMetadataIdentity: true },
+            { id: 'gamma', labelKey: 'lyricProvider.gamma', platform: true, metadataMatch: true, localMetadataIdentity: true },
             {
                 search: async () => [], fetch: async () => null, songKey: song => String(song.id),
                 getChorusRanges: async () => [], getSongDetail: async () => null,
@@ -644,27 +645,27 @@ describe('ids the host has already', () => {
         );
         const removePolicy = setLyricSourceFallbackPolicy({ availability: () => 'on' });
         try {
-            const mine = mod({ sources: [{ ...sourceInfo('a'), id: 'netease' }] });
+            const mine = mod({ sources: [{ ...sourceInfo('a'), id: 'gamma' }] });
             const handle = register({ id: 'a', capabilities: {
                 'search@1': { searchSongs: async () => ({ items: [], hasMore: false }) },
                 'lyrics@1': { getLyrics: async () => null, crossSource: {} },
             } }, mine);
             // No "the host has a lyric source already" issue: a fallback is not the host's entry.
             expect(getFoliumIssues(MOD)).toEqual([]);
-            expect(getRegisteredLyricSource('netease')).toMatchObject({ id: 'netease', platform: true });
-            expect(getLyricSource('netease')?.labelKey).not.toBe('lyricProvider.netease');
+            expect(getRegisteredLyricSource('gamma')).toMatchObject({ id: 'gamma', platform: true });
+            expect(getLyricSource('gamma')?.labelKey).not.toBe('lyricProvider.gamma');
             // The mod answers while it is there; its fallback stands by.
-            expect(participantRoute('lyrics', 'netease')).toBe('source');
-            expect(participants('lyrics').standIns).not.toHaveProperty('netease');
+            expect(participantRoute('lyrics', 'gamma')).toBe('source');
+            expect(participants('lyrics').standIns).not.toHaveProperty('gamma');
             // The mod stops (its client is torn down: the adapter takes its entry and provider out): the fallback, at its place.
-            const before = participants('lyrics').ready.indexOf('netease');
+            const before = participants('lyrics').ready.indexOf('gamma');
             handle.unregister();
-            expect(getRegisteredLyricSource('netease')).toBeUndefined();
-            expect(getLyricSource('netease')?.labelKey).toBe('lyricProvider.netease');
+            expect(getRegisteredLyricSource('gamma')).toBeUndefined();
+            expect(getLyricSource('gamma')?.labelKey).toBe('lyricProvider.gamma');
             const after = participants('lyrics');
-            expect(after.ready.indexOf('netease')).toBe(before);
-            expect(after.routes.netease).toBe('fallback');
-            expect(after.standIns.netease).toBe('not-enabled');
+            expect(after.ready.indexOf('gamma')).toBe(before);
+            expect(after.routes.gamma).toBe('fallback');
+            expect(after.standIns.gamma).toBe('not-enabled');
         } finally {
             removePolicy();
             removeFallback();

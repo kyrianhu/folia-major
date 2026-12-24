@@ -1077,6 +1077,8 @@ export default {
     "disconnected": "Mất kết nối",
     "randomVisualizerModePerSongOn": "Đã bật hiệu ứng lời ngẫu nhiên theo bài",
     "randomVisualizerModePerSongOff": "Đã tắt hiệu ứng lời ngẫu nhiên theo bài",
+    "externalPlaybackStalled": "Trình phát bị kẹt và đã dừng tại đó. Nhấn phát để thử lại.",
+    "externalPlaybackStalledRetrying": "Trình phát bị kẹt; đang thử lại…"
   },
   "commandPalette": {
     "placeholder": "Nhập lệnh hoặc tìm kiếm...",
@@ -2494,7 +2496,9 @@ export default {
     "noteMaybeRegion": "Có thể bị giới hạn theo khu vực địa lý",
     "skipCountdown": "Sẽ chuyển sang bài tiếp theo sau {{seconds}} giây",
     "signIn": "Đăng nhập",
-    "openSetup": "Thiết lập phát nhạc"
+    "openSetup": "Thiết lập phát nhạc",
+    "contentRestricted": "Nội dung {{provider}} bị hạn chế",
+    "noteContentRestricted": "Chủ sở hữu bản quyền hạn chế bài này tại đây; hãy thử bài khác hoặc nền tảng khác"
   },
   "home": {
     "foliaEmpty": "Chưa có danh sách phát. Hãy tạo mới, hoặc thêm bài hát từ bất kỳ nguồn nào bằng “Thêm vào danh sách phát”.",

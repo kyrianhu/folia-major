@@ -309,7 +309,7 @@ export type OnlineFailureCaseId =
     | 'unreachable' | 'local-service-stopped' | 'retry-later'
     | 'sign-in-needed' | 'account-refused' | 'subscription-required' | 'purchase-required' | 'entitlement-required'
     | 'preview-only' | 'region-restricted' | 'not-configured'
-    | 'taken-down' | 'no-audio' | 'audio-unplayable' | 'not-public'
+    | 'taken-down' | 'no-audio' | 'content-restricted' | 'audio-unplayable' | 'not-public'
     | 'refused' | 'unknown';
 
 // 没有成功的是哪一种请求：一首歌的播放地址，或者一个集合（歌单、专辑）的歌曲。
@@ -520,6 +520,12 @@ export interface ProviderExternalPlaybackStatus {
     seeking?: boolean;
     /** The player accepted a start/resume and is still buffering; this is not a user pause. */
     starting?: boolean;
+    /** The player says it plays but its position has not moved for a while: a stuck stream, not an end and not a pause. */
+    stalled?: boolean;
+    /** The player left this song for another one before it was heard to its end: the route starts it again. */
+    movedOn?: boolean;
+    /** The provider's own player refuses this song (rights), or never delivered audio for it: no restart can help. */
+    unplayable?: 'content-restricted' | 'no-audio';
 }
 
 /**

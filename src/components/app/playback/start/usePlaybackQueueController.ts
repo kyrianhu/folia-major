@@ -297,6 +297,8 @@ export function usePlaybackQueueController({
     // in App.tsx only because everything about playback used to be.
     /** Rising id per playSong call: a newer call supersedes an older one still awaiting `beforePlay`. */
     const playSongCallIdRef = useRef(0);
+    /** The song now playing in another's place, because that one could not be played (see skipAfterPlaybackFailure). */
+    const substituteSongKeyRef = useRef<string | null>(null);
     /** FM state from before the oldest play that has not shown its song yet; a play that does not land puts it back. */
     // `queueWrites`: the whole-queue writes when it was kept. One that came since (a mod's replaceQueue ended FM)
     // makes it stale: no later play puts FM back to it.
@@ -557,6 +559,7 @@ export function usePlaybackQueueController({
         // An automix advance skips the hook (see `isAutomixAdvance`).
         const onFmLanding = takePersonalFmLanding(queue);
         const playSongCallId = ++playSongCallIdRef.current;
+        substituteSongKeyRef.current = options.isSubstitute ? getPlaybackSongKey(requestedSong) : null;
         // A route that empties the player while this play waits drops it too (`dropPlaysInFlight`), and so
         // does a sign-out of the requested song's platform (`dropPlaysOfProvider`).
         const droppedAtStart = playsDroppedSoFar();
@@ -1602,7 +1605,7 @@ export function usePlaybackQueueController({
 
     // `shown`: why an online song could not be played. A local or Navidrome song has none, and says
     // only that it could not be played. See PlaybackFailureSkipOptions for `options`.
-    const skipAfterPlaybackFailure = useCallback((shown?: OnlineFailure, options: PlaybackFailureSkipOptions = {}) => {
+    const presentPlaybackFailure = useCallback((shown?: OnlineFailure, options: PlaybackFailureSkipOptions = {}) => {
         const { failedSongKey, failedStart, retry } = options;
         // Whether the play that failed still plays: the same song, and not started again since.
         const isFailedPlaybackCurrent = () => (!failedSongKey || askedSongKeyRef.current === failedSongKey)
@@ -1672,6 +1675,41 @@ export function usePlaybackQueueController({
         }, shown && stopsPlayback(shown) ? () => { if (isFailedPlaybackCurrent()) stopHere(shown); } : undefined);
         tell(true);
     }, [audioRef, clearPendingUnavailableSkip, currentSong, isFmMode, loopMode, playQueue, playbackAutoSkipCountRef, setPlayerState, shouldAutoPlayRef, showTimedSkipPrompt, t]);
+
+    // A song that fails while it plays. Where the fault is the song's own (refused, no audio, undecodable) and
+    // 「放不了时换个平台」 is on, the same song is looked for on the other sources first and takes its place in the
+    // queue. A copy that was itself such a stand-in is not looked for again: two platforms could hand it back and forth.
+    const skipAfterPlaybackFailure = useCallback((shown?: OnlineFailure, options: PlaybackFailureSkipOptions = {}) => {
+        const failedKey = askedSongKeyRef.current;
+        const failedAttempt = startOfAskedSong();
+        const song = currentSong;
+        const looksElsewhere = shown !== undefined && song !== null && mayPlayElsewhere(shown)
+            && useAudioSettingsStore.getState().playElsewhere
+            && getPlaybackSongKey(song) === failedKey && (!options.failedSongKey || options.failedSongKey === failedKey)
+            && substituteSongKeyRef.current !== failedKey;
+        if (!looksElsewhere) {
+            presentPlaybackFailure(shown, options);
+            return;
+        }
+        const isStillThatSong = () => askedSongKeyRef.current === failedKey && startOfAskedSong() === failedAttempt;
+        clearPendingUnavailableSkip();
+        const loader = beginStatusLoading(t('status.lookingElsewhere'), { channel: 'playback-load', isCurrent: isStillThatSong });
+        void findSameSongElsewhere(song).catch((error: unknown) => {
+            console.warn('[SameSong] could not look for the song elsewhere', errorMessage(error));
+            return null;
+        }).then(found => {
+            cancelStatusLoading(loader);
+            if (!isStillThatSong()) return;
+            if (!found) {
+                presentPlaybackFailure(shown, options);
+                return;
+            }
+            const live = usePlaybackStore.getState();
+            const nextQueue = queueIndexOf(live.playQueue, song) >= 0 ? buildQueueWithReplacementSong(live.playQueue, song, found) : [];
+            console.info('[SameSong] the song failed while playing; playing it from another source', { reason: shown.case, to: getOnlineProviderIdForSong(found) });
+            void latestQueueActionsRef.current.playSong(found, nextQueue, live.isFmMode, { shouldNavigateToPlayer: false, isSubstitute: true });
+        });
+    }, [clearPendingUnavailableSkip, currentSong, presentPlaybackFailure, t]);
 
     const buildStageQueueOperationSnapshot = useCallback((
         nextCurrentSong: SongResult | null,
