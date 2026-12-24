@@ -1,16 +1,21 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
-import { OrderList, Row, Segmented, Toggle } from '../../../../components/modal/settings/kit';
+import { RotateCcw, Trash2 } from 'lucide-react';
+import { Button, OrderList, Row, Segmented, Toggle } from '../../../../components/modal/settings/kit';
 import ThemedDialog from '../../../../components/shared/ThemedDialog';
+import { clearListening } from '../../../../services/listening/listeningDatabase';
+import { useListeningStore } from '../../../../services/listening/listeningRecorder';
 import { effectiveOrder, readySources, refreshUnifiedLibrary, startUnifiedTasks } from '../../../../services/unifiedLibrary/unifiedLibrary';
 import { useAudioSettingsStore } from '../../../../stores/useAudioSettingsStore';
+import { useHiddenHomeSongsStore } from '../../../../stores/useHiddenHomeSongsStore';
+import { setStatusMessage } from '../../../../stores/useStatusMessageStore';
 import { useUnifiedLibrarySettingsStore } from '../../../../stores/useUnifiedLibrarySettingsStore';
 import { placeInOrder } from '../../../../utils/unifiedLibrary';
 import { useSourceLabel } from './ListVersionMarks';
 
 // src/library/suites/list/mine/UnifiedOptionsDialog.tsx
-// 「我的音乐」的选项：同一首有几处时放哪一处、平台的先后、收哪些歌、联网认同一首、国区叫法。改了立刻生效。
+// 「我的音乐」的选项：同一首有几处时放哪一处、平台的先后、收哪些歌、联网认同一首、国区叫法，以及主页的收听记录。改了立刻生效。
 
 const UnifiedOptionsDialog: React.FC<{ isOpen: boolean; isDaylight: boolean; onClose: () => void }> = ({ isOpen, isDaylight, onClose }) => {
     const { t } = useTranslation();
@@ -21,6 +26,7 @@ const UnifiedOptionsDialog: React.FC<{ isOpen: boolean; isDaylight: boolean; onC
     })));
     const quality = useAudioSettingsStore(state => state.audioQuality);
     const setQuality = useAudioSettingsStore(state => state.setAudioQuality);
+    const hiddenHomeCount = useHiddenHomeSongsStore(state => Object.keys(state.hidden).length);
     const ready = new Set(readySources());
     const order = effectiveOrder();
     const shown = order.filter(source => ready.has(source));
@@ -91,6 +97,32 @@ const UnifiedOptionsDialog: React.FC<{ isOpen: boolean; isDaylight: boolean; onC
                             startUnifiedTasks();
                         }}
                     />
+                </Row>
+                {hiddenHomeCount > 0 && (
+                    <Row label={t('libraryList.restoreHiddenHome')} hint={t('libraryList.restoreHiddenHomeHint', { n: hiddenHomeCount })}>
+                        <Button
+                            icon={RotateCcw}
+                            onClick={() => {
+                                useHiddenHomeSongsStore.getState().clearAll();
+                                setStatusMessage({ type: 'info', text: t('libraryList.restoreHiddenHomeDone') });
+                            }}
+                        >
+                            {t('libraryList.restoreHiddenHomeButton')}
+                        </Button>
+                    </Row>
+                )}
+                <Row label={t('libraryList.clearListening')} hint={t('libraryList.clearListeningHint')}>
+                    <Button
+                        icon={Trash2}
+                        onClick={() => {
+                            void clearListening().then(() => {
+                                useListeningStore.getState().bump();
+                                setStatusMessage({ type: 'info', text: t('libraryList.clearListeningDone') });
+                            });
+                        }}
+                    >
+                        {t('libraryList.clearListeningButton')}
+                    </Button>
                 </Row>
             </div>
         </ThemedDialog>

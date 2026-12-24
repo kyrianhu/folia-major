@@ -22,6 +22,8 @@ export type MessageAction = {
     label: string;
     onClick: () => void;
     primary?: boolean;
+    /** 破坏性操作（如移除来源 / 退出登录），红色强调。 */
+    danger?: boolean;
     /** 正在做：转圈、不可按。 */
     busy?: boolean;
     /** 不可按（不转圈）。 */
@@ -38,6 +40,8 @@ type LoginMessageProps = {
     /** 登录方式：一个分段的选择，选了之后还留着，可以再换。 */
     methods?: { options: Array<{ value: string; label: string; icon: string }>; value: string | null; onChange: (id: string) => void };
     actions: MessageAction[];
+    /** 账号管理页中的开关项（例如「显示该平台歌曲」）。 */
+    extra?: React.ReactNode;
     /** 「稍后再试」：按钮先倒数到这一种失败等完的时刻，再变成第一个操作。 */
     waitFor?: LoginFailure | null;
     /** 有「详情」可以展开：它开没开，和点它时做什么。展开的内容由窗口画在下面。 */
@@ -104,7 +108,7 @@ const WaitButton: React.FC<{ failure: LoginFailure; action: MessageAction }> = (
     );
 };
 
-export const LoginMessage: React.FC<LoginMessageProps> = ({ sceneKey, headline, note, quote, methods, actions, waitFor, details, steps }) => {
+export const LoginMessage: React.FC<LoginMessageProps> = ({ sceneKey, headline, note, quote, methods, actions, extra, waitFor, details, steps }) => {
     const { t } = useTranslation();
     const reduced = useKitReducedMotion();
     const [first, ...rest] = actions;
@@ -134,18 +138,19 @@ export const LoginMessage: React.FC<LoginMessageProps> = ({ sceneKey, headline, 
                         {quote.code && <code className="shrink-0 font-mono text-[color:var(--st-t3)]">{quote.code}</code>}
                     </div>
                 )}
+                {extra && <div className="mt-3.5">{extra}</div>}
             </div>
             <div className="mt-4 flex min-h-8 flex-wrap items-center gap-2">
                 {first && (waitFor
                     ? <WaitButton key={waitFor.at} failure={waitFor} action={first} />
                     : (
-                        <Button variant={first.primary ? 'primary' : undefined} onClick={first.onClick} disabled={first.busy || first.disabled}>
+                        <Button variant={first.danger ? 'danger' : first.primary ? 'primary' : undefined} onClick={first.onClick} disabled={first.busy || first.disabled}>
                             {first.busy && <Loader2 size={14} className={reduced ? undefined : 'animate-spin'} />}
                             {first.label}
                         </Button>
                     ))}
                 {rest.map(action => (
-                    <Button key={action.label} variant={action.primary ? 'primary' : undefined} onClick={action.onClick} disabled={action.busy || action.disabled}>
+                    <Button key={action.label} variant={action.danger ? 'danger' : action.primary ? 'primary' : undefined} onClick={action.onClick} disabled={action.busy || action.disabled}>
                         {action.busy && <Loader2 size={14} className={reduced ? undefined : 'animate-spin'} />}
                         {action.label}
                     </Button>

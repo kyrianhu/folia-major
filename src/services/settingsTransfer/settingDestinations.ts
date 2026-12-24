@@ -200,6 +200,8 @@ export const SETTING_DESTINATIONS: Readonly<Record<string, SettingDestination>> 
     'folia_unified_scope': bundle('home', 'string'),
     'folia_unified_match_online': bundle('home', 'boolean'),
     'folia_domestic_song_names': bundle('home', 'boolean'),
+    // 登录着、但歌和歌单先不进主页与总表的平台（useHiddenLibraryPlatformsStore.ts）
+    'folia_hidden_library_platforms': bundle('home', 'json'),
     // Which kind of daily recommendations the daily page opens on.
     'folia.dailyRecommendations.mode': bundle('home', 'string'),
     // How the local library's track list is ordered.
@@ -322,10 +324,10 @@ export const SETTING_DESTINATIONS: Readonly<Record<string, SettingDestination>> 
     // Rendering cost knobs that the visual config code deliberately does not carry (2026-11-08
     // decision): the web OBS page cannot read this machine's settings, so they travel here only.
     'visualizer_frame_rate': bundle('graphics', 'string', { note: "the canvas frame cap: 'off', 60, 90 or 120", notInConfig: `OBS 的浏览器源按 OBS 自己设的帧率渲染，页面里的上限基本不起作用${OBS_RULE}` }),
-    'graphics_detail': bundle('graphics', 'json', { note: 'the per-effect detail levels', notInConfig: `性能开关，按这台机器的显卡调${OBS_RULE}` }),
-    'graphics_adaptive_resolution': bundle('graphics', 'boolean', { notInConfig: `性能开关，按这台机器的显卡调${OBS_RULE}` }),
-    'graphics_adaptive_target': bundle('graphics', 'string', { notInConfig: `性能开关，按这台机器的显卡调${OBS_RULE}` }),
-    'graphics_fps_meter': bundle('graphics', 'boolean', { notInConfig: `只给自己看的帧率读数${OBS_RULE}` }),
+    'graphics_detail': bundle('graphics', 'json', { note: 'the per-effect detail levels' }),
+    'graphics_adaptive_resolution': bundle('graphics', 'boolean'),
+    'graphics_adaptive_target': bundle('graphics', 'string'),
+    'graphics_fps_meter': bundle('graphics', 'boolean'),
     'visualizer_glow_blur_quantize': bundle('graphics', 'boolean', { notInConfig: `性能开关，开和关看起来几乎一样${OBS_RULE}` }),
 
     // 模组：mod_system_enabled is the main process's switch (same snapshot as the tray switches),
@@ -418,6 +420,8 @@ export const SETTING_DESTINATIONS: Readonly<Record<string, SettingDestination>> 
     // 引导与提示的已读状态
     'folia_last_seen_ponder_onboarding_version': local('onboarding progress of this install'),
     'folia_ponder_seen': local('onboarding progress of this install'),
+    'hidden_home_songs_v1': local('songs taken off this machine\u2019s home page, which is drawn from what was listened to here'),
+    'folia_list_sidebar_expanded': local('which sidebar rows are open: window state, not a preference'),
     'library_suite_prompt_seen': local('onboarding progress of this install'),
     'folia_external_source_notices': local('which notices about sources Folia no longer ships this install answered'),
     // 会话与运行态
