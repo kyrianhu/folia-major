@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAmllDbPlatformChorusRanges, getLyricSourceAccess, searchLyricMatchResults } from '@/utils/lyrics/lyricMatchSources';
 import { calculateMatchScoreDetails } from '@/utils/lyrics/matchScore';
-import { registerLyricSource, registerLyricSourceFallback, setLyricSourceFallbackPolicy, type LyricSourceEntry, type LyricSourceFallbackAccess } from '@/utils/lyrics/lyricSources';
+import { getRegisteredLyricSource, registerLyricSource, registerLyricSourceFallback, setLyricSourceFallbackPolicy, type LyricSourceEntry, type LyricSourceFallbackAccess } from '@/utils/lyrics/lyricSources';
 import { getOnlineMusicProvider, registerOnlineMusicProvider, unregisterOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
 import { declareSource } from '@/services/onlineMusic/sourceDeclarations';
 import { setSourceStates } from '@/services/onlineMusic/sourceStates';
@@ -36,9 +36,25 @@ const fakeAccess = (): LyricSourceFallbackAccess => ({
 const target = { title: 'Song Title', artist: 'Singer', durationMs: 180_000 };
 const undo: Array<() => void> = [];
 
+/** This build ships the NetEase source; these cases are about the platform without one. */
+const withoutBuiltInNetease = () => {
+    const provider = getOnlineMusicProvider('netease');
+    if (provider) {
+        unregisterOnlineMusicProvider('netease');
+        undo.push(() => registerOnlineMusicProvider(provider));
+    }
+    const entry = getRegisteredLyricSource('netease');
+    if (entry) {
+        // Registered over itself: the only way to get the function that takes it out.
+        registerLyricSource(entry)();
+        undo.push(() => { registerLyricSource(entry); });
+    }
+};
+
 beforeEach(() => {
     // The fallbacks may be asked (the policy fails closed until one is installed), straight through: no gate here.
     undo.push(setLyricSourceFallbackPolicy({ availability: () => 'on', reach: (_id, access) => access }));
+    withoutBuiltInNetease();
 });
 
 afterEach(() => {
