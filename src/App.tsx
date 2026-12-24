@@ -1322,7 +1322,6 @@ export default function App() {
     const { setupAudioAnalyzer, cacheSongAssets, cacheSongAssetsFor, adoptActiveDeckSource } = usePlaybackAudioBridge({
         audioRef,
         localSongs,
-        isLyricsLoading,
         shouldAutoPlayRef: shouldAutoPlay,
         audioContextRef,
         analyserRef,
@@ -1387,7 +1386,7 @@ export default function App() {
         isTransitionAudible: automix.isTransitionAudible,
         startExternalSong: () => startExternalSong(playSong),
     });
-    useHifiPlaybackBridge({ handleNextTrack, playSong, shouldAutoPlayRef: shouldAutoPlay, isLyricsLoading, effectiveLoopMode, isFmMode });
+    useHifiPlaybackBridge({ handleNextTrack, playSong, shouldAutoPlayRef: shouldAutoPlay, effectiveLoopMode, isFmMode });
     useExternalPlaybackBridge({ handleNextTrack, skipAfterPlaybackFailure });
     useNavidromeScrobbleReporter({
         audioRef,

@@ -3,6 +3,7 @@ import { saveToCache } from './db';
 import { PrefetchedSongData, isUrlValid, updatePrefetchedAudioUrl } from './prefetchService';
 import { isPureMusicLyricText } from '../utils/lyrics/pureMusic';
 import { readCachedPlaybackLyrics } from './onlineMusic/cachedPlaybackLyrics';
+import { savedBeforeChorusOrigin } from '../utils/lyrics/cachedLyrics';
 import { loadOnlineLyricsState, markOnlineLyricsPureMusic, resolveOnlineLyrics, resolveOnlineLyricsPureMusic, saveOnlineLyricsState } from '../utils/onlineLyricsState';
 import { autoMatchBestLyric, hasOwnLyricAnswer } from '../utils/lyrics/autoMatchBestLyric';
 import { getPlatformLyricSource } from '../utils/lyrics/lyricSources';
@@ -240,7 +241,7 @@ export async function loadOnlineSongLyrics(
             keepOwn: lyricSettings.keepProviderWordTiming,
         }, lyricSettings.preferredAlternativeLyricSource);
     };
-    if (preferredCachedLyrics && (hasAuthoritativeLyricsSelection || !initialSettingsLyricSettings.autoUseBestLyric)) {
+    if (preferredCachedLyrics && (hasAuthoritativeLyricsSelection || !initialSettingsLyricSettings.autoUseBestLyric || keepsOwnWordByWord(preferredCachedLyrics))) {
         const cachedText = preferredCachedLyrics.lines.map(line => line.fullText).join('\n');
         onPureMusicChange?.(resolveOnlineLyricsPureMusic(onlineLyricsState, cachedText));
         onLyrics(preferredCachedLyrics);
@@ -279,6 +280,10 @@ export async function loadOnlineSongLyrics(
         }
     }
 
+    // The entry as it was cached stands in for asking the source again, unless it was saved before chorus origins:
+    // the source is asked for that one, and what it answers is saved over it below.
+    const reusableCachedLyrics = preferredCachedLyrics && !savedBeforeChorusOrigin(preferredCachedLyrics) ? preferredCachedLyrics : null;
+    const cachedText = reusableCachedLyrics?.lines.map(line => line.fullText).join('\n') ?? '';
     const processed = prefetched?.lyrics
         ? {
             mainLrc: prefetched.lyricRaw?.mainLrc ?? null,
@@ -288,17 +293,26 @@ export async function loadOnlineSongLyrics(
             lyrics: prefetched.lyrics,
             chorusRanges: [],
           }
-        : await (async () => {
-            const result = await omni.getLyrics(song, { userId });
-            return {
-                mainLrc: result.mainText ?? null,
-                yrcLrc: result.wordByWordText ?? null,
-                transLrc: result.translationText ?? null,
-                isPureMusic: result.isPureMusic,
-                lyrics: result.lyrics,
-                chorusRanges: result.chorusRanges || [],
-            };
-        })();
+        : reusableCachedLyrics
+            ? {
+                mainLrc: null,
+                yrcLrc: null,
+                transLrc: null,
+                isPureMusic: resolveOnlineLyricsPureMusic(onlineLyricsState, cachedText),
+                lyrics: reusableCachedLyrics,
+                chorusRanges: [],
+              }
+            : await (async () => {
+                const result = await omni.getLyrics(song, { userId });
+                return {
+                    mainLrc: result.mainText ?? null,
+                    yrcLrc: result.wordByWordText ?? null,
+                    transLrc: result.translationText ?? null,
+                    isPureMusic: result.isPureMusic,
+                    lyrics: result.lyrics,
+                    chorusRanges: result.chorusRanges || [],
+                };
+            })();
     const parsedLyrics = processed.lyrics;
 
     if (!isCurrent()) return;

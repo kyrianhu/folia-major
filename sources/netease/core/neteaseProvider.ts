@@ -423,15 +423,17 @@ export const neteaseLyricsOf = (payload: unknown): FoliumSourceLyricsResult => {
 };
 
 const getLyrics = async (song: FoliumSourceSong, context?: { userId?: string | null }): Promise<FoliumSourceLyricsResult> => {
+    // The chorus ranges are another request: asked for beside the lyrics, and never the reason they fail.
+    const chorus = getNeteaseChorusRanges(song.id).catch(() => []);
     if (song.variant === 'cloud' && context?.userId != null) {
         const response = await neteaseApi.getCloudLyric(toNeteaseId(context.userId), toNeteaseId(song.id));
         const result = neteaseLyricsOf({ lrc: { lyric: extractCloudLyricText(response) } });
-        return { ...result, chorusRanges: await getNeteaseChorusRanges(song.id) };
+        return { ...result, chorusRanges: await chorus };
     }
 
     const response = await neteaseApi.getLyric(toNeteaseId(song.id));
     const result = neteaseLyricsOf(neteaseApi.getProcessedLyricPayload(response));
-    return { ...result, chorusRanges: await getNeteaseChorusRanges(song.id) };
+    return { ...result, chorusRanges: await chorus };
 };
 
 // 歌手的另一种写法（normalizeNeteaseSong 从 cloudsearch 的 tns / alias 里挑出存在 data 上的），和现在的

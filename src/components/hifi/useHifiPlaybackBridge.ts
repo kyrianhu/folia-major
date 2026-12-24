@@ -45,7 +45,6 @@ type UseHifiPlaybackBridgeParams = {
     playSong: HifiPlaySong;
     /** 起播时记下的“载入好就播”；自动播放用掉它，和 Web 引擎的自动播放是同一个 ref。 */
     shouldAutoPlayRef: MutableRefObject<boolean>;
-    isLyricsLoading: boolean;
     effectiveLoopMode: StageLoopMode;
     isFmMode: boolean;
 };
@@ -74,7 +73,6 @@ export function useHifiPlaybackBridge({
     handleNextTrack,
     playSong,
     shouldAutoPlayRef,
-    isLyricsLoading,
     effectiveLoopMode,
     isFmMode,
 }: UseHifiPlaybackBridgeParams) {
@@ -152,7 +150,6 @@ export function useHifiPlaybackBridge({
         }
         if (loadState !== 'ready' || isHifiTrackStarted(trackKey)) return;
         if (shouldAutoPlayRef.current) {
-            if (isLyricsLoading) return;
             spendHifiPlayIntent(trackKey);
             void hifiTransport.resume();
             setPlayerState(PlayerState.PLAYING);
@@ -161,7 +158,7 @@ export function useHifiPlaybackBridge({
         markHifiTrackStarted(trackKey);
         // 接管窗口重建前还在放的那首时，它可能本来就在放。
         setPlayerState(hifiTransport.isPaused() ? PlayerState.PAUSED : PlayerState.PLAYING);
-    }, [isLyricsLoading, loadState, playbackRoute, promotedByGapless, shouldAutoPlayRef, trackKey]);
+    }, [loadState, playbackRoute, promotedByGapless, shouldAutoPlayRef, trackKey]);
 
     // 引擎状态 → 播放 store、放完、失败。只在当前曲目的状态翻转时动作，同一状态的重复推送（音频参数变了之类）不动。
     useEffect(() => {

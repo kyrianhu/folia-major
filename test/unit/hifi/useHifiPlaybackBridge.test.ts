@@ -156,7 +156,6 @@ const mount = (overrides: Partial<BridgeParams> = {}) => {
         handleNextTrack: vi.fn(async () => undefined),
         playSong: vi.fn(async () => undefined),
         shouldAutoPlayRef: { current: true },
-        isLyricsLoading: false,
         effectiveLoopMode: 'off',
         isFmMode: false,
         ...overrides,
@@ -245,22 +244,16 @@ describe('useHifiPlaybackBridge', () => {
         act(() => useAudioSettingsStore.setState({ isMuted: false, volume: 1 }));
     });
 
-    it('waits for the lyrics before it spends the play intent, then starts mpv', async () => {
+    it('spends the play intent as soon as mpv has the song, without waiting for its lyrics', async () => {
         const shouldAutoPlayRef = { current: true };
-        const { rerender } = mount({ shouldAutoPlayRef, isLyricsLoading: true });
+        const { rerender } = mount({ shouldAutoPlayRef });
         await startTrack();
-        expect(useHifiTrackStore.getState().loadState).toBe('ready');
-        expect(api.play).not.toHaveBeenCalled();
-        expect(shouldAutoPlayRef.current).toBe(true);
-
-        rerender({ isLyricsLoading: false });
         expect(api.play).toHaveBeenCalledTimes(1);
         expect(shouldAutoPlayRef.current).toBe(false);
         expect(usePlaybackStore.getState().playerState).toBe(PlayerState.PLAYING);
 
         // Only once per track: another render does not press play again.
-        rerender({ isLyricsLoading: true });
-        rerender({ isLyricsLoading: false });
+        rerender({});
         expect(api.play).toHaveBeenCalledTimes(1);
     });
 
@@ -647,31 +640,15 @@ describe('moving a HiFi song to the Web engine', () => {
 });
 
 describe('the play intent and loop-file on the HiFi route', () => {
-    it('spends the intent when the listener starts the song by hand, so the lyrics finishing later do not resume it', async () => {
+    it('leaves a song the listener paused after it started paused, whatever renders next', async () => {
         const shouldAutoPlayRef = { current: true };
-        const { rerender } = mount({ shouldAutoPlayRef, isLyricsLoading: true });
+        const { rerender } = mount({ shouldAutoPlayRef });
         const trackKey = await startTrack();
-
-        act(() => { resumeHifiPlayback(); });
         expect(shouldAutoPlayRef.current).toBe(false);
-        expect(api.play).toHaveBeenCalledTimes(1);
         await pushState({ trackKey, status: 'playing', paused: false });
         await pushState({ trackKey, status: 'paused', paused: true });
-
-        rerender({ isLyricsLoading: false });
+        rerender({});
         expect(api.play).toHaveBeenCalledTimes(1);
-    });
-
-    it('spends the intent when mpv starts playing the song by any other way', async () => {
-        const shouldAutoPlayRef = { current: true };
-        const { rerender } = mount({ shouldAutoPlayRef, isLyricsLoading: true });
-        const trackKey = await startTrack();
-
-        await pushState({ trackKey, status: 'playing', paused: false });
-        expect(shouldAutoPlayRef.current).toBe(false);
-        await pushState({ trackKey, status: 'paused', paused: true });
-        rerender({ isLyricsLoading: false });
-        expect(api.play).not.toHaveBeenCalled();
     });
 
     it('leaves the intent of a newer play alone when a song that already started plays again', async () => {

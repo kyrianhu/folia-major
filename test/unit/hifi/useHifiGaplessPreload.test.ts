@@ -185,7 +185,6 @@ const mount = (overrides: Partial<BridgeParams> = {}, { withScrobbleReporter = f
         handleNextTrack: vi.fn(async () => undefined),
         playSong: vi.fn(async () => undefined),
         shouldAutoPlayRef: { current: true },
-        isLyricsLoading: false,
         effectiveLoopMode: 'off',
         isFmMode: false,
         ...overrides,
