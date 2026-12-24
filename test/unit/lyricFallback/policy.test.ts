@@ -15,6 +15,7 @@ import {
     type LyricSourceEntry,
     type LyricSourceFallbackAccess,
 } from '@/utils/lyrics/lyricSources';
+import { withoutBuiltInSource } from '../helpers/withoutBuiltInSource';
 import type { SongResult } from '@/types';
 
 // test/unit/lyricFallback/policy.test.ts
@@ -216,6 +217,7 @@ describe('lyricFallback policy · installed', () => {
         vi.spyOn(console, 'info').mockImplementation(() => {});
         vi.stubGlobal('__LYRIC_FALLBACK_PLATFORMS__', ['netease', 'qq', 'kugou']);
         undo.push(() => vi.unstubAllGlobals());
+        undo.push(withoutBuiltInSource('netease'));
         undo.push(installLyricFallbackPolicy());
         const access = fallbackFor('netease');
         const reached = getLyricSourceAccess('netease');
