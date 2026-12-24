@@ -23,7 +23,7 @@ export const useListenHome = (entries: readonly MineEntry[]): ListenHome<SongRes
             .then(next => {
                 if (!cancelled) setListening(next);
             })
-            .catch(error => {
+            .catch((error: unknown) => {
                 console.warn('[Listening] read failed', error);
                 if (!cancelled) setListening({ plays: [], songs: [] });
             });

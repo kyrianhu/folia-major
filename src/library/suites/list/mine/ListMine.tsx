@@ -61,8 +61,8 @@ const ListMine: React.FC<LibraryHomeSurfaceProps> = ({ account, playback, isInte
     const view = useCollectionView({ tracks: songs, committedQuery: '' });
     const focus = useListFocus(SESSION_KEY, view);
     const entryAtRow = (row: number) => {
-        const index = focus.rowDisplayIndexes[row];
-        return index === undefined ? undefined : shown[index];
+        const index = focus.rowDisplayIndexes.at(row);
+        return index === undefined ? undefined : shown.at(index);
     };
     const playRow = (row: number) => {
         const entry = entryAtRow(row);
@@ -105,7 +105,7 @@ const ListMine: React.FC<LibraryHomeSurfaceProps> = ({ account, playback, isInte
         showCover: true,
         removeLabel: '',
         renderSource: index => {
-            const entry = shown[index];
+            const entry = shown.at(index);
             return entry ? <ListVersionMarks ranked={entry.ranked} onPlay={version => playVersion(entry, version)} /> : null;
         },
         rowSongKeys: index => shown[index]?.keys ?? [],

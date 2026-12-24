@@ -31,7 +31,7 @@ type ListShellState = {
     hideSearchAfterPop: boolean;
     setHideSearchAfterPop: (hide: boolean) => void;
     /** 侧栏里展开过、收起过的行（平台 id，Folia 歌单是 `folia:`）；没动过的按默认。 */
-    expandedProviders: Readonly<Record<string, boolean>>;
+    expandedProviders: Readonly<Partial<Record<string, boolean>>>;
     setHome: (home: LibraryHomeSurfaceProps | null) => void;
     enterLayer: (collection: LibraryCollectionDescriptor, popToHome: () => void) => void;
     leaveLayer: (popToHome: () => void) => void;

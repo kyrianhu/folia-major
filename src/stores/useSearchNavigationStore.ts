@@ -606,7 +606,7 @@ export const useSearchNavigationStore = create<SearchNavigationState>((set, get)
     // 旧的历史记录没有 kind：按当前的种类恢复。requestId 往前走一格：还在途的搜索或加载更多晚到时不再写进恢复出来的这一组。
     restoreSearch: ({ query, sourceTab, kind, returnView = 'home' }) => set(state => {
         const searchKind = resolveSearchKind(sourceTab, kind ?? state.searchKind);
-        const cached = state.searchCache[getSearchCacheKey(query, sourceTab, searchKind)];
+        const cached: SearchCacheEntry | undefined = state.searchCache[getSearchCacheKey(query, sourceTab, searchKind)];
         return {
             requestId: state.requestId + 1,
             searchQuery: query,

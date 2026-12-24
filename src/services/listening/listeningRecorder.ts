@@ -8,7 +8,7 @@ import { playVerdict } from './recommend';
 
 // src/services/listening/listeningRecorder.ts
 // 盯着播放状态记收听：一首歌从开始放到换走之间实际在放的时间就是「听了多久」。
-// 熄屏、退到后台时照样在记（播放也在继续）；应用被划掉时正在听的那首会丢。太短的（不到 1 秒）不记；记下之后 revision 加一，主页据此重算推荐。
+// 最小化、退到后台时照样在记（播放也在继续）；关掉窗口时听满的那首先落盘。太短的（不到 1 秒）不记；记下之后 revision 加一，主页据此重算推荐。
 
 type ListeningState = { revision: number; bump: () => void };
 
@@ -35,7 +35,7 @@ const flush = (now: number): void => {
     if (playVerdict(play) === 'ignored') return;
     void recordListen(current.song, play)
         .then(() => useListeningStore.getState().bump())
-        .catch(error => console.warn('[Listening] record failed', error));
+        .catch((error: unknown) => console.warn('[Listening] record failed', error));
 };
 
 const sync = (song: SongResult | null, playing: boolean, now: number): void => {
@@ -65,7 +65,7 @@ export const installListeningRecorder = (): (() => void) => {
     const unsubscribe = usePlaybackStore.subscribe((state, previous) => {
         if (state.currentSong !== previous.currentSong || state.playerState !== previous.playerState) read();
     });
-    // 页面退到后台或即将销毁时先做一次落盘检查，防止安卓杀后台丢掉当前已听满 30 秒的记录。
+    // 页面退到后台或即将销毁时先落盘一次：窗口一关，正在听的这首就没机会再记了。
     const onPageHide = () => {
         const current = session;
         if (!current) return;

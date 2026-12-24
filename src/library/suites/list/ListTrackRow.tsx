@@ -5,7 +5,7 @@ import { ListPlus, Loader2, Pause, Play, SearchCheck, Star, Trash2 } from 'lucid
 import type { SongResult, UnifiedSong } from '../../../types';
 import { PlayerState } from '../../../types';
 import { isSongUnavailable } from '../../../services/onlineMusic/songAvailability';
-import { getSongArtistLabel, getSongCoverUrl } from '../../../services/onlineMusic/songMetadata';
+import { getSongAlbumLabel, getSongArtistLabel, getSongCoverUrl } from '../../../services/onlineMusic/songMetadata';
 import { canResolveSongCatalogRef } from '../../../services/onlineMusic/catalogRefs';
 import { formatTime } from '../../../utils/appPlaybackHelpers';
 import { formatSongName } from '../../../utils/songNameFormatter';
@@ -99,8 +99,9 @@ const ListTrackRow = ({
     onOpenArtistRow,
 }: RowComponentProps<ListTrackRowProps>): React.ReactElement | null => {
     const { t } = useTranslation();
-    const displayIndex = rowDisplayIndexes[index];
-    const track = displayIndex === undefined ? undefined : tracks[displayIndex];
+    // 列表变短的那一帧，行号可能已经没有对应的歌。
+    const displayIndex = rowDisplayIndexes.at(index) ?? -1;
+    const track = displayIndex < 0 ? undefined : tracks.at(displayIndex);
     const trackKey = track ? getPlaybackSongKey(track) : '';
     // 只有「是不是正在放的这首」变了的两行重渲染，不是整张表。
     const isCurrent = usePlaybackStore(state => {
@@ -119,7 +120,7 @@ const ListTrackRow = ({
     const canMatch = Boolean(onMatchRow && (track as UnifiedSong).localRef?.songId);
     const artistLinks = onOpenArtistRow ? resolveTrackArtistLinks(track, canResolveSongCatalogRef) : [];
     const hasArtistLink = artistLinks.some(link => link.targetId !== undefined);
-    const albumName = track.album?.name || '';
+    const albumName = getSongAlbumLabel(track);
     const canOpenAlbum = Boolean(onOpenAlbumRow && albumName && resolveTrackAlbumLink(track, canResolveSongCatalogRef));
     const tag = unavailable ? t('status.songUnavailableTag') : track.isVideo ? t('status.songVideoTag') : '';
     const playOrToggle = () => (isCurrent && onTogglePlayback ? onTogglePlayback() : onPlayRow(index));
@@ -173,7 +174,7 @@ const ListTrackRow = ({
                 </span>
                 <span className="truncate opacity-70">
                     {hasArtistLink ? artistLinks.map((link, linkIndex) => (
-                        <React.Fragment key={`${link.artist.id ?? 'artist'}-${linkIndex}`}>
+                        <React.Fragment key={`${link.artist.name}-${linkIndex}`}>
                             {linkIndex > 0 ? ' / ' : ''}
                             {link.targetId !== undefined ? (
                                 <button

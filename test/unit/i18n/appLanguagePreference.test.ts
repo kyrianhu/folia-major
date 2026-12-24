@@ -18,6 +18,8 @@ async function start() {
     if (!config.default.isInitialized) {
         await new Promise<void>(resolve => config.default.on('initialized', () => resolve()));
     }
+    // The first render waits for the starting language's bundle (bootstrap.tsx); a launch here does too.
+    await config.initialLocaleReady;
     return config;
 }
 

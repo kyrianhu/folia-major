@@ -35,8 +35,8 @@ const defaultDeps: ElsewhereDeps = {
         if (isSongUnavailable(song) || !omni.canPlaySong(song)) return false;
         const providerId = getOnlineProviderIdForSong(song);
         if (omni.canPlayExternally(song)) {
-            if (!providerId) return false;
-            return useOnlineProviderAccountStore.getState().accounts[providerId]?.status === 'authenticated';
+            return Object.entries(useOnlineProviderAccountStore.getState().accounts)
+                .some(([id, account]) => id === providerId && account.status === 'authenticated');
         }
         const audio = await omni.getAudioSource(song, useAudioSettingsStore.getState().audioQuality);
         return Boolean(audio?.url) && !audio?.preview;

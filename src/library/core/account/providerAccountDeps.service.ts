@@ -71,7 +71,7 @@ export const SWITCH_FRESH_MS = 3 * 60 * 1000;
  */
 export const readProviderAccount: LibraryProviderAccountPort['refresh'] = async (providerId, reason) => {
     if (reason === 'switch') {
-        const existing = useOnlineProviderAccountStore.getState().accounts[providerId];
+        const existing = Object.entries(useOnlineProviderAccountStore.getState().accounts).find(([id]) => id === providerId)?.[1];
         if (
             existing?.status === 'authenticated'
             && existing.user

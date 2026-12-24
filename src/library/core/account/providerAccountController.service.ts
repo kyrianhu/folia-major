@@ -338,7 +338,7 @@ export const createProviderAccountController = (deps: LibraryAccountControllerDe
         if (!readAccount) return;
         // 切过去之后立即返回并关闭登录窗；新平台的账号/歌单刷新放在后台进行，避免阻塞切换。
         try {
-            void Promise.resolve(providerAccounts.refresh(to, 'switch')).catch(error => {
+            void Promise.resolve(providerAccounts.refresh(to, 'switch')).catch((error: unknown) => {
                 log('warn', 'switch:refresh-error', { providerId: to, ...describeLoginError(error) });
             });
         } catch (error) {

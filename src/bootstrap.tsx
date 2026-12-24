@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import './i18n/config';
+import { initialLocaleReady } from './i18n/config';
 import './index.css';
 import App from './App';
 import AppSplashGate from './components/AppSplashGate';
@@ -153,8 +153,8 @@ const bootNavidrome = async () => {
     if (result === 'applied') setNavidromeEnabledState(isNavidromeEnabled());
 };
 
-// allSettled：mod 加载失败也要等预置写完再渲染，失败原因单独打出来，不吞掉。
-void Promise.allSettled([bootFolium(), bootNavidrome(), externalWebSourcesUp])
+// allSettled：mod 加载失败也要等预置写完再渲染，失败原因单独打出来，不吞掉。起始语言不是简中时也等它的语言包装好。
+void Promise.allSettled([bootFolium(), bootNavidrome(), externalWebSourcesUp, initialLocaleReady])
     .then(([folium, navidrome]) => {
         if (folium.status === 'rejected') console.error('[Bootstrap] Folium boot failed:', folium.reason);
         if (navidrome.status === 'rejected') console.warn('[Navidrome] Server preset boot failed:', navidrome.reason);

@@ -14,7 +14,7 @@ import { useAudioSettingsStore } from '../../../../stores/useAudioSettingsStore'
 import { useHiddenLibraryPlatformsStore } from '../../../../stores/useHiddenLibraryPlatformsStore';
 import { useOnlineProviderAccountStore } from '../../../../stores/useOnlineProviderAccountStore';
 import { useUnifiedLibrarySettingsStore } from '../../../../stores/useUnifiedLibrarySettingsStore';
-import { useUnifiedLibraryStore } from '../../../../stores/useUnifiedLibraryStore';
+import { useUnifiedLibraryStore, type UnifiedSourceState } from '../../../../stores/useUnifiedLibraryStore';
 import { getPlaybackSongKey } from '../../../../utils/appPlaybackGuards';
 import { rowMatches, withNaming, type LibraryVersion, type UnifiedRow } from '../../../../utils/unifiedLibrary';
 import { ALL_LIKED, type ShelfItem, type ShelfSource } from './shelfModel';
@@ -104,6 +104,9 @@ export const useMineProgress = () => {
     return { sourceStates, naming, matching, isReading, failed, partial, labelOf };
 };
 
+/** 一个来源读到哪了；还没轮到它读时没有。 */
+const stateOf = (states: Readonly<Record<string, UnifiedSourceState>>, id: string): UnifiedSourceState | undefined => states[id];
+
 /** 「我的喜欢」那一排：可选的平台、选着的平台、排里的歌、点一张怎么放。 */
 export const useLikedShelf = (account: LibraryHomeSurfaceProps['account'], entries: readonly MineEntry[], playback: LibraryHomeSurfaceProps['playback']) => {
     const { t, i18n } = useTranslation();
@@ -112,13 +115,13 @@ export const useLikedShelf = (account: LibraryHomeSurfaceProps['account'], entri
     const { providers } = useLibraryAccountProviders(account);
     const hiddenProviders = useHiddenLibraryPlatformsStore(state => state.hiddenProviders);
     const sources = useMemo<ShelfSource[]>(() => {
-        const extra = ['local', 'navidrome'].filter(id => (sourceStates[id]?.versions.length ?? 0) > 0);
+        const extra = ['local', 'navidrome'].filter(id => (stateOf(sourceStates, id)?.versions.length ?? 0) > 0);
         return [
             ...providers
                 .filter(provider => !hiddenProviders.includes(provider.providerId))
                 .map(provider => {
                     const status = rowStatus(provider);
-                    const state = sourceStates[provider.providerId];
+                    const state = stateOf(sourceStates, provider.providerId);
                     return {
                         id: provider.providerId,
                         label: providerDisplayName(t, provider, provider.providerId),
@@ -144,7 +147,7 @@ export const useLikedShelf = (account: LibraryHomeSurfaceProps['account'], entri
             return (liked.length > 0 ? liked : entries).map(entry => item(entry, entry.song));
         }
         // 一个平台：照它自己的先后，没有「喜欢」的（本地、没有这张歌单的平台）就是它的全部。
-        const state = sourceStates[selected];
+        const state = stateOf(sourceStates, selected);
         if (!state) return [];
         const byKey = new Map(entries.flatMap(entry => entry.row.versions.map(version => [version.key, entry] as const)));
         const versions = state.liked.size > 0 ? state.versions.filter(version => state.liked.has(version.key)) : state.versions;

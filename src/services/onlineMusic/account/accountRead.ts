@@ -369,22 +369,23 @@ export const createAccountReads = <R>(deps: AccountReadsDeps<R>) => {
 
             reads.playlistsBeganAt = deps.now();
             const playlistsPromise = playlistsOf(provider, user.id, current);
-            const cloudPromise: Promise<ProviderCollection | null> = provider.library?.getCloudCollection
+            const { library } = provider;
+            const cloudPromise: Promise<ProviderCollection | null> = library?.getCloudCollection
                 ? (async () => {
                     const heldCloud = store().accounts[providerId]?.collections.find(collection => collection.type === 'cloud') ?? null;
                     try {
-                        return await provider.library!.getCloudCollection!(user);
+                        return await library.getCloudCollection?.(user) ?? null;
                     } catch (error) {
                         console.warn(`[Account] ${said}: the cloud entry could not be read, the one held stays: ${messageOf(error)}`);
                         return heldCloud;
                     }
                 })()
                 : Promise.resolve(null);
-            const ranksPromise: Promise<ProviderCollection[]> = provider.library?.getListeningRankCollections
+            const ranksPromise: Promise<ProviderCollection[]> = library?.getListeningRankCollections
                 ? (async () => {
                     const heldRanks = store().accounts[providerId]?.collections.filter(collection => collection.type === 'listening_rank') ?? [];
                     try {
-                        return await provider.library!.getListeningRankCollections!(user);
+                        return await library.getListeningRankCollections?.(user) ?? [];
                     } catch (error) {
                         console.warn(`[Account] ${said}: the listening ranking could not be read, the entries held stay: ${messageOf(error)}`, error);
                         return heldRanks;

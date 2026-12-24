@@ -80,7 +80,7 @@ const createDeck = () => ({
     load: vi.fn(),
 });
 
-const renderBridge = (
+const useRenderedBridge = (
     deck: ReturnType<typeof createDeck>,
     shouldAutoPlayRef: { current: boolean },
     { isLyricsLoading, isAutoplayHeld = false }: { isLyricsLoading: boolean; isAutoplayHeld?: boolean },
@@ -117,7 +117,7 @@ describe('web audio autoplay starts before lyrics finish loading', () => {
         const deck = createDeck();
         const shouldAutoPlayRef = { current: true };
 
-        renderBridge(deck, shouldAutoPlayRef, { isLyricsLoading: true });
+        useRenderedBridge(deck, shouldAutoPlayRef, { isLyricsLoading: true });
 
         expect(deck.play).toHaveBeenCalledTimes(1);
         expect(shouldAutoPlayRef.current).toBe(false);
@@ -127,7 +127,7 @@ describe('web audio autoplay starts before lyrics finish loading', () => {
         const deck = createDeck();
         const shouldAutoPlayRef = { current: true };
 
-        renderBridge(deck, shouldAutoPlayRef, { isLyricsLoading: true, isAutoplayHeld: true });
+        useRenderedBridge(deck, shouldAutoPlayRef, { isLyricsLoading: true, isAutoplayHeld: true });
 
         expect(deck.play).not.toHaveBeenCalled();
         expect(shouldAutoPlayRef.current).toBe(true);

@@ -50,7 +50,7 @@ const ListArtistView: React.FC<LibraryArtistSurfaceProps> = ({
     useLibraryArtistSurfaceRegistration({ isInteractive: isActive, getState: view.surfaceState, run: view.runSurface });
 
     const playRow = (row: number) => {
-        const song = topSongs[row];
+        const song = topSongs.at(row);
         if (song) actions.playSong(song);
     };
     useListKeyboard({
@@ -90,7 +90,7 @@ const ListArtistView: React.FC<LibraryArtistSurfaceProps> = ({
         canSaveTrack: track => Boolean(playback.pickPlaylistFor && playback.canPickPlaylistFor?.(track)),
         onSaveRow: row => { if (topSongs[row]) playback.pickPlaylistFor?.([topSongs[row]]); },
         onOpenAlbumRow: offers('open-album') ? row => {
-            const song = topSongs[row];
+            const song = topSongs.at(row);
             const link = song ? resolveTrackAlbumLink(song, canResolveSongCatalogRef) : null;
             if (song && link) onOpenAlbum(link.targetId, { ...link.album }, song);
         } : undefined,

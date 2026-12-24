@@ -1709,7 +1709,7 @@ export function usePlaybackQueueController({
             console.info('[SameSong] the song failed while playing; playing it from another source', { reason: shown.case, to: getOnlineProviderIdForSong(found) });
             void latestQueueActionsRef.current.playSong(found, nextQueue, live.isFmMode, { shouldNavigateToPlayer: false, isSubstitute: true });
         });
-    }, [clearPendingUnavailableSkip, currentSong, presentPlaybackFailure, t]);
+    }, [buildQueueWithReplacementSong, clearPendingUnavailableSkip, currentSong, presentPlaybackFailure, t]);
 
     const buildStageQueueOperationSnapshot = useCallback((
         nextCurrentSong: SongResult | null,

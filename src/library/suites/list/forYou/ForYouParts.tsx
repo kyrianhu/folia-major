@@ -46,7 +46,7 @@ export const useMixText = () => {
             case 'artist': return { title: t('libraryList.forYouArtistMix', { name: mix.artist ?? '' }), subtitle: withHint('libraryList.forYouArtistMixHint') };
             case 'rediscover': return { title: t('libraryList.forYouRediscover'), subtitle: withHint('libraryList.forYouRediscoverHint') };
             case 'shuffle': return { title: t('libraryList.forYouShuffle'), subtitle: withHint('libraryList.forYouShuffleHint') };
-            default: return { title: t('libraryList.forYouRecentAdded'), subtitle: count };
+            case 'recent-added': return { title: t('libraryList.forYouRecentAdded'), subtitle: count };
         }
     };
 };
@@ -106,7 +106,7 @@ export const SongTile: React.FC<{ song: SongResult; onPlay: () => void; onHide: 
     const name = formatSongName(song);
     return (
         <div role="listitem" className="group/tile relative shrink-0" style={{ width: TILE }}>
-            <button type="button" onClick={onPlay} aria-label={`${t('search.playTrack')} ${name}`} className="block w-full text-left focus-visible:outline-none">
+            <button type="button" onClick={onPlay} aria-label={`${t('search.playTrack')} ${song.name}`} className="block w-full text-left focus-visible:outline-none">
                 <span className="relative block overflow-hidden rounded-xl ring-[color:var(--text-accent)] group-focus-within/tile:ring-2" style={{ width: TILE, height: TILE }}>
                     <ListCover url={getSongCoverUrl(song)} size={TILE} className="h-full w-full !rounded-xl" />
                     <span className={`absolute inset-0 grid place-items-center bg-black/30 text-white transition-opacity ${state ? 'opacity-100' : 'opacity-0 group-hover/tile:opacity-100'}`}>

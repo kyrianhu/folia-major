@@ -111,8 +111,8 @@ const ListCollectionView: React.FC<LibraryCollectionSurfaceProps> = ({
     const actions = useCollectionActions({ resource, snapshot, view, port, collectionType: collection.type, collectionName: displayTitle });
     const focus = useListFocus(sessionKey, view);
     const trackAtRow = (row: number) => {
-        const displayIndex = focus.rowDisplayIndexes[row];
-        return displayIndex === undefined ? undefined : view.displayTracks[displayIndex];
+        const displayIndex = focus.rowDisplayIndexes.at(row);
+        return displayIndex === undefined ? undefined : view.displayTracks.at(displayIndex);
     };
 
     const surfaceParams = buildCoreSurfaceParams({

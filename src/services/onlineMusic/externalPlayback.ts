@@ -123,6 +123,11 @@ type ExternalSession = {
 export const externalMediaShim = new MediaShim('external:');
 
 let session: ExternalSession | null = null;
+
+/** 用户按了暂停、也真的停着：状态可以问得慢些。 */
+const isRestingPaused = ({ playing, starting, seekPending, pauseRequested }: ExternalSession): boolean => (
+    !playing && !starting && !seekPending && pauseRequested
+);
 let attemptCounter = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 /** Takes a handed-over player back when the window was not replaced (`HANDOVER_RECLAIM_MS`). */
@@ -543,7 +548,7 @@ const applyStatus = (status: ProviderExternalPlaybackStatus, sampledAtMs: number
         && sampledAtMs - current.stallActedAtMs >= STALL_RECOVER_AFTER_MS) current.stalled = true;
     const nearEndStall = current.durationSec !== null && current.durationSec > 10
         && Math.max(positionSec, previousSample ?? 0, current.clock.read()) >= current.durationSec - STALL_END_TOLERANCE_SEC;
-    if (current.stalled && !current.live && status.ended !== true) {
+    if (current.stalled && !current.live && !status.ended) {
         if ((atEnd || nearEndStall) && !loopsCurrentTrack()) {
             markEnded(current.durationSec ?? positionSec, 'the stream stopped moving near the end of the track');
             return;
@@ -650,7 +655,7 @@ async function poll(): Promise<void> {
         failureNoted = false;
         // A repeat write that failed (or was skipped while handed over) is sent again.
         if (appliedRepeatOne === null) syncExternalRepeatOne();
-        if (!current.playing && !current.starting && !current.seekPending && current.pauseRequested) {
+        if (isRestingPaused(current)) {
             delay = STATUS_PAUSED_INTERVAL_MS;
         }
     } catch (error) {

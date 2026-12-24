@@ -489,7 +489,7 @@ const summarize = <Song>(
         streakDays += 1;
         day -= 1;
     }
-    const topSongEntry = [...weekSongs.entries()].sort((left, right) => right[1] - left[1])[0];
+    const topSongEntry = [...weekSongs.entries()].sort((left, right) => right[1] - left[1]).at(0);
     const topSongCandidate = topSongEntry ? candidateOf(topSongEntry[0]) : undefined;
     const topArtist = [...weekArtists.values()].sort((left, right) => right.plays - left.plays || right.listenedMs - left.listenedMs)[0] ?? null;
     return {
@@ -499,7 +499,7 @@ const summarize = <Song>(
         monthListenedMs,
         monthPlays,
         streakDays,
-        topSong: topSongCandidate && topSongEntry ? { song: topSongCandidate.song, plays: topSongEntry[1] } : null,
+        topSong: topSongEntry && topSongCandidate ? { song: topSongCandidate.song, plays: topSongEntry[1] } : null,
         topArtist,
     };
 };

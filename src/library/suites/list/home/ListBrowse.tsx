@@ -118,7 +118,7 @@ const ListBrowse: React.FC<LibraryHomeSurfaceProps> = (props) => {
             isLoading: false,
             emptyText: t('home.foliaEmpty'),
             onOpen: card => {
-                const target = folia.groups[folia.cards.indexOf(card)];
+                const target = folia.groups.at(folia.cards.indexOf(card));
                 if (target) homeResources.actions.openLocalGroup(target, onOpenGridView);
             },
             tabs: [],

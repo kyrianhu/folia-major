@@ -4,7 +4,7 @@ import { ListPlus, Play, Shuffle } from 'lucide-react';
 import type { SongResult } from '../../../../types';
 import type { LibraryPlaybackPort } from '../../../core/shared/ports.contract';
 import type { ListenMix } from '../../../../services/listening/recommend';
-import { getSongArtistLabel, getSongCoverUrl } from '../../../../services/onlineMusic/songMetadata';
+import { getSongAlbumLabel, getSongArtistLabel, getSongCoverUrl } from '../../../../services/onlineMusic/songMetadata';
 import { formatTime } from '../../../../utils/appPlaybackHelpers';
 import { getPlaybackSongKey } from '../../../../utils/appPlaybackGuards';
 import { formatSongName } from '../../../../utils/songNameFormatter';
@@ -33,7 +33,7 @@ const MixRow: React.FC<{ song: SongResult; index: number; onPlay: () => void; on
                     type="button"
                     onClick={onPlay}
                     onDoubleClick={event => event.stopPropagation()}
-                    aria-label={`${t('search.playTrack')} ${name}`}
+                    aria-label={`${t('search.playTrack')} ${song.name}`}
                     className="invisible col-start-1 row-start-1 grid h-8 w-8 place-items-center rounded-full group-hover:visible"
                 >
                     <Play size={16} fill="currentColor" />
@@ -44,7 +44,7 @@ const MixRow: React.FC<{ song: SongResult; index: number; onPlay: () => void; on
                 <span className="min-w-0 truncate font-medium" style={state ? { color: 'var(--text-accent)' } : undefined}>{name}</span>
             </span>
             <span className="truncate opacity-70">{getSongArtistLabel(song)}</span>
-            <span className="truncate opacity-55">{song.album?.name ?? ''}</span>
+            <span className="truncate opacity-55">{getSongAlbumLabel(song)}</span>
             <span className="text-right tabular-nums opacity-50">{song.durationMs ? formatTime(song.durationMs / 1000) : ''}</span>
             <button
                 type="button"

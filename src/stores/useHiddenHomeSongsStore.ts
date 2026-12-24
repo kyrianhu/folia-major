@@ -17,15 +17,15 @@ export type HiddenHomeSongEntry = {
     hiddenAt: number;
 };
 
-type HiddenHomeSongMap = Record<string, HiddenHomeSongEntry>;
+type HiddenHomeSongMap = Readonly<Record<string, HiddenHomeSongEntry>>;
 
 const readInitialHiddenSongs = (): HiddenHomeSongMap => {
     const raw = getStoredString(HIDDEN_HOME_SONGS_STORAGE_KEY, '');
     if (!raw) return {};
     try {
-        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        const parsed: unknown = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object') return {};
-        const next: HiddenHomeSongMap = {};
+        const next: Record<string, HiddenHomeSongEntry> = {};
         for (const [key, value] of Object.entries(parsed)) {
             if (!key || !value || typeof value !== 'object') continue;
             const entry = value as Partial<HiddenHomeSongEntry>;
@@ -59,7 +59,7 @@ export const useHiddenHomeSongsStore = create<HiddenHomeSongsState>((set, get) =
         const key = getPlaybackSongKey(song);
         if (!key) return;
         const current = get().hidden;
-        if (current[key]) return;
+        if (key in current) return;
         const next: HiddenHomeSongMap = {
             ...current,
             [key]: {
@@ -74,9 +74,8 @@ export const useHiddenHomeSongsStore = create<HiddenHomeSongsState>((set, get) =
     },
     unhideSong: (key) => {
         const current = get().hidden;
-        if (!current[key]) return;
-        const next = { ...current };
-        delete next[key];
+        if (!(key in current)) return;
+        const next = Object.fromEntries(Object.entries(current).filter(([id]) => id !== key));
         persistHiddenSongs(next);
         set({ hidden: next });
     },
@@ -88,5 +87,5 @@ export const useHiddenHomeSongsStore = create<HiddenHomeSongsState>((set, get) =
 }));
 
 export const isSongHiddenOnHome = (hidden: HiddenHomeSongMap, song: SongResult): boolean => (
-    Boolean(hidden[getPlaybackSongKey(song)])
+    getPlaybackSongKey(song) in hidden
 );

@@ -109,7 +109,7 @@ export const readNavidromeSource = async (scope: UnifiedScope, stillWanted: () =
     const all = [...starred];
     // 空的查询词列出全部歌（Navidrome 支持；不支持的服务器答空）。
     for (let offset = 0; scope === 'owned' && stillWanted() && offset < NAVIDROME_PAGE * MAX_PAGES; offset += NAVIDROME_PAGE) {
-        const page = (await navidromeApi.search(config, '', 0, 0, NAVIDROME_PAGE, offset))?.song ?? [];
+        const page = (await navidromeApi.search(config, '', 0, 0, NAVIDROME_PAGE, offset)).song ?? [];
         all.push(...page);
         if (page.length < NAVIDROME_PAGE) break;
     }
