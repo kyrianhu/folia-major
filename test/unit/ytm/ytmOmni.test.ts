@@ -53,10 +53,10 @@ describe('sign-in in the browser through Omni', () => {
 
 describe('the explore page, playlists and albums through the facade', () => {
     afterEach(() => {
-        useOnlineProviderAccountStore.setState({ accounts: {}, activeProviderId: 'qq' });
+        useOnlineProviderAccountStore.setState({ accounts: {}, activeProviderId: 'netease' });
     });
 
-    it.each([['ytm', true], ['kugou', false], ['qq', true], ['bodian', false]] as const)(
+    it.each([['ytm', true], ['netease', true], ['kugou', false], ['qq', true], ['bodian', false]] as const)(
         'tells the UI whether %s has an explore page', (providerId, expected) => {
             expect(omni.supportsExplore(providerId)).toBe(expected);
         },
@@ -80,7 +80,7 @@ describe('the explore page, playlists and albums through the facade', () => {
     it('drops an explore page that arrives after the listener switched provider', async () => {
         useOnlineProviderAccountStore.getState().setActiveProviderId('ytm');
         vi.spyOn(getOnlineMusicProvider('ytm')!.explore!, 'getFeed').mockImplementation(async () => {
-            useOnlineProviderAccountStore.getState().setActiveProviderId('qq');
+            useOnlineProviderAccountStore.getState().setActiveProviderId('netease');
             return { sections: [] };
         });
         await expect(omni.getExploreFeed()).rejects.toMatchObject({ name: 'AbortError' });

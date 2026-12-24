@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // test/unit/library/app/useLibraryAccountController.test.ts
 // 应用持有的在线账户 controller（A4）用真实的默认装配（omni、账户 store、provider 注册表）跑：
 // - 原 test/unit/onlineMusic/onlineProviderPlatform.test.ts 的几条（Folium mod 源运行时增删：列表跟着注册表、
-//   不经切换写入的当前平台也跟、mod 源消失时回落到列表里第一个平台并记住）迁到这里；切换不问、不重置搜索（搜索的来源由搜索页
+//   不经切换写入的当前平台也跟、mod 源消失时回落网易并记住）迁到这里；切换不问、不重置搜索（搜索的来源由搜索页
 //   自己按可用性回落，见 test/unit/search/searchSources.test.ts）；
 // - 宿主表（退出、退出前的那一问、播放器端口）经 ref 现读最新的一份；卸载时 dispose。
 
@@ -104,8 +104,8 @@ const requestSwitch = async (providerId: OnlineProviderId) => {
 beforeEach(() => {
     cleanup.leaveProvider.mockClear();
     cleanup.dropSongsOf.mockClear();
-    useOnlineProviderAccountStore.getState().setActiveProviderId('qq');
-    useSearchNavigationStore.setState({ searchSourceTab: 'qq' });
+    useOnlineProviderAccountStore.getState().setActiveProviderId('netease');
+    useSearchNavigationStore.setState({ searchSourceTab: 'netease' });
 });
 
 afterEach(() => {
@@ -135,8 +135,8 @@ describe('application account controller with Folium mod sources', () => {
         expect(await requestSwitch(MOD_PROVIDER_ID)).toEqual({ status: 'switched', providerId: MOD_PROVIDER_ID, changed: true });
 
         expect(view!.activeProviderId).toBe(MOD_PROVIDER_ID);
-        expect(cleanup.leaveProvider).toHaveBeenCalledExactlyOnceWith('qq', MOD_PROVIDER_ID);
-        expect(useSearchNavigationStore.getState().searchSourceTab).toBe('qq');
+        expect(cleanup.leaveProvider).toHaveBeenCalledExactlyOnceWith('netease', MOD_PROVIDER_ID);
+        expect(useSearchNavigationStore.getState().searchSourceTab).toBe('netease');
     });
 
     it('follows an active provider set without a switch, as after a restart', () => {
@@ -161,8 +161,7 @@ describe('application account controller with Folium mod sources', () => {
             await Promise.resolve();
         });
 
-        // The first platform shown takes over (KuGou, in the built-in order).
-        expect(view!.activeProviderId).toBe('kugou');
+        expect(view!.activeProviderId).toBe('netease');
         expect(view!.providers.some(provider => provider.providerId === MOD_PROVIDER_ID)).toBe(false);
         expect(storage.get('active_online_provider_id')).toBe(MOD_PROVIDER_ID);
 
@@ -177,7 +176,7 @@ describe('application account controller with Folium mod sources', () => {
 
 describe('application account controller host tables', () => {
     it('keeps one controller across renders and asks through the newest table before signing out through it', async () => {
-        useOnlineProviderAccountStore.getState().updateAccount('qq', {
+        useOnlineProviderAccountStore.getState().updateAccount('netease', {
             status: 'authenticated',
             user: { id: 'u1', nickname: 'U1' },
             collections: [],
@@ -195,17 +194,17 @@ describe('application account controller host tables', () => {
 
         let result: unknown = null;
         await act(async () => {
-            result = await controller!.logout('qq');
+            result = await controller!.logout('netease');
         });
 
-        expect(result).toEqual({ status: 'logged-out', providerId: 'qq' });
-        expect(freshAsk).toHaveBeenCalledExactlyOnceWith({ providerId: 'qq', removesSongs: true });
-        expect(fresh).toHaveBeenCalledExactlyOnceWith('qq');
+        expect(result).toEqual({ status: 'logged-out', providerId: 'netease' });
+        expect(freshAsk).toHaveBeenCalledExactlyOnceWith({ providerId: 'netease', removesSongs: true });
+        expect(fresh).toHaveBeenCalledExactlyOnceWith('netease');
         expect(staleAsk).not.toHaveBeenCalled();
         expect(stale).not.toHaveBeenCalled();
         // Signing out takes that platform's songs out of the player, and nothing else.
-        expect(cleanup.dropSongsOf).toHaveBeenCalledExactlyOnceWith('qq');
-        useOnlineProviderAccountStore.getState().clearAccount('qq');
+        expect(cleanup.dropSongsOf).toHaveBeenCalledExactlyOnceWith('netease');
+        useOnlineProviderAccountStore.getState().clearAccount('netease');
     });
 
     it('disposes the controller on unmount: a later switch is declined', async () => {
@@ -217,7 +216,7 @@ describe('application account controller host tables', () => {
         root = null;
 
         await expect(current.requestSwitch(MOD_PROVIDER_ID)).resolves.toEqual({ status: 'declined', providerId: MOD_PROVIDER_ID, reason: 'disposed' });
-        expect(useOnlineProviderAccountStore.getState().activeProviderId).toBe('qq');
+        expect(useOnlineProviderAccountStore.getState().activeProviderId).toBe('netease');
         expect(cleanup.leaveProvider).not.toHaveBeenCalled();
     });
 });

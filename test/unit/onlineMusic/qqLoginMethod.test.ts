@@ -63,6 +63,7 @@ describe('QQ login method selection', () => {
     });
 
     it('reports no methods for providers with a single scan flow', () => {
+        expect(omni.getLoginMethods('netease')).toEqual([]);
         expect(omni.getLoginMethods('kugou')).toEqual([]);
     });
 
@@ -70,7 +71,8 @@ describe('QQ login method selection', () => {
         // 后端 qq-music-api 的会话寿命是 180 秒，前端要早一步收手才有意义。
         expect(omni.getLoginTtlMs('qq')).toBe(175_000);
         expect(omni.getLoginTtlMs('qq')).toBeLessThan(180_000);
-        // kugou 的二维码能活多久我们无从得知，交给它自己的后端去报过期。
+        // netease / kugou 的二维码能活多久我们无从得知，交给它们各自的后端去报过期。
+        expect(omni.getLoginTtlMs('netease')).toBeNull();
         expect(omni.getLoginTtlMs('kugou')).toBeNull();
     });
 

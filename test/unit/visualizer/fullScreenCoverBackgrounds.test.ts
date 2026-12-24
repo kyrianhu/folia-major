@@ -32,6 +32,7 @@ import { DEFAULT_THEME } from '@/services/baseThemes';
 // mod's (covers@1), so the built-in sources are registered here.
 
 const QQ = 'https://y.gtimg.cn/music/photo_new/T002M000album-mid.jpg?max_age=2592000';
+const NETEASE = 'https://p1.music.126.net/abc/109951.jpg';
 
 const props = (coverUrl: string | null | undefined): VisualizerBackgroundRenderProps => ({
     config: {},
@@ -45,7 +46,7 @@ const props = (coverUrl: string | null | undefined): VisualizerBackgroundRenderP
 });
 
 describe.each([['monet', monet], ['nomand', nomand]] as const)('%s background cover', (_name, entry) => {
-    it.each([QQ])('draws the original of %s, not the backdrop step', original => {
+    it.each([QQ, NETEASE])('draws the original of %s, not the backdrop step', original => {
         const backdrop = getSizedCoverUrl(original, 1024);
         expect(backdrop).not.toBe(original);
         expect(entry.song?.(props(backdrop))).toEqual([original]);

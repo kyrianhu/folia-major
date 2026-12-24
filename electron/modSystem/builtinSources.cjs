@@ -16,12 +16,12 @@
 // (sourceOwnership.cjs). That is how the archived copy the mod market offers keeps the sign-in it had; an unsigned
 // copy claiming the row runs under its own id without the old data.
 //
-// A row marked `external` (one whose upstream library was emptied and archived, 2026-12) is a built-in
-// source Folia no longer ships whose replacement is a third-party source mod: no installation carries it either (not
-// among BUILTIN_SOURCE_IDS, nor the fallback), but unlike a retired row any source mod may take it over the way it takes
-// over any source the installation does not carry (plan §5.1): with the user's confirmation, signed or not. `external`
-// says where that replacement comes from: `awesome` is its entry id in Awesome-Folia (the mod market's GitHub Release
-// install), for the prompts that point the listener at it.
+// A row marked `external` is a built-in source no longer shipped whose replacement is a third-party source mod: no
+// installation carries it either (not among BUILTIN_SOURCE_IDS, nor the fallback), but unlike a retired row any source
+// mod may take it over the way it takes over any source the installation does not carry (plan §5.1): with the user's
+// confirmation, signed or not. `external` says where that replacement comes from: `awesome` is its entry id in
+// Awesome-Folia (the mod market's GitHub Release install), for the prompts that point the listener at it. (No row is
+// external in this fork; NetEase Cloud Music is carried again as the built-in source in sources/netease/.)
 
 'use strict';
 
@@ -46,15 +46,15 @@ const path = require('path');
  * would, while the mod runs. New addresses are folia-mod:// ones; a scheme is never added for a new source.
  */
 const BUILTIN_SOURCE_TABLE = Object.freeze({
-    // External (see the top of this file): no longer shipped; a third-party source mod takes it over.
+    // Fork: NetEase Cloud Music stays a built-in source that every installation carries (upstream moved it to an
+    // external source mod in v0.8.3); the restored source lives in sources/netease/.
     netease: Object.freeze({
         sources: ['netease'],
-        // The sign-in lives in the window's localStorage (online_provider:<source id>:*), not here.
+        // The sign-in lives in the window's localStorage (online_provider:netease:*), not here.
         storeKeys: [],
         partitions: [],
         userDataDirs: [],
         native: [],
-        external: Object.freeze({ awesome: 'folium-netease' }),
     }),
     kugou: Object.freeze({
         sources: ['kugou'],

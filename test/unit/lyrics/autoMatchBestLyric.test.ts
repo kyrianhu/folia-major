@@ -45,6 +45,9 @@ const sourceSongOf = (song: RawSong): FoliumSourceSong => ({
 });
 
 beforeAll(() => {
+    // The fork ships NetEase as a built-in source, registered by the test setup; drop it so the stand-in below can
+    // take the id (this suite only drives the matcher, with the NetEase source mocked as the mod used to be).
+    sourcesRegistry.unregisterAll('netease');
     const mod: ModRuntimeInfo = {
         id: NETEASE_MOD, name: 'NetEase', version: '1.0.0', author: null, description: null, permissions: [], status: 'loaded', error: null,
         enabled: true, trustStale: false, signature: { status: 'unsigned', reason: null, keyId: null, keyLabel: null, signedAt: null },
